@@ -1,0 +1,495 @@
+# Guía paso a paso para ejecutar Re Sí! 🦭♻️
+
+Esta guía explica **desde cero** cómo poner en marcha todo el proyecto en tu computadora:
+la base de datos, la API (backend en C#), el panel web del administrador y la app móvil en tu celular.
+Al final también explica cómo generar el **APK** para instalar la app en Android.
+
+> Si algo falla, mirá la sección **"Si algo no funciona"** al final.
+
+---
+
+## Índice
+
+1. [Qué vas a levantar](#1-qué-vas-a-levantar)
+2. [Instalar los programas necesarios](#2-instalar-los-programas-necesarios)
+3. [Descargar el proyecto desde GitHub](#3-descargar-el-proyecto-desde-github)
+4. [Configurar las claves (.env)](#4-configurar-las-claves-env)
+5. [Levantar la base de datos](#5-levantar-la-base-de-datos-postgresql)
+6. [Levantar la API (backend C#)](#6-levantar-la-api-backend-c)
+7. [Levantar el panel web del administrador](#7-levantar-el-panel-web-del-administrador)
+8. [Abrir la app en el celular con Expo Go](#8-abrir-la-app-en-el-celular-con-expo-go)
+9. [Probar el recorrido completo](#9-probar-el-recorrido-completo)
+10. [Generar el APK](#10-generar-el-apk-para-android)
+11. [Uso diario (resumen rápido)](#11-uso-diario-resumen-rápido)
+12. [Si algo no funciona](#12-si-algo-no-funciona)
+
+---
+
+## 1. Qué vas a levantar
+
+Re Sí tiene **4 partes** que funcionan juntas. Cada una corre en su propia terminal:
+
+| Parte | Qué es | Dónde se ve |
+|---|---|---|
+| **Base de datos** | PostgreSQL, guarda toda la información | (no se ve, la usa la API) |
+| **API / backend** | Programa en C# que maneja usuarios, recreos, entregas, XP | `http://localhost:5080` |
+| **Panel admin** | Página web para el administrador | `http://localhost:5173` |
+| **App móvil** | La app de los alumnos (Expo) | En tu celular con **Expo Go** |
+
+```
+ Celular (Expo Go) ──┐
+                     ├──►  API C# (puerto 5080)  ──►  PostgreSQL (puerto 5432)
+ Panel web admin ────┘
+```
+
+---
+
+## 2. Instalar los programas necesarios
+
+Instalá esto **una sola vez** en tu computadora.
+
+### 2.1 Git
+Para descargar el proyecto de GitHub.
+- Descarga: https://git-scm.com/downloads
+- Verificá en una terminal:
+
+```bash
+git --version
+```
+
+### 2.2 Node.js 26.13.1 LTS
+Lo usan el panel admin y la app móvil.
+- Descarga: https://nodejs.org (elegí la versión **26.13.1 LTS**).
+- Si preferís usar **nvm** (permite tener varias versiones), dentro de la carpeta del proyecto ejecutá `nvm install` y luego `nvm use` (lee el archivo `.nvmrc`).
+- Verificá:
+
+```bash
+node -v
+```
+
+Tiene que mostrar `v26.13.1`.
+
+### 2.3 .NET SDK 10
+Para ejecutar la API en C#.
+- Descarga: https://dotnet.microsoft.com/download/dotnet/10.0 (elegí **SDK**, no "Runtime").
+- Verificá:
+
+```bash
+dotnet --version
+```
+
+Tiene que empezar con `10.`
+
+### 2.4 PostgreSQL (elegí UNA opción)
+
+**Opción A – Docker Desktop (más fácil):**
+- Descarga: https://www.docker.com/products/docker-desktop
+- Abrilo y dejalo corriendo (ícono de la ballena).
+- Verificá:
+
+```bash
+docker --version
+```
+
+**Opción B – PostgreSQL instalado directamente:**
+- Descarga: https://www.postgresql.org/download/ (versión 17).
+- Durante la instalación te pide una contraseña para el usuario `postgres`: **anotala**.
+
+### 2.5 En el celular
+- Instalá **Expo Go** desde Play Store (Android) o App Store (iPhone).
+- El celular y la computadora tienen que estar **conectados a la misma red Wi-Fi**.
+
+### 2.6 Editor (recomendado)
+- **Visual Studio Code**: https://code.visualstudio.com
+
+---
+
+## 3. Descargar el proyecto desde GitHub
+
+Abrí una terminal (en Windows: *PowerShell* o la terminal de VS Code) en la carpeta donde quieras guardar el proyecto y ejecutá:
+
+```bash
+git clone https://github.com/AcrahcA/AppRe-Si.git
+```
+
+```bash
+cd AppRe-Si
+```
+
+Adentro vas a ver estas carpetas:
+
+```
+AppRe-Si/
+├── backend/   ← API en C#
+├── admin/     ← panel web del administrador
+├── mobile/    ← app móvil Expo
+├── docs/      ← logo
+├── .env.example
+├── docker-compose.yml
+└── README.md
+```
+
+---
+
+## 4. Configurar las claves (.env)
+
+Las contraseñas y claves **no se suben a GitHub**. Cada uno crea sus archivos `.env` a partir de los ejemplos.
+
+### 4.1 Crear los 3 archivos
+
+**Windows (PowerShell):**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+```powershell
+Copy-Item admin/.env.example admin/.env
+```
+
+```powershell
+Copy-Item mobile/.env.example mobile/.env
+```
+
+**Linux / Mac:**
+
+```bash
+cp .env.example .env
+```
+
+```bash
+cp admin/.env.example admin/.env
+```
+
+```bash
+cp mobile/.env.example mobile/.env
+```
+
+### 4.2 Editar `.env` (el de la raíz)
+
+Abrilo con VS Code y cambiá **como mínimo** estas líneas:
+
+```ini
+POSTGRES_PASSWORD=una_clave_para_la_base
+JWT_SECRET=pega_aca_un_texto_largo_y_aleatorio_de_mas_de_32_caracteres
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=la_clave_del_panel_admin
+SEED_DEMO_DATA=true
+```
+
+- `JWT_SECRET` tiene que tener **32 caracteres o más**. Podés inventar uno largo o generarlo con:
+
+```bash
+openssl rand -base64 48
+```
+
+- `SEED_DEMO_DATA=true` crea una **escuela de prueba** con cursos, 2 tachos y un recreo abierto todo el día (para poder probar la cámara a cualquier hora).
+
+> Si instalaste PostgreSQL directamente (opción B), `POSTGRES_USER`, `POSTGRES_PASSWORD` y `POSTGRES_DB` tienen que coincidir con el usuario y la base que vas a crear en el paso 5.
+
+### 4.3 `admin/.env`
+
+No hace falta cambiar nada si todo corre en tu computadora:
+
+```ini
+VITE_API_URL=http://localhost:5080
+```
+
+### 4.4 `mobile/.env` ⚠️ importante
+
+El celular **no** puede usar `localhost` (para el celular, "localhost" es el propio celular).
+Tenés que poner la **IP de tu computadora en el Wi-Fi**.
+
+**Cómo saber tu IP:**
+- **Windows:** ejecutá `ipconfig` y buscá *"Dirección IPv4"* del adaptador Wi-Fi (ej. `192.168.0.15`).
+- **Mac:** `ipconfig getifaddr en0`
+- **Linux:** `hostname -I`
+
+Y escribila así:
+
+```ini
+EXPO_PUBLIC_API_URL=http://192.168.0.15:5080
+```
+
+---
+
+## 5. Levantar la base de datos (PostgreSQL)
+
+### Opción A – con Docker
+
+Desde la carpeta raíz `AppRe-Si`:
+
+```bash
+docker compose up -d db
+```
+
+Verificá que esté corriendo (tiene que decir `healthy`):
+
+```bash
+docker compose ps
+```
+
+### Opción B – PostgreSQL instalado
+
+Creá el usuario y la base con los **mismos datos** que pusiste en el `.env`.
+Abrí **SQL Shell (psql)** o pgAdmin, conectate con el usuario `postgres` y ejecutá:
+
+```sql
+CREATE USER resi_user WITH PASSWORD 'una_clave_para_la_base';
+CREATE DATABASE resi OWNER resi_user;
+```
+
+> No hace falta crear tablas: la API las crea sola al arrancar.
+
+---
+
+## 6. Levantar la API (backend C#)
+
+Abrí una **terminal nueva** (dejala abierta mientras uses el sistema):
+
+```bash
+cd backend
+```
+
+```bash
+dotnet run --project ReSi.Api
+```
+
+La primera vez tarda un poco (descarga paquetes). Cuando veas algo como
+`Now listening on: http://0.0.0.0:5080`, está lista.
+
+Al arrancar, la API automáticamente:
+1. Lee el archivo `.env`.
+2. Crea todas las tablas en PostgreSQL.
+3. Crea los avatares (Tomate, Mariposa, Hornero), el usuario administrador y la escuela demo.
+
+**Comprobá que funciona** abriendo en el navegador:
+- http://localhost:5080/api/health → tiene que mostrar `{"ok":true,...}`
+- http://localhost:5080/swagger → documentación de todos los endpoints
+
+### Permitir que el celular llegue a la API
+
+**Windows:** la primera vez puede aparecer un aviso del Firewall → elegí **"Permitir acceso"** en *redes privadas*.
+Si no apareció, abrí PowerShell **como administrador** y ejecutá:
+
+```powershell
+New-NetFirewallRule -DisplayName "ReSi API" -Direction Inbound -Protocol TCP -LocalPort 5080 -Action Allow
+```
+
+Desde el navegador del **celular** abrí `http://TU_IP:5080/api/health`. Si se ve `{"ok":true}`, la app va a poder conectarse.
+
+---
+
+## 7. Levantar el panel web del administrador
+
+Abrí **otra terminal nueva**:
+
+```bash
+cd admin
+```
+
+```bash
+npm install
+```
+
+(sólo la primera vez)
+
+```bash
+npm run dev
+```
+
+Abrí http://localhost:5173 e ingresá con el `ADMIN_USERNAME` y `ADMIN_PASSWORD` del `.env`.
+
+Desde el panel podés:
+- **Escuelas y recreos:** crear escuelas, cursos (ej. "5° 1°") y ventanas de recreo por turno (Mañana / Tarde / Taller).
+- **Tachos:** crear tachos, ver e **imprimir su QR** y copiar el token NFC.
+- **Estudiantes:** buscar, suspender o resetear contraseñas.
+- **Entregas:** ver todas las fotos y su estado (auditoría).
+- **Avatares y Grupos:** editar avatares y moderar grupos.
+
+---
+
+## 8. Abrir la app en el celular con Expo Go
+
+Abrí **otra terminal nueva**:
+
+```bash
+cd mobile
+```
+
+```bash
+npm install
+```
+
+(sólo la primera vez)
+
+```bash
+npx expo start
+```
+
+Va a aparecer un **código QR** en la terminal:
+- **Android:** abrí Expo Go → *Scan QR code*.
+- **iPhone:** abrí la cámara y apuntá al QR.
+
+La app se carga en el celular y vas a ver la pantalla de bienvenida con el **lobo marino** (¡tocalo y arrastralo!).
+
+**Si no conecta** (redes de escuela o con aislamiento), usá el modo túnel:
+
+```bash
+npx expo start --tunnel
+```
+
+**Si cambiaste `mobile/.env`**, reiniciá limpiando la caché:
+
+```bash
+npx expo start -c
+```
+
+> En Expo Go **no funcionan** el NFC ni las notificaciones push (necesitan el APK). Para validar en el tacho usá el **QR**.
+
+---
+
+## 9. Probar el recorrido completo
+
+Con todo corriendo (base + API + panel + app):
+
+1. **Registrarse** en la app: nombre, usuario, contraseña → escuela *"Escuela Técnica Demo"*, curso y turno → elegí tu avatar (es permanente).
+2. En el **Inicio** vas a ver tu avatar, nivel, progreso del día, racha y totales.
+3. Tocá el **botón central** (escanear). Como la escuela demo tiene un recreo abierto todo el día, se habilita la cámara.
+4. Sacale una foto a una botella / lata / cartón. La IA simulada la aprueba → estado **"Puntos pendientes"**.
+5. Tocá **"Validar en el tacho"** → **"Escanear código QR"**.
+6. En la computadora, en el panel admin entrá a **Tachos → QR** del tacho *"Patio central"* y escaneá ese QR con la app.
+7. Aparece la celebración **+50 XP** 🎉.
+8. Andá a **Avatares** y usá **+50 XP** para invertir en tu avatar. Al subir de nivel aparece la animación.
+9. En **Grupos** creá un grupo, agregá a otro compañero por su usuario y chateá.
+10. En el panel admin, en **Entregas**, vas a ver la foto y el canje registrados.
+
+Tachos de la escuela demo (para probar sin imprimir):
+
+| Tacho | Código QR | Token NFC |
+|---|---|---|
+| Patio central | `RESI-TACHO-DEMO-PATIO` | `NFC-DEMO-PATIO` |
+| Pasillo planta alta | `RESI-TACHO-DEMO-PASILLO` | `NFC-DEMO-PASILLO` |
+
+> Para usar en la escuela real: en el panel, **borrá el "Recreo de prueba (demo)"** y cargá los horarios reales.
+
+---
+
+## 10. Generar el APK para Android
+
+El APK es la app instalable (sin Expo Go) y en ella **sí funcionan NFC y notificaciones**.
+
+### 10.1 Preparar (una sola vez)
+
+1. Creá una cuenta gratis en https://expo.dev
+2. Instalá la herramienta de compilación:
+
+```bash
+npm install -g eas-cli
+```
+
+3. Iniciá sesión:
+
+```bash
+eas login
+```
+
+4. Vinculá el proyecto (esto completa el `projectId` en `mobile/app.json`):
+
+```bash
+cd mobile
+```
+
+```bash
+eas init
+```
+
+### 10.2 Indicar la dirección de la API
+
+El APK se compila en los servidores de Expo y **no** se lleva tu `mobile/.env`.
+Hay que cargar la URL de la API ahí. Tiene que ser una dirección a la que el celular pueda llegar
+(un servidor en internet, o la IP de tu PC si sólo lo vas a probar en tu Wi-Fi):
+
+```bash
+eas env:create --name EXPO_PUBLIC_API_URL --value http://192.168.0.15:5080 --environment preview --visibility plaintext
+```
+
+### 10.3 Compilar
+
+```bash
+npm run build:apk
+```
+
+Tarda unos minutos. Al terminar te da un **link y un QR**: abrilo desde el celular Android, descargá el `.apk` e instalalo
+(Android puede pedir permitir "instalar apps de orígenes desconocidos").
+
+### 10.4 Grabar los stickers NFC de los tachos
+
+1. En el panel admin copiá el **token NFC** del tacho.
+2. Con la app **NFC Tools** (Play Store) → *Escribir* → *Agregar registro* → **Texto** → pegá el token → *Escribir* y acercá el sticker.
+3. Pegá el sticker en el tacho. Desde el APK, en "Validar en el tacho" → **"Acercar al sticker NFC"**.
+
+---
+
+## 11. Uso diario (resumen rápido)
+
+Cada vez que quieras trabajar, abrí **3 terminales** en la carpeta `AppRe-Si`:
+
+**Terminal 1 – Base de datos** (sólo con Docker):
+
+```bash
+docker compose up -d db
+```
+
+**Terminal 1 – API:**
+
+```bash
+cd backend && dotnet run --project ReSi.Api
+```
+
+**Terminal 2 – Panel admin:**
+
+```bash
+cd admin && npm run dev
+```
+
+**Terminal 3 – App móvil:**
+
+```bash
+cd mobile && npx expo start
+```
+
+Para **detener** cada uno: `Ctrl + C` en su terminal. Para apagar la base de Docker:
+
+```bash
+docker compose down
+```
+
+Para **traer los últimos cambios** del repositorio:
+
+```bash
+git pull
+```
+
+Después de un `git pull`, si cambiaron dependencias, volvé a correr `npm install` en `admin/` y `mobile/`.
+
+---
+
+## 12. Si algo no funciona
+
+| Qué pasa | Qué hacer |
+|---|---|
+| `Falta la variable de entorno ...` al iniciar la API | No existe el `.env` en la carpeta raíz o le falta esa línea (paso 4). |
+| `JWT_SECRET debe tener al menos 32 caracteres` | Poné un texto más largo en `JWT_SECRET`. |
+| La API dice que no puede conectarse a PostgreSQL / `password authentication failed` | La base no está corriendo (paso 5) o el usuario/contraseña del `.env` no coincide con el de PostgreSQL. |
+| `dotnet` no se reconoce como comando | Instalá el **SDK** de .NET 10 y cerrá y abrí la terminal. |
+| La app dice *"No se pudo conectar con el servidor"* | 1) La API está corriendo. 2) `mobile/.env` tiene la IP de la PC, no `localhost`. 3) El firewall permite el puerto 5080. 4) Celular y PC en el mismo Wi-Fi. 5) Reiniciá con `npx expo start -c`. |
+| Expo Go dice que el proyecto usa otro SDK | Actualizá Expo Go desde la tienda. Si persiste, en `mobile/` ejecutá `npx expo install --fix`. |
+| El QR de Expo no conecta | Probá `npx expo start --tunnel`. |
+| La cámara dice *"La cámara se habilita durante el recreo"* | No hay un recreo activo para tu turno. Revisá los recreos en el panel y que `SCHOOL_TIMEZONE` sea la correcta. |
+| El botón NFC aparece deshabilitado | Estás en Expo Go, el celular no tiene NFC o lo tenés apagado. Usá el QR o el APK. |
+| El panel muestra error de CORS | Agregá la dirección del panel a `CORS_ORIGINS` en `.env` y reiniciá la API. |
+| El puerto 5080 / 5173 / 5432 ya está en uso | Cerrá el programa que lo usa o cambiá el puerto en el `.env` (y en `admin/.env` / `mobile/.env`). |
+| Quiero borrar todos los datos y empezar de cero (Docker) | `docker compose down -v` y luego `docker compose up -d db`. ⚠️ Borra toda la base. |
+
+Para más detalles técnicos (endpoints, reglas de negocio, contrato de la IA) mirá el [README.md](README.md).

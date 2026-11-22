@@ -1,5 +1,7 @@
 # Re Sí! ♻️🦭
 
+> 📘 **¿Primera vez?** Seguí la [Guía paso a paso de ejecución](GUIA_DE_EJECUCION.md).
+
 Plataforma gamificada para que estudiantes de escuelas técnicas **separen residuos secos**.
 El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y al tirarlo en un
 **tacho inteligente** (NFC o QR) libera **+50 XP** para hacer evolucionar sus avatares ecológicos.
