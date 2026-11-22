@@ -38,9 +38,7 @@ public class AppConfig
 
         return new AppConfig
         {
-            ConnectionString =
-                $"Host={Env("POSTGRES_HOST", "localhost")};Port={Env("POSTGRES_PORT", "5432")};" +
-                $"Database={Env("POSTGRES_DB")};Username={Env("POSTGRES_USER")};Password={Env("POSTGRES_PASSWORD")}",
+            ConnectionString = ConstruirConexion(),
             JwtSecret = secret,
             JwtIssuer = Env("JWT_ISSUER", "resi-api"),
             JwtAudience = Env("JWT_AUDIENCE", "resi-clients"),
@@ -59,6 +57,25 @@ public class AppConfig
             SeedDemo = Env("SEED_DEMO_DATA", "false").Equals("true", StringComparison.OrdinalIgnoreCase),
             UploadsPath = Env("UPLOADS_PATH", Path.Combine(AppContext.BaseDirectory, "uploads")),
         };
+    }
+
+    /// <summary>
+    /// Arma la cadena de conexión a PostgreSQL (local, Docker o Supabase).
+    /// POSTGRES_SSL_MODE: Disable | Prefer | Require (Supabase) | VerifyFull.
+    /// </summary>
+    static string ConstruirConexion()
+    {
+        var b = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = Env("POSTGRES_HOST", "localhost"),
+            Port = int.Parse(Env("POSTGRES_PORT", "5432")),
+            Database = Env("POSTGRES_DB"),
+            Username = Env("POSTGRES_USER"),
+            Password = Env("POSTGRES_PASSWORD"),
+            SslMode = Enum.Parse<Npgsql.SslMode>(Env("POSTGRES_SSL_MODE", "Prefer"), ignoreCase: true),
+            MaxPoolSize = EnvInt("POSTGRES_MAX_POOL", 20),
+        };
+        return b.ConnectionString;
     }
 
     /// <summary>Hora local de la escuela según el reloj del servidor.</summary>

@@ -92,7 +92,8 @@ cp mobile/.env.example mobile/.env
 
 | Variable | Descripción |
 |---|---|
-| `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Conexión a PostgreSQL |
+| `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Conexión a PostgreSQL (local, Docker o [Supabase](GUIA_DE_EJECUCION.md#51-usar-supabase-base-de-datos-en-la-nube)) |
+| `POSTGRES_SSL_MODE` / `POSTGRES_MAX_POOL` | Cifrado SSL (`Require` para Supabase) y máximo de conexiones |
 | `API_PORT` | Puerto de la API (por defecto `5080`) |
 | `JWT_SECRET` | Clave para firmar los tokens. **Mínimo 32 caracteres aleatorios** |
 | `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRES_HOURS` | Configuración del JWT |
@@ -140,6 +141,8 @@ EXPO_PUBLIC_API_URL=http://192.168.0.15:5080
 ```bash
 docker compose up -d db
 ```
+
+**Opción C — Supabase (en la nube):** ver [la guía](GUIA_DE_EJECUCION.md#51-usar-supabase-base-de-datos-en-la-nube).
 
 **Opción B — PostgreSQL instalado:** creá el usuario y la base con los mismos datos del `.env`:
 

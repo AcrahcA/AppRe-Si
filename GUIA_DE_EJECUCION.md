@@ -229,6 +229,10 @@ Verificá que esté corriendo (tiene que decir `healthy`):
 docker compose ps
 ```
 
+### Opción C – Base en la nube con Supabase
+
+Ver la sección [**5.1 Usar Supabase**](#51-usar-supabase-base-de-datos-en-la-nube). Con Supabase no hace falta instalar PostgreSQL ni Docker.
+
 ### Opción B – PostgreSQL instalado
 
 Creá el usuario y la base con los **mismos datos** que pusiste en el `.env`.
@@ -240,6 +244,77 @@ CREATE DATABASE resi OWNER resi_user;
 ```
 
 > No hace falta crear tablas: la API las crea sola al arrancar.
+
+### 5.1 Usar Supabase (base de datos en la nube)
+
+[Supabase](https://supabase.com) da una base **PostgreSQL** en internet (tiene plan gratuito).
+Sirve para que todo el equipo use **la misma base** y para cuando la API se suba a un servidor.
+El código no cambia: sólo se completan otros datos en el `.env`.
+
+**1. Crear el proyecto**
+1. Entrá a https://supabase.com e iniciá sesión (podés usar tu cuenta de GitHub).
+2. **New project** → elegí un nombre (ej. `re-si`), una **contraseña de base de datos** (¡anotala!) y la región más cercana (ej. *South America (São Paulo)*).
+3. Esperá un par de minutos a que se cree.
+
+**2. Copiar los datos de conexión**
+1. En el proyecto tocá el botón **Connect** (arriba).
+2. Elegí la pestaña **Connection string** y en *Method* seleccioná **Session pooler**.
+   > Usá el **Session pooler** y no la *Direct connection*: la conexión directa sólo funciona por IPv6 y muchas redes de casa o de escuela no lo tienen.
+3. Vas a ver algo así:
+
+```
+postgresql://postgres.abcdefghijklmnop:[YOUR-PASSWORD]@aws-0-sa-east-1.pooler.supabase.com:5432/postgres
+```
+
+De ahí sacás cada dato:
+
+| Parte de la URL | Va en el `.env` |
+|---|---|
+| `postgres.abcdefghijklmnop` (antes de los `:`) | `POSTGRES_USER` |
+| la contraseña que elegiste | `POSTGRES_PASSWORD` |
+| `aws-0-sa-east-1.pooler.supabase.com` | `POSTGRES_HOST` |
+| `5432` | `POSTGRES_PORT` |
+| `postgres` (al final) | `POSTGRES_DB` |
+
+**3. Completar el `.env` de la raíz**
+
+```ini
+POSTGRES_HOST=aws-0-sa-east-1.pooler.supabase.com
+POSTGRES_PORT=5432
+POSTGRES_DB=postgres
+POSTGRES_USER=postgres.abcdefghijklmnop
+POSTGRES_PASSWORD=la_contraseña_de_la_base
+POSTGRES_SSL_MODE=Require
+POSTGRES_MAX_POOL=10
+```
+
+- `POSTGRES_SSL_MODE=Require` → la conexión va **cifrada** (Supabase lo exige).
+- `POSTGRES_MAX_POOL=10` → el plan gratuito tiene un límite de conexiones; con 10 alcanza.
+- **No** uses el puerto `6543` (*Transaction pooler*): con esta API usá el `5432` del *Session pooler*.
+
+**4. Arrancar la API** (paso 6) con normalidad. La primera vez crea **todas las tablas** en Supabase
+y carga los avatares, el administrador y la escuela demo. Podés verlas en Supabase → **Table Editor**.
+
+> ⚠️ Con Supabase **no** ejecutes `docker compose up -d db`: la base ya está en la nube.
+
+**Cosas a tener en cuenta**
+- **Las fotos no se guardan en Supabase.** Las fotos de los residuos y de los grupos se siguen guardando en la carpeta `uploads` de la computadora o servidor donde corre la API (configurable con `UPLOADS_PATH`). La base sólo guarda la ruta de cada foto.
+- **Seguridad:** la contraseña de Supabase va sólo en el `.env`, que no se sube a GitHub. Nunca la pongas en `mobile/.env` ni en `admin/.env`. La app y el panel **no** se conectan directo a Supabase: siempre pasan por la API en C#.
+- **Si todo el equipo comparte la base:** cada uno arranca su propia API apuntando a la misma Supabase. Todos ven los mismos usuarios y datos. Usen el **mismo `JWT_SECRET`** si quieren que una sesión iniciada sirva en cualquier API.
+- **Plan gratuito:** Supabase **pausa** el proyecto después de unos días sin uso. Si la API no conecta, entrá al panel de Supabase y tocá **Restore / Resume project**.
+- **Copias de seguridad:** desde Supabase → *Database* → *Backups*, o exportando con `pg_dump`.
+
+**Pasar los datos de tu base local a Supabase** (opcional, si ya cargaste información):
+
+```bash
+pg_dump -h localhost -U resi_user -d resi --no-owner --no-privileges -f respaldo.sql
+```
+
+```bash
+psql "postgresql://postgres.abcdefghijklmnop:CLAVE@aws-0-sa-east-1.pooler.supabase.com:5432/postgres" -f respaldo.sql
+```
+
+Hacelo **antes** de arrancar la API contra Supabase por primera vez (con la base de Supabase vacía).
 
 ---
 
@@ -435,7 +510,7 @@ Tarda unos minutos. Al terminar te da un **link y un QR**: abrilo desde el celul
 
 Cada vez que quieras trabajar, abrí **3 terminales** en la carpeta `AppRe-Si`:
 
-**Terminal 1 – Base de datos** (sólo con Docker):
+**Terminal 1 – Base de datos** (sólo con Docker; con Supabase saltealo):
 
 ```bash
 docker compose up -d db
@@ -490,6 +565,9 @@ Después de un `git pull`, si cambiaron dependencias, volvé a correr `npm insta
 | El botón NFC aparece deshabilitado | Estás en Expo Go, el celular no tiene NFC o lo tenés apagado. Usá el QR o el APK. |
 | El panel muestra error de CORS | Agregá la dirección del panel a `CORS_ORIGINS` en `.env` y reiniciá la API. |
 | El puerto 5080 / 5173 / 5432 ya está en uso | Cerrá el programa que lo usa o cambiá el puerto en el `.env` (y en `admin/.env` / `mobile/.env`). |
+| Con Supabase: `Tenant or user not found` | El `POSTGRES_USER` tiene que incluir el sufijo del proyecto: `postgres.abcdefghijklmnop`. |
+| Con Supabase: no conecta / `timeout` | Usá el host del **Session pooler** (`...pooler.supabase.com`), puerto `5432`, y verificá que el proyecto no esté pausado. |
+| Con Supabase: `too many connections` / `max clients reached` | Bajá `POSTGRES_MAX_POOL` (ej. 5) y cerrá las APIs que no uses. |
 | Quiero borrar todos los datos y empezar de cero (Docker) | `docker compose down -v` y luego `docker compose up -d db`. ⚠️ Borra toda la base. |
 
 Para más detalles técnicos (endpoints, reglas de negocio, contrato de la IA) mirá el [README.md](README.md).
