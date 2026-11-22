@@ -1,0 +1,115 @@
+export type Turno = 'Manana' | 'Tarde';
+export type EstadoEntrega = 'EnAnalisis' | 'Pendiente' | 'Canjeado' | 'Rechazado';
+export type MetodoValidacion = 'NFC' | 'QR';
+export type RolGrupo = 'Creador' | 'Administrador' | 'Miembro';
+
+export interface Curso { id: number; nombre: string }
+export interface EscuelaPublica { id: number; nombre: string; direccion: string; cursos: Curso[] }
+
+export interface Avatar {
+  id: number;
+  nombre: string;
+  clase: string;
+  clave: string;
+  descripcion: string;
+  nombresEtapas: string[];
+  costoDesbloqueo: number;
+}
+
+export interface Estudiante {
+  id: number;
+  nombreCompleto: string;
+  username: string;
+  escuelaId: number;
+  escuela: string;
+  cursoId: number;
+  curso: string;
+  turno: Turno;
+  xpBanco: number;
+  totalReciclajes: number;
+  rachaActual: number;
+  rachaMaxima: number;
+  vidasRacha: number;
+  avatarBaseId: number;
+  avatarActivoId: number | null;
+}
+
+export interface AvatarColeccion {
+  id: number;
+  avatar: Avatar;
+  nivel: number;
+  etapa: number;
+  nombreEtapa: string;
+  proximaEtapa: string | null;
+  xpEnNivel: number;
+  xpParaSiguiente: number;
+  xpTotalInvertida: number;
+  completo: boolean;
+  esBase: boolean;
+  esActivo: boolean;
+}
+
+export interface RecreoInfo { id: number; nombre: string; turno: Turno; modalidad: string; horaInicio: string; horaFin: string }
+
+export interface EstadoRecreo {
+  activo: boolean;
+  recreoActual: RecreoInfo | null;
+  proximo: RecreoInfo | null;
+  minutosParaProximo: number | null;
+  minutosRestantes: number | null;
+  recreosHoy: number;
+  recreosTranscurridosHoy: number;
+  horaServidor: string;
+}
+
+export interface Dashboard {
+  estudiante: Estudiante;
+  avatarActivo: AvatarColeccion | null;
+  hoy: { recreosTranscurridos: number; recreosHoy: number; residuosHoy: number; metaDiaria: number };
+  semanaActual: boolean[];
+  pendientesDeCanje: number;
+  recreo: EstadoRecreo;
+}
+
+export interface Entrega {
+  id: number;
+  fechaHora: string;
+  estado: EstadoEntrega;
+  materialDetectado: string | null;
+  confianzaIA: number | null;
+  motivoRechazo: string | null;
+  fotoUrl: string | null;
+  tacho: string | null;
+  metodoValidacion: MetodoValidacion | null;
+  fechaCanje: string | null;
+  expiraEn: string | null;
+  xpOtorgada: number;
+}
+
+export interface Miembro { estudianteId: number; nombreCompleto: string; username: string; rol: RolGrupo; unidoEn: string }
+
+export interface GrupoResumen {
+  id: number;
+  nombre: string;
+  descripcion: string;
+  imagen: string | null;
+  cantidadMiembros: number;
+  miRol: RolGrupo;
+  ultimoMensaje: string | null;
+  ultimoMensajeEn: string | null;
+}
+
+export interface GrupoDetalle {
+  id: number;
+  nombre: string;
+  descripcion: string;
+  imagen: string | null;
+  creadorId: number;
+  miembrosPuedenEditar: boolean;
+  miRol: RolGrupo;
+  miembros: Miembro[];
+}
+
+export interface Mensaje { id: number; autorId: number; autor: string; texto: string; enviadoEn: string }
+
+export interface AuthResponse { token: string; rol: string; usuario: Estudiante }

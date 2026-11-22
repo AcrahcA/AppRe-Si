@@ -1,0 +1,420 @@
+# Re Sí! ♻️🦭
+
+Plataforma gamificada para que estudiantes de escuelas técnicas **separen residuos secos**.
+El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y al tirarlo en un
+**tacho inteligente** (NFC o QR) libera **+50 XP** para hacer evolucionar sus avatares ecológicos.
+
+| Parte | Tecnología | Carpeta |
+|---|---|---|
+| App móvil (alumnos) | Expo SDK 58 · React Native · TypeScript · expo-router | [`mobile/`](mobile) |
+| Panel web (administrador) | React 19 + Vite | [`admin/`](admin) |
+| API REST | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core | [`backend/`](backend) |
+| Base de datos | PostgreSQL 17 | `docker-compose.yml` |
+
+<p align="center"><img src="docs/lobo-marino.svg" width="140" alt="Logo lobo marino"></p>
+
+---
+
+## 1. Requisitos
+
+| Herramienta | Versión | Para qué |
+|---|---|---|
+| [Node.js](https://nodejs.org) | **26.13.1 LTS** (ver `.nvmrc`) | App móvil y panel admin |
+| [.NET SDK](https://dotnet.microsoft.com/download) | **10.0** | Backend C# |
+| [PostgreSQL](https://www.postgresql.org/download/) **o** [Docker](https://www.docker.com/) | 17 | Base de datos |
+| App **Expo Go** en el celular | la última de la tienda | Probar la app sin compilar |
+| Cuenta gratuita en [expo.dev](https://expo.dev) | — | Generar el APK con EAS Build |
+
+Con [nvm](https://github.com/nvm-sh/nvm) podés usar la versión exacta de Node:
+
+```bash
+nvm install
+```
+
+```bash
+nvm use
+```
+
+---
+
+## 2. Estructura del repositorio
+
+```
+AppRe-Si/
+├── .env.example            ← variables del backend y de la base (copiar a .env)
+├── docker-compose.yml      ← PostgreSQL (y opcionalmente la API)
+├── backend/
+│   ├── ReSi.slnx
+│   └── ReSi.Api/
+│       ├── Controllers/    ← Auth, Public, Me, Recreos, Entregas, Avatares, Grupos, Admin
+│       ├── Models/         ← Escuela, Curso, Recreo, Tacho, Estudiante, Avatar, Entrega, Grupo...
+│       ├── Data/           ← DbContext, migraciones EF Core y datos iniciales (Seeder)
+│       ├── Services/       ← JWT, recreos, progresión, racha, IA, push, archivos
+│       └── Dtos/
+├── admin/                  ← panel web del administrador (Vite)
+│   ├── .env.example
+│   └── src/pages/          ← Login, Resumen, Escuelas y recreos, Tachos (QR), Estudiantes, Entregas, Avatares, Grupos
+├── mobile/                 ← app Expo
+│   ├── .env.example
+│   ├── app.json / eas.json
+│   ├── app/                ← pantallas (expo-router)
+│   │   ├── bienvenida.tsx, login.tsx, registro.tsx, perfil.tsx
+│   │   ├── (tabs)/         ← inicio, avatares, escanear (cámara), historial, grupos
+│   │   ├── canje/[id].tsx  ← validación NFC / QR en el tacho
+│   │   └── grupo/[id]/     ← chat y ajustes del grupo
+│   └── src/
+│       ├── components/LoboMarino.tsx  ← logo animado e interactivo
+│       ├── api/  context/  lib/ (nfc, push)
+└── docs/lobo-marino.svg    ← logo en vector
+```
+
+---
+
+## 3. Variables de entorno (`.env`)
+
+Las claves **nunca** se suben al repo: los archivos `.env` están en `.gitignore`. Cada parte trae un `.env.example`.
+
+```bash
+cp .env.example .env
+```
+
+```bash
+cp admin/.env.example admin/.env
+```
+
+```bash
+cp mobile/.env.example mobile/.env
+```
+
+### `.env` (raíz) — backend y base de datos
+
+| Variable | Descripción |
+|---|---|
+| `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Conexión a PostgreSQL |
+| `API_PORT` | Puerto de la API (por defecto `5080`) |
+| `JWT_SECRET` | Clave para firmar los tokens. **Mínimo 32 caracteres aleatorios** |
+| `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRES_HOURS` | Configuración del JWT |
+| `CORS_ORIGINS` | Orígenes web permitidos (panel admin y Expo web), separados por coma |
+| `SCHOOL_TIMEZONE` | Zona horaria usada para calcular los recreos (`America/Argentina/Buenos_Aires`) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Administrador que se crea solo al iniciar la API |
+| `SEED_DEMO_DATA` | `true` crea una escuela demo con cursos, 2 tachos y un recreo de prueba **siempre abierto** |
+| `VISION_API_URL` / `VISION_API_KEY` | Servicio externo de visión artificial. Vacío = validador simulado |
+| `CANJE_EXPIRACION_MINUTOS` | Minutos para validar en el tacho antes de que la entrega expire |
+| `XP_POR_CANJE` | XP que libera cada canje (50) |
+| `META_DIARIA_RESIDUOS` | Meta diaria que se muestra en el inicio (3) |
+| `EXPO_ACCESS_TOKEN` | Opcional, sólo si activás "enhanced push security" en Expo |
+| `UPLOADS_PATH` | Carpeta de las fotos subidas |
+
+Para generar un `JWT_SECRET` seguro:
+
+```bash
+openssl rand -base64 48
+```
+
+### `admin/.env`
+
+```
+VITE_API_URL=http://localhost:5080
+```
+
+### `mobile/.env`
+
+```
+EXPO_PUBLIC_API_URL=http://192.168.0.15:5080
+```
+
+> ⚠️ Desde el celular **no** sirve `localhost`: poné la **IP de tu PC en la red Wi-Fi**
+> (Windows: `ipconfig`, Linux/Mac: `ip a` o `ifconfig`). El celular y la PC tienen que estar en la misma red.
+> Las variables `EXPO_PUBLIC_*` quedan dentro de la app compilada: **nunca** pongas secretos ahí.
+
+---
+
+## 4. Levantar todo en desarrollo
+
+### 4.1 Base de datos
+
+**Opción A — Docker (recomendado):**
+
+```bash
+docker compose up -d db
+```
+
+**Opción B — PostgreSQL instalado:** creá el usuario y la base con los mismos datos del `.env`:
+
+```bash
+sudo -u postgres psql -c "CREATE USER resi_user WITH PASSWORD 'tu_clave';" -c "CREATE DATABASE resi OWNER resi_user;"
+```
+
+### 4.2 Backend (API REST C#)
+
+```bash
+cd backend
+```
+
+```bash
+dotnet run --project ReSi.Api
+```
+
+Al arrancar, la API:
+1. Lee el `.env` de la raíz.
+2. Aplica las **migraciones** de Entity Framework (crea todas las tablas).
+3. Carga los avatares (Tomate, Mariposa, Hornero), el administrador y la escuela demo.
+
+Probalo en `http://localhost:5080/api/health`.
+La documentación interactiva **Swagger** está en `http://localhost:5080/swagger` (en modo Development, o con `ENABLE_SWAGGER=true`).
+
+Para que el celular llegue a la API, permití el puerto **5080** en el firewall de tu PC.
+
+### 4.3 Panel web del administrador
+
+```bash
+cd admin
+```
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Abrí `http://localhost:5173` y entrá con `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+Desde ahí se gestionan escuelas, cursos, **recreos por turno** (mañana / tarde / taller), tachos (con **QR imprimible** y token NFC), estudiantes, entregas (auditoría con foto), avatares y grupos.
+
+Compilar para producción (genera `admin/dist/` para subir a cualquier hosting estático):
+
+```bash
+npm run build
+```
+
+### 4.4 App móvil con Expo Go
+
+```bash
+cd mobile
+```
+
+```bash
+npm install
+```
+
+```bash
+npx expo start
+```
+
+Escaneá el QR de la terminal con **Expo Go** (Android) o con la cámara (iPhone).
+Si el celular no está en la misma red, probá con túnel:
+
+```bash
+npx expo start --tunnel
+```
+
+Tras cambiar `mobile/.env`, reiniciá limpiando caché:
+
+```bash
+npx expo start -c
+```
+
+**Limitaciones de Expo Go** (todo funciona en el APK):
+- **NFC**: requiere módulo nativo → en Expo Go se usa el **QR** del tacho.
+- **Notificaciones push** remotas: no están disponibles en Expo Go para Android.
+
+---
+
+## 5. Generar el APK (Expo / EAS Build)
+
+1. Instalá la CLI de EAS e iniciá sesión:
+
+```bash
+npm install -g eas-cli
+```
+
+```bash
+eas login
+```
+
+2. Vinculá el proyecto (completa `extra.eas.projectId` en `app.json`, necesario también para push):
+
+```bash
+cd mobile
+```
+
+```bash
+eas init
+```
+
+3. Cargá la URL **pública** de la API para los builds (el `.env` no se sube a EAS porque está en `.gitignore`):
+
+```bash
+eas env:create --name EXPO_PUBLIC_API_URL --value https://tu-servidor.com --environment preview --visibility plaintext
+```
+
+4. Compilá el APK instalable (perfil `preview` de `eas.json`):
+
+```bash
+npm run build:apk
+```
+
+Al terminar, EAS te da un link/QR para descargar el `.apk` e instalarlo en Android.
+Para publicar en Play Store usá `npm run build:aab` (genera `.aab`).
+
+**Alternativa: build local** (requiere Android Studio + JDK 17):
+
+```bash
+npx expo prebuild -p android
+```
+
+```bash
+cd android && ./gradlew assembleRelease
+```
+
+El APK queda en `android/app/build/outputs/apk/release/`.
+
+---
+
+## 6. Producción con Docker (API + base)
+
+```bash
+docker compose --profile full up -d --build
+```
+
+Levanta PostgreSQL y la API en el puerto `API_PORT`, con las fotos guardadas en un volumen.
+Poné la API detrás de HTTPS (Nginx, Caddy o el proxy de tu hosting) antes de usarla con alumnos reales.
+
+---
+
+## 7. Cómo se juega (flujo completo)
+
+1. **Registro**: nombre, usuario único, contraseña, escuela, curso, turno y **avatar inicial (permanente)**.
+2. **Recreo**: la cámara sólo se habilita si la **hora del servidor** está dentro de un recreo activo del turno del alumno. Fuera de horario la app muestra los minutos que faltan.
+3. **Foto**: sólo cámara en vivo, **sin galería** (antifraude). La entrega pasa por **En análisis → Pendiente / Rechazado** según la IA.
+4. **Canje en el tacho**: acercar el celular al **sticker NFC** o escanear el **QR**. El backend verifica que el tacho esté activo y sea de la misma escuela → **Canjeado**, +50 XP, +1 reciclaje y racha actualizada. Si pasa `CANJE_EXPIRACION_MINUTOS`, la entrega expira (Rechazado).
+5. **Banco de XP**: el alumno decide en qué avatar invertir. Al subir de nivel o de etapa aparece una **pantalla de celebración** animada. Con 500 XP se desbloquean avatares nuevos.
+6. **Grupos**: chat interno con notificaciones push, roles Creador / Administrador / Integrante.
+7. **Historial**: toda entrega canjeada o rechazada queda guardada (auditoría).
+
+### Datos demo (`SEED_DEMO_DATA=true`)
+
+- Escuela **"Escuela Técnica Demo"** con cursos 5° 1° … 7° 1°.
+- Recreo de prueba abierto todo el día (para probar la cámara a cualquier hora; borralo desde el panel en producción).
+- Tachos: QR `RESI-TACHO-DEMO-PATIO` / NFC `NFC-DEMO-PATIO`, y `RESI-TACHO-DEMO-PASILLO` / `NFC-DEMO-PASILLO`.
+
+Para probar el QR, abrí el tacho en el panel admin → **Ver QR** y escanealo con la app.
+
+### Grabar los stickers NFC
+
+Cada tacho tiene un **token NFC** (panel admin → Tachos). Con una app como *NFC Tools* grabá en el sticker
+un registro de **texto** con ese token. La app lo lee al acercar el celular (también acepta el ID del chip si lo cargás como token).
+
+---
+
+## 8. Reglas de negocio implementadas
+
+| # | Regla | Dónde |
+|---|---|---|
+| 1 | Avatar inicial permanente como avatar base | `AuthController.Register`, `Estudiante.AvatarBaseId` |
+| 2 | Cámara sólo en recreo activo (hora del servidor) | `RecreoService`, `EntregasController.Crear`, `app/(tabs)/escanear.tsx` |
+| 3 | Prohibido cargar fotos de la galería al escanear | `escanear.tsx` usa sólo `CameraView` |
+| 4 | Sin XP hasta IA aprobada + validación NFC/QR | `EntregasController.Canjear` |
+| 5 | Banco de XP global e inversión manual por avatar | `AvataresController.Invertir`, `Progresion` |
+| 6 | Minijuegos 1 vez por día | ⏸️ Etapa suspendida (sección 2.6 de la especificación) |
+| 7 | Creador del grupo irrevocable | `GruposController.Quitar` / `CambiarRol` |
+| 8 | Integrantes comunes no agregan, expulsan ni cambian roles | `GruposController` |
+| 9 | Historial completo de entregas | `Entrega` nunca se borra; `GET /api/entregas` |
+
+**Progresión de avatares:** la especificación define 4 etapas con los niveles 1-2, 3-4, 5-6 y 7-8, así que se usan
+**8 niveles (2 por etapa)**, igual que el diseño ("Nivel 8 · 4/4 etapas · ¡Completo!"). Subir del nivel *n* al *n+1*
+cuesta `100 + 50·(n-1)` XP. Se cambia en `backend/ReSi.Api/Services/ProgresionService.cs`.
+
+**Racha:** días hábiles (lunes a viernes) consecutivos con al menos un canje. Cada 5 días se gana una **vida de racha** (máx. 3), que cubre un día hábil perdido.
+
+---
+
+## 9. Servicio de IA (visión artificial)
+
+Si `VISION_API_URL` está vacío se usa un **validador simulado** (aprueba cualquier foto mayor a 5 KB con un material al azar).
+Para conectar un servicio real, el backend envía:
+
+```
+POST {VISION_API_URL}
+Authorization: Bearer {VISION_API_KEY}
+Content-Type: multipart/form-data   (campo "imagen")
+```
+
+y espera esta respuesta:
+
+```json
+{ "valido": true, "material": "Plástico PET", "confianza": 0.93, "motivo": null }
+```
+
+Si tu proveedor usa otro formato, adaptá `backend/ReSi.Api/Services/VisionService.cs`.
+
+---
+
+## 10. Endpoints principales de la API
+
+| Método | Ruta | Rol |
+|---|---|---|
+| POST | `/api/auth/register`, `/api/auth/login` | público |
+| POST | `/api/auth/admin/login` | público |
+| GET | `/api/public/escuelas`, `/api/public/avatares` | público |
+| GET | `/api/me`, `/api/me/dashboard` · PUT `/api/me/push-token` | estudiante |
+| GET | `/api/recreos/estado` | estudiante |
+| GET/POST | `/api/entregas` · POST `/api/entregas/{id}/canje` | estudiante |
+| GET | `/api/avatares` · POST `/{id}/invertir`, `/{id}/activar`, `/desbloquear/{avatarId}` | estudiante |
+| GET/POST/PUT | `/api/grupos`, `/api/grupos/{id}`, `/miembros`, `/permisos`, `/mensajes`, `/imagen` | estudiante |
+| * | `/api/admin/...` (escuelas, cursos, recreos, tachos, estudiantes, entregas, avatares, grupos, estadísticas) | admin |
+
+El detalle completo está en Swagger.
+
+---
+
+## 11. Desarrollo
+
+Crear una migración después de cambiar los modelos:
+
+```bash
+cd backend
+```
+
+```bash
+dotnet tool restore
+```
+
+```bash
+dotnet ef migrations add NombreDelCambio -p ReSi.Api -o Data/Migrations
+```
+
+Chequear tipos de la app móvil:
+
+```bash
+cd mobile && npm run typecheck
+```
+
+### Personalizar el arte de los avatares
+
+`mobile/src/components/AvatarArt.tsx` usa emojis por etapa. Para usar las ilustraciones del diseño, agregá
+`mobile/assets/avatares/<clave>/etapa1.png … etapa4.png` y reemplazá el `<Text>` por un `<Image>`.
+La `clave` de cada avatar se edita en el panel admin.
+
+### El logo (lobo marino)
+
+`mobile/src/components/LoboMarino.tsx`: lobo marino 2D marroncito dibujado con `react-native-svg`.
+- **Tocalo** → salta, aplaude con la aleta, vibra y dice una frase.
+- **Arrastralo** → se inclina siguiendo el dedo y vuelve con efecto resorte.
+- Mientras escribís el **usuario** su ojo sigue el texto; al escribir la **contraseña** cierra los ojos y levanta la aleta ("¡No miro! 🙈").
+- Además respira y parpadea solo.
+
+---
+
+## 12. Problemas frecuentes
+
+| Problema | Solución |
+|---|---|
+| La app dice "No se pudo conectar con el servidor" | `EXPO_PUBLIC_API_URL` debe usar la IP de la PC (no `localhost`), la API debe estar corriendo y el puerto 5080 abierto en el firewall. Reiniciá con `npx expo start -c`. |
+| Expo Go dice que el proyecto es de otra versión de SDK | Actualizá Expo Go o alineá dependencias con `npx expo install --fix`. |
+| `Falta la variable de entorno ...` al iniciar la API | Falta el `.env` en la raíz o la variable indicada. |
+| `JWT_SECRET debe tener al menos 32 caracteres` | Generá uno con `openssl rand -base64 48`. |
+| La cámara dice que no hay recreo | Revisá los recreos del turno del alumno en el panel y la `SCHOOL_TIMEZONE`. |
+| El botón NFC está deshabilitado | Estás en Expo Go, el celular no tiene NFC o está apagado. Usá el QR o el APK. |
+| Error de CORS en el panel | Agregá la URL del panel a `CORS_ORIGINS` y reiniciá la API. |

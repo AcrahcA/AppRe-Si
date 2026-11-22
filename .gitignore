@@ -1,0 +1,24 @@
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Node / Expo
+node_modules/
+.expo/
+dist/
+web-build/
+*.apk
+*.aab
+mobile/android/
+mobile/ios/
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+
+# Varios
+.DS_Store
+*.log

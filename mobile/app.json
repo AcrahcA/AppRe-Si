@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "Re Sí!",
+    "slug": "re-si",
+    "scheme": "resi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#E9F5E1"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.resi.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Re Sí usa la cámara para fotografiar los residuos y escanear el QR del tacho."
+      }
+    },
+    "android": {
+      "package": "com.resi.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#E9F5E1"
+      },
+      "permissions": ["android.permission.CAMERA", "android.permission.NFC", "android.permission.POST_NOTIFICATIONS"]
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Re Sí usa la cámara para fotografiar los residuos y escanear el QR del tacho.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#8B5A2B"
+        }
+      ],
+      [
+        "react-native-nfc-manager",
+        {
+          "nfcPermission": "Re Sí usa NFC para validar tu reciclaje en el tacho.",
+          "includeNdefEntitlement": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
+  }
+}
