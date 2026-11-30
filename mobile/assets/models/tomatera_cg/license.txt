@@ -1,0 +1,11 @@
+Model Information:
+* title:	Tomatera Cg
+* source:	https://sketchfab.com/3d-models/tomatera-cg-5c50f9f9e9e24fe3b0c65c459cd452bd
+* author:	Gnomotario (https://sketchfab.com/Gnomon_Mayor)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Tomatera Cg" (https://sketchfab.com/3d-models/tomatera-cg-5c50f9f9e9e24fe3b0c65c459cd452bd) by Gnomotario (https://sketchfab.com/Gnomon_Mayor) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

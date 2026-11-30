@@ -1,3 +1,5 @@
+import * as FileSystem from 'expo-file-system/legacy';
+
 /** Cliente HTTP de la API REST de Re Sí. La URL viene de EXPO_PUBLIC_API_URL (mobile/.env). */
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5080').replace(/\/$/, '');
 
@@ -53,19 +55,53 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return procesar<T>(res);
 }
 
-/** Sube un archivo (foto) como multipart/form-data. */
-export async function subirArchivo<T = any>(path: string, campo: string, uri: string, nombre = 'foto.jpg'): Promise<T> {
-  const form = new FormData();
-  form.append(campo, { uri, name: nombre, type: 'image/jpeg' } as any);
-  const headers: Record<string, string> = {};
+/** Sube un archivo (foto) como multipart/form-data usando el uploader nativo de Expo. */
+export async function subirArchivo<T = any>(
+  path: string,
+  campo: string,
+  uri: string,
+  _nombre = 'foto.jpg'
+): Promise<T> {
+  const uriNormalizada =
+    uri.startsWith('file://') || uri.startsWith('content://') ? uri : `file://${uri}`;
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  let res: Response;
+
+  let result: FileSystem.FileSystemUploadResult;
   try {
-    res = await fetch(`${API_URL}/api${path}`, { method: 'POST', headers, body: form });
-  } catch {
-    throw new ApiError(0, 'No se pudo conectar con el servidor. Revisá tu conexión.');
+    result = await FileSystem.uploadAsync(`${API_URL}/api${path}`, uriNormalizada, {
+      fieldName: campo,
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      mimeType: 'image/jpeg',
+      parameters: {},
+      headers,
+    });
+  } catch (err: any) {
+    const detalle = err?.message ? ` (${err.message})` : '';
+    throw new ApiError(0, `No se pudo conectar con el servidor. Revisá tu conexión.${detalle}`);
   }
-  return procesar<T>(res);
+
+  let data: any = null;
+  try {
+    data = result.body ? JSON.parse(result.body) : null;
+  } catch {
+    data = result.body;
+  }
+
+  if (result.status === 401 && token) onUnauthorized?.();
+
+  if (result.status < 200 || result.status >= 300) {
+    const msg =
+      data?.mensaje ??
+      (data?.errors ? Object.values(data.errors).flat().join('\n') : null) ??
+      data?.title ??
+      `Error ${result.status}`;
+    throw new ApiError(result.status, msg, data);
+  }
+
+  return data as T;
 }
 
 export const urlArchivo = (path?: string | null) => (path ? `${API_URL}${path}` : undefined);

@@ -54,7 +54,7 @@ export default function Escanear() {
   const capturar = async () => {
     if (!camara.current || !lista) return;
     try {
-      const f = await camara.current.takePictureAsync({ quality: 0.6, skipProcessing: false });
+      const f = await camara.current.takePictureAsync({ quality: 0.45, skipProcessing: true });
       if (!f?.uri) throw new Error('No se pudo tomar la foto');
       setFoto(f.uri);
       setPaso('analizando');
