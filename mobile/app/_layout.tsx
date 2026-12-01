@@ -7,9 +7,11 @@ import { useFonts, Buenard_400Regular, Buenard_600SemiBold, Buenard_700Bold } fr
 import { Arimo_400Regular, Arimo_500Medium, Arimo_600SemiBold, Arimo_700Bold } from '@expo-google-fonts/arimo';
 import { AuthProvider } from '../src/context/AuthContext';
 import { PreferenciasProvider } from '../src/context/PreferenciasContext';
-import { colores } from '../src/theme';
+import { TemaProvider, useTema } from '../src/theme';
 
-export default function RootLayout() {
+/** Navegación principal: toma los colores del tema activo (claro u oscuro). */
+function Navegacion() {
+  const { colores, oscuro } = useTema();
   const [fuentesListas, errorFuentes] = useFonts({
     Buenard_400Regular, Buenard_600SemiBold, Buenard_700Bold,
     Arimo_400Regular, Arimo_500Medium, Arimo_600SemiBold, Arimo_700Bold,
@@ -19,22 +21,32 @@ export default function RootLayout() {
   if (!fuentesListas && !errorFuentes) return <View style={{ flex: 1, backgroundColor: colores.fondo }} />;
 
   return (
+    <>
+      <StatusBar style={oscuro ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'slide_from_right',
+          contentStyle: { backgroundColor: colores.fondo },
+        }}
+      >
+        <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <PreferenciasProvider>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'slide_from_right',
-            contentStyle: { backgroundColor: colores.fondo },
-          }}
-        >
-          <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
-          <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-        </Stack>
-        </PreferenciasProvider>
-      </AuthProvider>
+      <TemaProvider>
+        <AuthProvider>
+          <PreferenciasProvider>
+            <Navegacion />
+          </PreferenciasProvider>
+        </AuthProvider>
+      </TemaProvider>
     </SafeAreaProvider>
   );
 }

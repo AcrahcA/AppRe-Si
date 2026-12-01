@@ -9,7 +9,7 @@ import Encabezado, { BotonEncabezado } from '../../../src/components/Encabezado'
 import GrupoImagen from '../../../src/components/GrupoImagen';
 import { EstadoVacio, Presionable, Texto } from '../../../src/components/ui';
 import { useAuth } from '../../../src/context/AuthContext';
-import { colores, espacio, fuentes, radio, TOQUE_MINIMO } from '../../../src/theme';
+import { crearEstilos, espacio, fuentes, radio, TOQUE_MINIMO, useColores } from '../../../src/theme';
 
 // Colores de autor derivados de la paleta de marca (todos con contraste AA sobre blanco)
 const COLORES_AUTOR = ['#177A72', '#2F7A29', '#0A2F22', '#6B4423', '#1E5F8C', '#7A3E62'];
@@ -17,6 +17,8 @@ const colorAutor = (id: number) => COLORES_AUTOR[id % COLORES_AUTOR.length];
 
 /** Chat interno del grupo (se actualiza cada 4 s; las notificaciones push llegan aunque la app esté cerrada). */
 export default function GrupoChat() {
+  const colores = useColores();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { usuario } = useAuth();
   const insets = useSafeAreaInsets();
@@ -96,7 +98,7 @@ export default function GrupoChat() {
               <View style={[styles.burbuja, mio ? styles.mia : styles.otra]}>
                 {!mio && <Texto variante="mini" color={colorAutor(item.autorId)}>{item.autor}</Texto>}
                 <Texto variante="cuerpo" color={mio ? colores.textoInverso : colores.texto}>{item.texto}</Texto>
-                <Texto variante="mini" color={mio ? '#B8D9D5' : colores.textoSuave} style={{ alignSelf: 'flex-end' }}>
+                <Texto variante="mini" color={mio ? colores.textoInverso : colores.textoSuave} style={{ alignSelf: 'flex-end' }}>
                   {new Date(item.enviadoEn).toLocaleTimeString().slice(0, 5)}
                 </Texto>
               </View>
@@ -124,7 +126,7 @@ export default function GrupoChat() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   info: {
     flexDirection: 'row', alignItems: 'center', gap: espacio.md, paddingHorizontal: espacio.lg, paddingVertical: espacio.sm,
     backgroundColor: colores.superficie, borderBottomWidth: 1, borderColor: colores.borde,
@@ -146,4 +148,4 @@ const styles = StyleSheet.create({
     width: TOQUE_MINIMO, height: TOQUE_MINIMO, borderRadius: TOQUE_MINIMO / 2, backgroundColor: colores.primario,
     alignItems: 'center', justifyContent: 'center',
   },
-});
+}));

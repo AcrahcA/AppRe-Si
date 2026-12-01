@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { colores } from '../theme';
+import { crearEstilos, useColores } from '../theme';
 import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
 
 /** Barra de niveles (8 segmentos) que se van llenando uno por uno al entrar a la pantalla. */
 export default function SegmentosNivel({ nivel, total = 8, sobreOscuro }: { nivel: number; total?: number; sobreOscuro?: boolean }) {
+  const colores = useColores();
+  const styles = useStyles();
   const reducido = useMovimientoReducido();
   const anims = useRef(Array.from({ length: total }, () => new Animated.Value(0))).current;
 
@@ -29,8 +31,8 @@ export default function SegmentosNivel({ nivel, total = 8, sobreOscuro }: { nive
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   fila: { flexDirection: 'row', gap: 4, flex: 1 },
   segmento: { flex: 1, height: 20, borderRadius: 6, overflow: 'hidden' },
   lleno: { flex: 1, backgroundColor: colores.acento, borderRadius: 6 },
-});
+}));

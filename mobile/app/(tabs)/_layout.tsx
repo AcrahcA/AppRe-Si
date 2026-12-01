@@ -2,9 +2,10 @@ import { Redirect, Tabs } from 'expo-router';
 import TabBar from '../../src/components/TabBar';
 import { Cargando } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
-import { colores } from '../../src/theme';
+import { useColores } from '../../src/theme';
 
 export default function TabsLayout() {
+  const colores = useColores();
   const { cargando, usuario } = useAuth();
   if (cargando) return <Cargando />;
   if (!usuario) return <Redirect href="/bienvenida" />;

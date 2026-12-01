@@ -1,6 +1,6 @@
 import { ActivityIndicator, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { colores, espacio, iconos, radio, sombras, tipografia, TOQUE_MINIMO } from '../../theme';
+import { crearEstilos, espacio, iconos, radio, sombras, tipografia, TOQUE_MINIMO, type Paleta, useColores } from '../../theme';
 import { Presionable } from './Presionable';
 import { Texto } from './Texto';
 
@@ -14,7 +14,7 @@ import { Texto } from './Texto';
 type Variante =
   | 'primario' | 'contorno' | 'secundario' | 'acento' | 'suave' | 'peligro' | 'claro' | 'contornoClaro' | 'enlace';
 
-const ESTILOS: Record<Variante, { fondo: string; texto: string; borde: string }> = {
+const estilosDe = (colores: Paleta): Record<Variante, { fondo: string; texto: string; borde: string }> => ({
   primario: { fondo: colores.primario, texto: colores.textoInverso, borde: colores.primario },
   contorno: { fondo: colores.superficie, texto: colores.primario, borde: colores.primario },
   secundario: { fondo: colores.secundario, texto: colores.textoInverso, borde: colores.secundario },
@@ -22,9 +22,10 @@ const ESTILOS: Record<Variante, { fondo: string; texto: string; borde: string }>
   suave: { fondo: colores.primarioSuave, texto: colores.primario, borde: colores.primarioSuave },
   peligro: { fondo: colores.peligroSuave, texto: colores.peligro, borde: colores.peligroSuave },
   claro: { fondo: colores.superficie, texto: colores.primario, borde: colores.superficie },
-  contornoClaro: { fondo: 'transparent', texto: colores.textoInverso, borde: 'rgba(255,255,255,0.75)' },
+  // para fondos de marca (siempre oscuros), en cualquier tema
+  contornoClaro: { fondo: 'transparent', texto: colores.marcaTexto, borde: 'rgba(255,255,255,0.75)' },
   enlace: { fondo: 'transparent', texto: colores.primario, borde: 'transparent' },
-};
+});
 
 /** Botón píldora de la marca: texto en MAYÚSCULAS con Buenard, ícono opcional, carga y feedback táctil. */
 export function Boton({
@@ -50,7 +51,9 @@ export function Boton({
   estilo?: StyleProp<ViewStyle>;
   etiquetaAccesible?: string;
 }) {
-  const e = ESTILOS[variante];
+  const styles = useStyles();
+  const colores = useColores();
+  const e = estilosDe(colores)[variante];
   const chico = tamano === 'chico';
   const enlace = variante === 'enlace';
   const relleno = !enlace && variante !== 'contorno' && variante !== 'contornoClaro';
@@ -90,7 +93,7 @@ export function Boton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   base: { borderRadius: radio.pill, minHeight: TOQUE_MINIMO + 4, borderWidth: 1.5, justifyContent: 'center' },
   baseChica: { minHeight: 40 },
   fila: {
@@ -99,4 +102,4 @@ const styles = StyleSheet.create({
   },
   filaChica: { paddingVertical: espacio.sm - 2, paddingHorizontal: espacio.lg, gap: espacio.xs },
   enlace: { ...tipografia.h3, textDecorationLine: 'underline' },
-});
+}));

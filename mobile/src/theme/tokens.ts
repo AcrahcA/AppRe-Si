@@ -20,7 +20,8 @@ export const marca = {
   blanco: '#FFFFFF',
 } as const;
 
-export const colores = {
+/** Paleta CLARA (por defecto). */
+export const paletaClara = {
   // Marca (roles)
   primario: marca.turquesaOscuro, // botones principales, encabezado, títulos
   primarioOscuro: '#061F17',
@@ -62,11 +63,80 @@ export const colores = {
   info: '#177A72',
   infoSuave: '#DDF0EE',
 
+  // Superficies de marca: siempre turquesa oscuro con texto claro (tarjeta del avatar, barras, botón central)
+  marcaFondo: marca.turquesaOscuro,
+  marcaFondo2: '#12443A',
+  marcaTexto: marca.blanco,
+  marcaTextoSuave: '#B8D9D5',
+  marcaAcento: marca.verde,
+
   // Utilidades
   sombra: '#0A2F22',
   velo: 'rgba(10, 47, 34, 0.62)',
   transparente: 'transparent',
-} as const;
+};
+
+export type Paleta = { [K in keyof typeof paletaClara]: string };
+
+/**
+ * Paleta OSCURA: mismo manual de marca, invertido. El fondo es un turquesa casi negro,
+ * las acciones principales pasan a verde de marca (con texto turquesa oscuro, 7.5:1)
+ * y los textos son blanco verdoso. Contrastes verificados ≥ 4.5:1.
+ */
+export const paletaOscura: Paleta = {
+  primario: marca.verde,
+  primarioOscuro: '#A9E0A3',
+  primarioMedio: '#12443A',
+  primarioClaro: marca.verde,
+  primarioSuave: '#173F35',
+  secundario: '#3FB5AA',
+  secundarioTexto: '#7FD4CB',
+  secundarioClaro: '#5FC0B6',
+  secundarioSuave: '#123F3B',
+  acento: marca.verde,
+  acentoOscuro: '#9BDA94',
+  acentoSuave: '#1B4430',
+  marron: '#8B5A2B',
+  marronOscuro: '#6B4423',
+  marronClaro: '#C69C6D',
+  marronSuave: '#3A2E22',
+
+  fondo: '#06201A',
+  superficie: '#0D3329',
+  superficieAlt: '#113B30',
+  borde: '#1E4F42',
+  bordeFuerte: marca.verde,
+
+  texto: '#EAF4EF',
+  textoSuave: '#A3C2BA',
+  textoInverso: marca.turquesaOscuro,
+  textoSobreAcento: marca.turquesaOscuro,
+
+  peligro: '#FF8A7A',
+  peligroSuave: '#4A1E1A',
+  exito: '#9BDA94',
+  exitoSuave: '#1B4430',
+  aviso: '#7FD4CB',
+  avisoSuave: '#123F3B',
+  info: '#7FD4CB',
+  infoSuave: '#123F3B',
+
+  marcaFondo: '#0F3A2E',
+  marcaFondo2: '#164A3C',
+  marcaTexto: '#FFFFFF',
+  marcaTextoSuave: '#B8D9D5',
+  marcaAcento: marca.verde,
+
+  sombra: '#000000',
+  velo: 'rgba(0, 0, 0, 0.7)',
+  transparente: 'transparent',
+};
+
+/**
+ * Paleta clara como valor estático. Sólo para código que no es un componente.
+ * En componentes usá SIEMPRE useColores() / crearEstilos() para respetar el modo oscuro.
+ */
+export const colores = paletaClara;
 
 /** Degradados sutiles inspirados en la portada del manual (turquesa oscuro). */
 export const degradados = {

@@ -1,10 +1,12 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { CircleAlert, RefreshCw, type LucideIcon } from 'lucide-react-native';
-import { colores, espacio, radio } from '../../theme';
+import { crearEstilos, espacio, radio, useColores } from '../../theme';
 import { Boton } from './Boton';
 import { Texto } from './Texto';
 
 export function Cargando({ texto }: { texto?: string }) {
+  const colores = useColores();
+  const styles = useStyles();
   return (
     <View style={styles.centro} accessibilityLabel={texto ?? 'Cargando'}>
       <ActivityIndicator size="large" color={colores.primario} />
@@ -27,6 +29,8 @@ export function EstadoVacio({
   accion?: string;
   onAccion?: () => void;
 }) {
+  const colores = useColores();
+  const styles = useStyles();
   return (
     <View style={styles.centro}>
       <View style={styles.burbuja}>
@@ -41,6 +45,8 @@ export function EstadoVacio({
 
 /** Mensaje de error en línea, con reintento opcional. */
 export function MensajeError({ texto, onReintentar }: { texto?: string | null; onReintentar?: () => void }) {
+  const colores = useColores();
+  const styles = useStyles();
   if (!texto) return null;
   return (
     <View style={styles.error} accessibilityRole="alert">
@@ -51,7 +57,7 @@ export function MensajeError({ texto, onReintentar }: { texto?: string | null; o
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: espacio.xxl, gap: espacio.md },
   burbuja: {
     width: 76, height: 76, borderRadius: 38, backgroundColor: colores.primarioSuave,
@@ -61,4 +67,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: espacio.sm, padding: espacio.md,
     backgroundColor: colores.peligroSuave, borderRadius: radio.md,
   },
-});
+}));

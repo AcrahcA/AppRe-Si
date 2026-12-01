@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse, G, Line, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
-import { colores, fuentes } from '../theme';
+import { crearEstilos, fuentes, useColores } from '../theme';
 
 /**
  * Logo de Re Sí: lobo marino 2D marroncito e interactivo.
@@ -23,6 +23,8 @@ const FRASES = ['¡Arf arf!', '¡Separá tus residuos!', '¡Re sí!', '¡Hola!',
 const N = 200; // tamaño del viewBox
 
 export default function LoboMarino({ tamano = 180, mirar = 0.5, tapado = false, mensaje }: Props) {
+  const colores = useColores();
+  const styles = useStyles();
   const k = tamano / N;
 
   const flotar = useRef(new Animated.Value(0)).current;
@@ -226,7 +228,7 @@ export default function LoboMarino({ tamano = 180, mirar = 0.5, tapado = false, 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   abs: { position: 'absolute' },
   burbuja: {
     position: 'absolute',
@@ -240,4 +242,4 @@ const styles = StyleSheet.create({
     maxWidth: 180,
   },
   burbujaTexto: { color: colores.marronOscuro, fontFamily: fuentes.cuerpoExtra, fontSize: 14 },
-});
+}));

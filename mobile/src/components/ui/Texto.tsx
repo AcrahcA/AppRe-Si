@@ -1,6 +1,6 @@
 import { Children, ReactNode } from 'react';
 import { StyleSheet, Text, TextProps } from 'react-native';
-import { colores, fuentes, tipografia } from '../../theme';
+import { fuentes, tipografia, useColores } from '../../theme';
 
 type Variante = keyof typeof tipografia;
 
@@ -29,12 +29,14 @@ function numerosLegibles(children: ReactNode): ReactNode {
 /** Texto con la escala tipográfica del sistema (Buenard para títulos y botones, Arial/Arimo para el texto). */
 export function Texto({
   variante = 'cuerpo',
-  color = colores.texto,
+  color,
   centrado,
   style,
   children,
   ...props
 }: TextProps & { variante?: Variante; color?: string; centrado?: boolean }) {
+  const colores = useColores();
+  color = color ?? colores.texto;
   const plano = StyleSheet.flatten([tipografia[variante], style]) ?? {};
   const enBuenard = typeof plano.fontFamily === 'string' && ES_BUENARD.test(plano.fontFamily);
 

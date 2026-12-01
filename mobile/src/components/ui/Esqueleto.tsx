@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, DimensionValue, Easing, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import { colores, espacio, radio } from '../../theme';
+import { crearEstilos, espacio, radio } from '../../theme';
 import { useMovimientoReducido } from '../../hooks/useMovimientoReducido';
 
 /**
@@ -10,6 +10,7 @@ import { useMovimientoReducido } from '../../hooks/useMovimientoReducido';
 export function Esqueleto({ ancho = '100%', alto = 16, redondeo = radio.sm, estilo }: {
   ancho?: DimensionValue; alto?: number; redondeo?: number; estilo?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   const reducido = useMovimientoReducido();
   const brillo = useRef(new Animated.Value(0)).current;
 
@@ -38,6 +39,7 @@ export function Esqueleto({ ancho = '100%', alto = 16, redondeo = radio.sm, esti
 
 /** Esqueleto de una pantalla de lista/tarjetas (se usa mientras llegan los datos). */
 export function EsqueletoPantalla({ tarjetas = 3 }: { tarjetas?: number }) {
+  const styles = useStyles();
   return (
     <View style={styles.pantalla} accessibilityLabel="Cargando" accessibilityRole="progressbar">
       {Array.from({ length: tarjetas }).map((_, i) => (
@@ -53,7 +55,7 @@ export function EsqueletoPantalla({ tarjetas = 3 }: { tarjetas?: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   base: { backgroundColor: colores.primarioSuave, overflow: 'hidden' },
   brillo: { position: 'absolute', top: 0, bottom: 0, width: 120, backgroundColor: 'rgba(255,255,255,0.55)' },
   pantalla: { padding: espacio.lg, gap: espacio.md },
@@ -61,4 +63,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: espacio.md, padding: espacio.lg,
     backgroundColor: colores.superficie, borderRadius: radio.lg, borderWidth: 1, borderColor: colores.borde,
   },
-});
+}));

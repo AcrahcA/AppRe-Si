@@ -4,18 +4,20 @@ import { router } from 'expo-router';
 import { ChevronRight, MessageCircle, Plus, Users, X } from 'lucide-react-native';
 import { gruposApi } from '../../src/api/servicios';
 import type { GrupoResumen } from '../../src/api/types';
-import { ROLES } from '../../src/constantes/roles';
+import { rolesDe } from '../../src/constantes/roles';
 import Encabezado from '../../src/components/Encabezado';
 import GrupoImagen, { CATALOGO } from '../../src/components/GrupoImagen';
 import {
   Aparecer, Boton, Campo, EsqueletoPantalla, EstadoVacio, Insignia, MensajeError, Presionable, Texto,
 } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
-import { colores, espacio, radio } from '../../src/theme';
+import { crearEstilos, espacio, radio, useColores } from '../../src/theme';
 
 
 /** Grupos libres del estudiante + creación de grupos nuevos. */
 export default function Grupos() {
+  const colores = useColores();
+  const styles = useStyles();
   const { datos, error, cargando, refrescando, recargar } = useCarga(gruposApi.mios);
   const [crear, setCrear] = useState(false);
   const [form, setForm] = useState({ nombre: '', descripcion: '', imagen: 'catalogo:hoja' });
@@ -38,7 +40,7 @@ export default function Grupos() {
   };
 
   const renderItem = ({ item, index }: { item: GrupoResumen; index: number }) => {
-    const rol = ROLES[item.miRol];
+    const rol = rolesDe(colores)[item.miRol];
     return (
       <Aparecer indice={index}>
         <Presionable style={styles.fila} onPress={() => router.push(`/grupo/${item.id}`)}
@@ -68,7 +70,7 @@ export default function Grupos() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Encabezado titulo="Mis grupos" subtitulo="Reciclá en equipo con tus compañeros"
+      <Encabezado titulo="Mis grupos" subtitulo="Escaneá residuos en equipo con tus compañeros"
         derecha={<Boton titulo="Crear" icono={Plus} variante="acento" tamano="chico" onPress={() => setCrear(true)} />} />
       {cargando && !datos ? (
         <EsqueletoPantalla tarjetas={4} />
@@ -121,7 +123,7 @@ export default function Grupos() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   lista: { padding: espacio.lg, gap: espacio.md, paddingBottom: espacio.xxxl, flexGrow: 1 },
   fila: {
     flexDirection: 'row', alignItems: 'center', gap: espacio.md, padding: espacio.md, minHeight: 76,
@@ -136,4 +138,4 @@ const styles = StyleSheet.create({
   modalCabecera: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   catalogo: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.sm },
   opcionImagen: { borderWidth: 3, borderColor: 'transparent', borderRadius: 30, padding: 2 },
-});
+}));

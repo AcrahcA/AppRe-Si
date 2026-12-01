@@ -1,11 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { colores, espacio, iconos, radio } from '../../theme';
+import { crearEstilos, espacio, iconos, radio, useColores } from '../../theme';
 import { Presionable } from './Presionable';
 import { Texto } from './Texto';
 
 /** Opción seleccionable (escuela, curso, turno, filtros…). */
 export function Chip({ texto, activo, onPress, icono: Icono }: { texto: string; activo: boolean; onPress: () => void; icono?: LucideIcon }) {
+  const colores = useColores();
+  const styles = useStyles();
   return (
     <Presionable
       onPress={onPress}
@@ -23,6 +25,7 @@ export function Chip({ texto, activo, onPress, icono: Icono }: { texto: string; 
 
 /** Etiqueta pequeña de estado (Canjeado, Pendiente, Admin…). */
 export function Insignia({ texto, color, fondo, icono: Icono }: { texto: string; color: string; fondo: string; icono?: LucideIcon }) {
+  const styles = useStyles();
   return (
     <View style={[styles.insignia, { backgroundColor: fondo }]}>
       {Icono && <Icono size={14} color={color} strokeWidth={2.4} />}
@@ -31,7 +34,7 @@ export function Insignia({ texto, color, fondo, icono: Icono }: { texto: string;
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   chip: {
     minHeight: 44, justifyContent: 'center', paddingHorizontal: espacio.lg, borderRadius: radio.pill,
     backgroundColor: colores.superficie, borderWidth: 1.5, borderColor: colores.borde,
@@ -42,4 +45,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start',
     paddingHorizontal: espacio.sm, paddingVertical: 3, borderRadius: radio.pill,
   },
-});
+}));

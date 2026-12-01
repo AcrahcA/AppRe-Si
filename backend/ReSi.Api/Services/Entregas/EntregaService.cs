@@ -24,11 +24,19 @@ public class EntregaService(
     ILogger<EntregaService> log)
 {
     const string MotivoExpirado = "Expiró el tiempo para validar en el tacho";
+    /// <summary>Máximo de entregas aprobadas esperando el canje: evita acumular escaneos sin tirar el residuo.</summary>
+    public const int MaxPendientes = 5;
 
     /// <summary>Registra la foto, verifica el recreo (regla 2) y la valida con la IA.</summary>
     public async Task<Resultado<Entrega>> CrearAsync(int estudianteId, IFormFile foto, CancellationToken ct)
     {
         var est = await db.Estudiantes.FirstAsync(e => e.Id == estudianteId, ct);
+
+        await ExpirarPendientesAsync(est.Id);
+        var pendientes = await db.Entregas.CountAsync(x => x.EstudianteId == est.Id && x.Estado == EstadoEntrega.Pendiente, ct);
+        if (pendientes >= MaxPendientes)
+            return Resultado<Entrega>.Falla($"Tenés {pendientes} residuos sin validar. Llevalos al tacho antes de escanear otro.", 409);
+
         var estado = await recreos.EstadoAsync(est.EscuelaId, est.Turno);
 
         var entrega = new Entrega { EstudianteId = est.Id, EscuelaId = est.EscuelaId, RecreoId = estado.RecreoActual?.Id };

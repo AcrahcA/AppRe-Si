@@ -12,6 +12,48 @@ Formato de cada entrada:
 
 ---
 
+## v3.0 — 2026-12-01 · Modo oscuro, avatares interactivos (maceta, hornero) y escaneo seguro
+
+### Acción necesaria después de `git pull`
+1. En `mobile/`: `npm install` (nueva dependencia `expo-image-manipulator`) y `npx expo start -c`.
+2. Generar un APK nuevo para probar en el celular (la app ahora respeta el modo oscuro del sistema).
+3. Los `.env` no cambiaron.
+
+### Nuevo
+- **Modo oscuro** con la paleta del manual invertida (contrastes ≥ 4.5:1). Se elige en *Perfil → Apariencia*:
+  Claro, Oscuro o Automático. Todos los estilos pasan por `crearEstilos()` / `useColores()` (`src/theme/tema.tsx`).
+- **Tomate con maceta** de barro y **sacudida**: con 3 toques seguidos la planta se sacude y suelta hojitas
+  y tomatitos que caen al piso con física simple (rebotan). A la tercera sacudida se le caen todos los tomates.
+- **Mariposa que se asusta**: al tocarla aletea rápido y vuela en zigzag; después vuelve a su lugar.
+- **Hornero nuevo** construido en 3D por código: pájaro hornero con su **casita de barro** (cúpula con entrada)
+  sobre un poste. Respira, mira, picotea, da saltitos y mueve la cola; al tocarlo vuela alrededor de la casita.
+- **Zoom**: línea fina casi invisible a la izquierda del avatar para agrandarlo y achicarlo.
+- **Botoncito de reinicio** camuflado que vuelve el avatar a su estado normal.
+- **Selector de forma desplegable** en Inicio: se ve la forma actual y al tocarla aparecen las otras dos.
+- **Historial con menú desplegable** para filtrar (Todos, Por validar, Canjeados, Rechazados) con la cantidad de cada uno.
+
+### Mejorado
+- **Inicio**: sin la etiqueta "Tu avatar · giralo con el dedo"; toda la tarjeta del recreo es un botón al escáner.
+- **Avatares**: vuelve al diseño anterior (barra superior, tarjeta con el modelo a la derecha, botón "Bloqueado"),
+  manteniendo el encuadre nuevo (la mariposa y el hornero se ven completos y centrados).
+- **Textos**: "Reciclar" se reemplazó por "Escanear" en botones y mensajes.
+- **Escaneo más rápido y claro para la IA**: la foto se toma con buena calidad, se achica a 1280 px y se
+  recomprime (pasa de 3–5 MB a ~200 KB: sube unas 10 veces más rápido), con la orientación ya corregida.
+  Enfoque automático continuo y consejo en pantalla para sacar una buena foto.
+- El código de la escena 3D se separó en `src/components/escena3d/escena3d.ts`.
+
+### Seguridad
+- **Privacidad**: al recomprimir la foto se eliminan los metadatos EXIF (ubicación GPS, modelo del celular).
+- **Validación de archivos por su firma** (JPEG/PNG/WebP): un archivo que no es imagen se rechaza aunque se llame `.jpg`.
+- **Límites de frecuencia** (ASP.NET Core Rate Limiting): login/registro 10 intentos por minuto por IP (fuerza bruta),
+  escaneos 6 por minuto por alumno (abuso del servicio de IA, que tiene costo), resto de la API 120 por minuto.
+- **Máximo 5 entregas pendientes** de canje por alumno.
+- **Cabeceras de seguridad**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
+- Tiempo máximo de espera de la IA: 20 s.
+- 5 pruebas nuevas (13 en total).
+
+---
+
 ## v2.5 — 2026-12-01 · Limpieza de claves del historial de GitHub
 
 ### Seguridad

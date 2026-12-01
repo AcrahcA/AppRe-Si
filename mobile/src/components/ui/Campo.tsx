@@ -1,12 +1,14 @@
 import { forwardRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, TextInputInstance, TextInputProps, View } from 'react-native';
 import { Eye, EyeOff, type LucideIcon } from 'lucide-react-native';
-import { colores, espacio, fuentes, iconos, radio, TOQUE_MINIMO } from '../../theme';
+import { crearEstilos, espacio, fuentes, iconos, radio, TOQUE_MINIMO, useColores } from '../../theme';
 import { Texto } from './Texto';
 
 /** Campo de texto con etiqueta visible, ícono, borde de foco y mensaje de error junto al campo. */
 export const Campo = forwardRef<TextInputInstance, TextInputProps & { etiqueta: string; icono?: LucideIcon; error?: string | null; ayuda?: string }>(
   function Campo({ etiqueta, icono: Icono, error, ayuda, secureTextEntry, onFocus, onBlur, style, ...props }, ref) {
+  const colores = useColores();
+  const styles = useStyles();
     const [foco, setFoco] = useState(false);
     const [oculto, setOculto] = useState(true);
     const borde = error ? colores.peligro : foco ? colores.secundario : colores.borde;
@@ -53,7 +55,7 @@ export const Campo = forwardRef<TextInputInstance, TextInputProps & { etiqueta: 
   },
 );
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenedor: { gap: espacio.xs, width: '100%' },
   caja: {
     flexDirection: 'row', alignItems: 'center', gap: espacio.sm, minHeight: TOQUE_MINIMO,
@@ -61,4 +63,4 @@ const styles = StyleSheet.create({
   },
   cajaFoco: { backgroundColor: colores.superficie, shadowColor: colores.secundario, shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 0 }, elevation: 2 },
   input: { flex: 1, fontFamily: fuentes.cuerpo, fontSize: 16, color: colores.texto, paddingVertical: espacio.sm },
-});
+}));

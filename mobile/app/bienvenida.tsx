@@ -7,7 +7,7 @@ import { Camera, Recycle, Sprout, type LucideIcon } from 'lucide-react-native';
 import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
 import { Aparecer, Boton, Texto } from '../src/components/ui';
-import { colores, degradados, espacio, radio } from '../src/theme';
+import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
 
 const PASOS: { icono: LucideIcon; texto: string }[] = [
   { icono: Camera, texto: 'Sacá una foto en el recreo' },
@@ -17,6 +17,8 @@ const PASOS: { icono: LucideIcon; texto: string }[] = [
 
 /** Pantalla de bienvenida (diseño 1), con el estilo de la portada del manual de marca. */
 export default function Bienvenida() {
+  const colores = useColores();
+  const styles = useStyles();
   return (
     <LinearGradient colors={degradados.fondoOscuro} style={{ flex: 1 }}>
       <StatusBar style="light" />
@@ -24,7 +26,7 @@ export default function Bienvenida() {
       <SafeAreaView style={styles.pantalla}>
         <Aparecer>
           <Texto variante="display" color={colores.acento} accessibilityRole="header" style={styles.marca}>ReSí!</Texto>
-          <Texto variante="h3" color={colores.textoInverso} style={{ fontFamily: 'Buenard_400Regular' }}>
+          <Texto variante="h3" color={colores.marcaTexto} style={{ fontFamily: 'Buenard_400Regular' }}>
             Te damos la bienvenida
           </Texto>
         </Aparecer>
@@ -40,7 +42,7 @@ export default function Bienvenida() {
               <View style={styles.pasoIcono}>
                 <Icono size={22} color={colores.primario} />
               </View>
-              <Texto variante="mini" color={colores.textoInverso} centrado>{`${i + 1}. ${texto}`}</Texto>
+              <Texto variante="mini" color={colores.marcaTexto} centrado>{`${i + 1}. ${texto}`}</Texto>
             </View>
           ))}
         </Aparecer>
@@ -55,7 +57,7 @@ export default function Bienvenida() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   pantalla: { flex: 1, paddingHorizontal: espacio.xl, paddingTop: espacio.xxl },
   marca: { fontSize: 64, lineHeight: 70 },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 230 },
@@ -72,4 +74,4 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colores.acento,
   },
   abajo: { gap: espacio.md, marginBottom: espacio.xl },
-});
+}));

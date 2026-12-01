@@ -10,9 +10,9 @@ import GrupoImagen, { CATALOGO } from '../../../src/components/GrupoImagen';
 import {
   Aparecer, Boton, Campo, Cargando, Insignia, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../../../src/components/ui';
-import { ROLES } from '../../../src/constantes/roles';
+import { rolesDe } from '../../../src/constantes/roles';
 import { useAuth } from '../../../src/context/AuthContext';
-import { colores, espacio, radio } from '../../../src/theme';
+import { crearEstilos, espacio, radio, useColores } from '../../../src/theme';
 
 /**
  * Ajustes del grupo con jerarquía:
@@ -21,6 +21,8 @@ import { colores, espacio, radio } from '../../../src/theme';
  * - Integrantes: sólo editan nombre/foto si un admin lo habilitó. Nunca agregan ni cambian roles.
  */
 export default function AjustesGrupo() {
+  const colores = useColores();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { usuario } = useAuth();
   const [g, setG] = useState<GrupoDetalle | null>(null);
@@ -101,7 +103,7 @@ export default function AjustesGrupo() {
       },
     ]);
 
-  const rolPropio = ROLES[g.miRol];
+  const rolPropio = rolesDe(colores)[g.miRol];
 
   return (
     <View style={{ flex: 1 }}>
@@ -167,7 +169,7 @@ export default function AjustesGrupo() {
 
         <TituloSeccion titulo={`Integrantes (${g.miembros.length})`} icono={Users} />
         {g.miembros.map((m, i) => {
-          const rol = ROLES[m.rol];
+          const rol = rolesDe(colores)[m.rol];
           const gestionable = soyAdmin && m.rol !== 'Creador' && m.estudianteId !== usuario?.id;
           return (
             <Aparecer key={m.estudianteId} indice={i}>
@@ -195,7 +197,7 @@ export default function AjustesGrupo() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenido: { padding: espacio.lg, gap: espacio.md, paddingBottom: espacio.xxxl },
   catalogo: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.sm },
   opcionImagen: { borderWidth: 3, borderColor: 'transparent', borderRadius: 28, padding: 2 },
@@ -206,4 +208,4 @@ const styles = StyleSheet.create({
     backgroundColor: colores.superficie, borderRadius: radio.lg, borderWidth: 1, borderColor: colores.borde,
   },
   inicial: { width: 40, height: 40, borderRadius: 20, backgroundColor: colores.primarioSuave, alignItems: 'center', justifyContent: 'center' },
-});
+}));

@@ -14,6 +14,15 @@ public class ReglasTests
     public void CodigoTacho_normaliza_formatos_de_lectores(string leido, string cargado) =>
         Assert.Equal(CodigoTacho.Normalizar(cargado), CodigoTacho.Normalizar(leido));
 
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0 }, ".jpg")]
+    [InlineData(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0 }, ".png")]
+    [InlineData(new byte[] { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 0, 0, 0, 0, (byte)'W', (byte)'E', (byte)'B', (byte)'P' }, ".webp")]
+    [InlineData(new byte[] { (byte)'<', (byte)'s', (byte)'v', (byte)'g', 0, 0, 0, 0, 0, 0, 0, 0 }, null)]
+    [InlineData(new byte[] { (byte)'M', (byte)'Z', 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, null)]
+    public void Archivo_se_valida_por_su_firma_y_no_por_el_nombre(byte[] cabecera, string? esperado) =>
+        Assert.Equal(esperado, ArchivoService.DetectarExtension(cabecera));
+
     [Fact]
     public void Parser_roboflow_deteccion_toma_la_mejor_prediccion()
     {

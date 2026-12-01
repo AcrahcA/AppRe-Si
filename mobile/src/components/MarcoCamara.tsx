@@ -1,15 +1,18 @@
 import { ReactNode, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { colores, radio } from '../theme';
+import { crearEstilos, radio, useColores } from '../theme';
 import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
 
 /**
  * Marco de la cámara con esquinas de enfoque y, opcionalmente, una línea de escaneo animada
  * (se usa mientras la IA analiza la foto).
  */
-export default function MarcoCamara({ children, escaneando, color = colores.primarioClaro, proporcion = 0.78 }: {
+export default function MarcoCamara({ children, escaneando, color, proporcion = 0.78 }: {
   children?: ReactNode; escaneando?: boolean; color?: string; proporcion?: number;
 }) {
+  const styles = useStyles();
+  const colores = useColores();
+  color = color ?? colores.primarioClaro;
   const reducido = useMovimientoReducido();
   const linea = useRef(new Animated.Value(0)).current;
 
@@ -45,9 +48,9 @@ export default function MarcoCamara({ children, escaneando, color = colores.prim
 }
 
 const L = 34;
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   marco: {
-    width: '82%', maxWidth: 340, borderRadius: radio.xl, overflow: 'hidden', backgroundColor: colores.primarioOscuro,
+    width: '82%', maxWidth: 340, borderRadius: radio.xl, overflow: 'hidden', backgroundColor: colores.marcaFondo,
     alignItems: 'center', justifyContent: 'center',
   },
   esquina: { position: 'absolute', width: L, height: L, borderWidth: 0 },
@@ -56,4 +59,4 @@ const styles = StyleSheet.create({
   bl: { bottom: 14, left: 14, borderBottomWidth: 5, borderLeftWidth: 5, borderBottomLeftRadius: 14 },
   br: { bottom: 14, right: 14, borderBottomWidth: 5, borderRightWidth: 5, borderBottomRightRadius: 14 },
   linea: { position: 'absolute', top: 0, left: 20, right: 20, height: 4, borderRadius: 2, opacity: 0.9 },
-});
+}));

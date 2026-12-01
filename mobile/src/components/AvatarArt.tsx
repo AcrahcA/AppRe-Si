@@ -17,12 +17,15 @@ export const tintaAvatar = (clave: string) => (COLORES[clave] ?? GENERICO).tinta
 
 /**
  * Modelo 3D que usa cada avatar:
- * 'tomate' → tomatera_cg; 'mariposa' y 'hornero' (sin modelo propio aún) → butterfly.
- * Para sumar un modelo nuevo: agregalo en MODEL_ASSETS (Modelo3DViewer.tsx) y mapealo acá.
+ * 'tomate' → tomatera en maceta · 'mariposa' → butterfly · 'hornero' → pájaro hornero con su casita de barro.
+ * Para sumar un modelo nuevo: agregalo en MODEL_ASSETS (Modelo3DViewer.tsx) o en la escena, y mapealo acá.
  */
 function modeloDe(clave: string): ClaveModelo {
-  return clave === 'tomate' ? 'tomate' : 'mariposa';
+  return clave === 'hornero' ? 'hornero' : clave === 'mariposa' ? 'mariposa' : 'tomate';
 }
+
+/** Desde este tamaño se muestran la barra de zoom y el botón de reinicio. */
+const TAMANO_CONTROLES = 150;
 
 
 /**
@@ -76,6 +79,8 @@ export default function AvatarArt({
           tamano={anchoFinal}
           alto={tamano}
           margen={forma === 'circulo' ? 1.1 : 1.04}
+          controles={tamano >= TAMANO_CONTROLES}
+          circulo={forma === 'circulo'}
           onPressModelo={onPressModelo}
         />
       )}

@@ -2,39 +2,42 @@ import { useMemo, useState } from 'react';
 import { FlatList, Image, RefreshControl, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import {
-  ChevronRight, CircleCheck, CircleX, Hourglass, MapPin, Recycle, Sparkles, type LucideIcon,
+  ChevronRight, CircleCheck, CircleX, Hourglass, ListFilter, MapPin, Recycle, Sparkles, type LucideIcon,
 } from 'lucide-react-native';
 import { urlArchivo } from '../../src/api/client';
 import { entregasApi } from '../../src/api/servicios';
 import type { Entrega, EstadoEntrega } from '../../src/api/types';
 import Encabezado from '../../src/components/Encabezado';
-import { Aparecer, Chip, EsqueletoPantalla, EstadoVacio, Insignia, MensajeError, Presionable, Texto } from '../../src/components/ui';
+import { Aparecer, EsqueletoPantalla, MenuDesplegable, EstadoVacio, Insignia, MensajeError, Presionable, Texto } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
-import { colores, espacio, radio } from '../../src/theme';
+import { crearEstilos, espacio, type Paleta, radio, useColores } from '../../src/theme';
 
-const ESTADO: Record<EstadoEntrega, { texto: string; color: string; fondo: string; icono: LucideIcon }> = {
+const estadoDe = (colores: Paleta): Record<EstadoEntrega, { texto: string; color: string; fondo: string; icono: LucideIcon }> => ({
   EnAnalisis: { texto: 'En análisis', color: colores.info, fondo: colores.infoSuave, icono: Sparkles },
   Pendiente: { texto: 'Por validar', color: colores.aviso, fondo: colores.avisoSuave, icono: Hourglass },
   Canjeado: { texto: 'Canjeado', color: colores.exito, fondo: colores.exitoSuave, icono: CircleCheck },
   Rechazado: { texto: 'Rechazado', color: colores.peligro, fondo: colores.peligroSuave, icono: CircleX },
-};
+});
 
-const FILTROS: { clave: EstadoEntrega | 'Todos'; texto: string }[] = [
-  { clave: 'Todos', texto: 'Todos' },
-  { clave: 'Pendiente', texto: 'Por validar' },
-  { clave: 'Canjeado', texto: 'Canjeados' },
-  { clave: 'Rechazado', texto: 'Rechazados' },
+type Filtro = EstadoEntrega | 'Todos';
+const FILTROS: { valor: Filtro; texto: string; icono: LucideIcon }[] = [
+  { valor: 'Todos', texto: 'Todos', icono: ListFilter },
+  { valor: 'Pendiente', texto: 'Por validar', icono: Hourglass },
+  { valor: 'Canjeado', texto: 'Canjeados', icono: CircleCheck },
+  { valor: 'Rechazado', texto: 'Rechazados', icono: CircleX },
 ];
 
 /** Historial cronológico de entregas (regla 9). Las pendientes se pueden validar desde acá. */
 export default function Historial() {
+  const colores = useColores();
+  const styles = useStyles();
   const { datos, error, cargando, refrescando, recargar } = useCarga(entregasApi.historial);
-  const [filtro, setFiltro] = useState<EstadoEntrega | 'Todos'>('Todos');
+  const [filtro, setFiltro] = useState<Filtro>('Todos');
   const items = useMemo(() => (datos ?? []).filter((e) => filtro === 'Todos' || e.estado === filtro), [datos, filtro]);
   const xpTotal = useMemo(() => (datos ?? []).reduce((s, e) => s + e.xpOtorgada, 0), [datos]);
 
   const renderItem = ({ item, index }: { item: Entrega; index: number }) => {
-    const est = ESTADO[item.estado];
+    const est = estadoDe(colores)[item.estado];
     const pendiente = item.estado === 'Pendiente';
     return (
       <Aparecer indice={index}>
@@ -80,9 +83,15 @@ export default function Historial() {
     <View style={{ flex: 1 }}>
       <Encabezado titulo="Mis entregas" subtitulo={datos ? `${datos.length} entregas · ${xpTotal} XP ganada` : undefined} />
       <View style={styles.filtros}>
-        {FILTROS.map((f) => (
-          <Chip key={f.clave} texto={f.texto} activo={filtro === f.clave} onPress={() => setFiltro(f.clave)} />
-        ))}
+        <MenuDesplegable
+          etiqueta="Mostrar"
+          valor={filtro}
+          onCambiar={setFiltro}
+          opciones={FILTROS.map((f) => ({
+            ...f,
+            cantidad: (datos ?? []).filter((e) => f.valor === 'Todos' || e.estado === f.valor).length,
+          }))}
+        />
       </View>
       {cargando && !datos ? (
         <EsqueletoPantalla tarjetas={5} />
@@ -97,9 +106,9 @@ export default function Historial() {
           ListEmptyComponent={
             <EstadoVacio
               icono={Recycle}
-              titulo={filtro === 'Todos' ? 'Todavía no reciclaste' : 'Nada por acá'}
-              texto="Esperá el recreo y tocá el botón Reciclar para empezar."
-              accion="Ir a reciclar"
+              titulo={filtro === 'Todos' ? 'Todavía no escaneaste' : 'Nada por acá'}
+              texto="Esperá el recreo y tocá el botón Escanear para empezar."
+              accion="Ir a escanear"
               onAccion={() => router.navigate('/(tabs)/escanear')}
             />
           }
@@ -109,16 +118,16 @@ export default function Historial() {
   );
 }
 
-const styles = StyleSheet.create({
-  filtros: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.sm, paddingHorizontal: espacio.lg, paddingTop: espacio.lg },
+const useStyles = crearEstilos((colores) => ({
+  filtros: { paddingHorizontal: espacio.lg, paddingTop: espacio.md, zIndex: 10 },
   lista: { padding: espacio.lg, gap: espacio.md, paddingBottom: espacio.xxxl, flexGrow: 1 },
   fila: {
     flexDirection: 'row', gap: espacio.md, alignItems: 'center', padding: espacio.md,
     backgroundColor: colores.superficie, borderRadius: radio.lg, borderWidth: 1, borderColor: colores.borde,
   },
-  filaPendiente: { borderColor: colores.secundarioClaro, backgroundColor: '#F3FAF9' },
+  filaPendiente: { borderColor: colores.secundarioClaro, backgroundColor: colores.infoSuave },
   foto: { width: 60, height: 60, borderRadius: radio.md },
   sinFoto: { backgroundColor: colores.primarioSuave, alignItems: 'center', justifyContent: 'center' },
   tacho: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-});
+}));
 

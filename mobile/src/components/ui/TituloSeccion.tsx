@@ -1,9 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { colores, espacio } from '../../theme';
+import { crearEstilos, espacio, useColores } from '../../theme';
 import { Texto } from './Texto';
 
-export function TituloSeccion({ titulo, icono: Icono, color = colores.primario }: { titulo: string; icono?: LucideIcon; color?: string }) {
+export function TituloSeccion({ titulo, icono: Icono, color }: { titulo: string; icono?: LucideIcon; color?: string }) {
+  const styles = useStyles();
+  const colores = useColores();
+  color = color ?? colores.primario;
   return (
     <View style={styles.fila} accessibilityRole="header">
       {Icono && <Icono size={20} color={color} strokeWidth={2.4} />}
@@ -12,6 +15,6 @@ export function TituloSeccion({ titulo, icono: Icono, color = colores.primario }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   fila: { flexDirection: 'row', alignItems: 'center', gap: espacio.sm, marginTop: espacio.sm },
-});
+}));

@@ -7,16 +7,18 @@ import {
 } from 'lucide-react-native';
 import { ApiError } from '../../src/api/client';
 import { entregasApi, recreosApi } from '../../src/api/servicios';
+import { prepararFotoParaIA } from '../../src/lib/foto';
 import type { Entrega, EstadoRecreo } from '../../src/api/types';
 import Encabezado from '../../src/components/Encabezado';
 import LoboMarino from '../../src/components/LoboMarino';
 import MarcoCamara from '../../src/components/MarcoCamara';
 import { Aparecer, Boton, Insignia, Presionable, Tarjeta, Texto } from '../../src/components/ui';
-import { colores, espacio, sombras } from '../../src/theme';
+import { crearEstilos, espacio, sombras, useColores } from '../../src/theme';
 
 type Paso = 'verificando' | 'cerrado' | 'permiso' | 'camara' | 'error' | 'analizando' | 'resultado';
 
 function IconoEstado({ icono: Icono, color, fondo }: { icono: typeof Camera; color: string; fondo: string }) {
+  const styles = useStyles();
   return (
     <View style={[styles.iconoEstado, { backgroundColor: fondo }]}>
       <Icono size={44} color={color} />
@@ -30,6 +32,8 @@ function IconoEstado({ icono: Icono, color, fondo }: { icono: typeof Camera; col
  * - Sólo usa la cámara en vivo: no hay acceso a la galería (regla 3).
  */
 export default function Escanear() {
+  const colores = useColores();
+  const styles = useStyles();
   const enFoco = useIsFocused();
   const [permiso, pedirPermiso] = useCameraPermissions();
   const [paso, setPaso] = useState<Paso>('verificando');
@@ -67,11 +71,14 @@ export default function Escanear() {
   const capturar = async () => {
     if (!camara.current || !lista) return;
     try {
-      const f = await camara.current.takePictureAsync({ quality: 0.45, skipProcessing: true });
+      // Foto con buena calidad (la IA necesita nitidez) y procesada por la cámara para que la orientación sea correcta
+      const f = await camara.current.takePictureAsync({ quality: 0.85, skipProcessing: false, shutterSound: false });
       if (!f?.uri) throw new Error('No se pudo tomar la foto');
       setFoto(f.uri);
       setPaso('analizando');
-      setEntrega(await entregasApi.crear(f.uri));
+      // Se achica a 1280 px y se recomprime: sube ~10 veces más rápido y sin metadatos (GPS)
+      const optimizada = await prepararFotoParaIA(f.uri, f.width, f.height);
+      setEntrega(await entregasApi.crear(optimizada));
       setPaso('resultado');
     } catch (e: any) {
       // Fuera de recreo el backend responde 422 con la entrega rechazada
@@ -89,7 +96,7 @@ export default function Escanear() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Encabezado titulo="Reciclar" subtitulo="Fotografiá tu residuo seco" />
+      <Encabezado titulo="Escanear" subtitulo="Fotografiá tu residuo seco" />
       <ScrollView contentContainerStyle={styles.contenido}>
         {paso === 'verificando' && (
           <Aparecer estilo={styles.centro}>
@@ -133,7 +140,7 @@ export default function Escanear() {
             <IconoEstado icono={CameraOff} color={colores.secundario} fondo={colores.secundarioSuave} />
             <Texto variante="h2" centrado>Necesitamos usar la cámara</Texto>
             <Texto variante="cuerpo" color={colores.textoSuave} centrado>
-              La foto sólo se usa para verificar que el residuo sea reciclable.
+              La foto sólo se usa para verificar que el residuo sea válido.
             </Texto>
             <Boton titulo="Dar permiso" icono={Camera} onPress={iniciar} anchoCompleto />
             <Boton titulo="Volver al inicio" icono={House} variante="contorno" onPress={volver} anchoCompleto />
@@ -157,6 +164,7 @@ export default function Escanear() {
                 ref={camara}
                 style={StyleSheet.absoluteFill}
                 facing="back"
+                animateShutter={false}
                 onCameraReady={() => setLista(true)}
                 onMountError={(e) => {
                   setError(e.message || 'No se pudo conectar con la cámara');
@@ -171,6 +179,9 @@ export default function Escanear() {
               fondo={colores.primarioSuave}
             />
             <Texto variante="cuerpo" centrado>Encuadrá el residuo seco (botella, lata, cartón…)</Texto>
+            <Texto variante="mini" color={colores.textoSuave} centrado>
+              Consejo: buena luz, el residuo solo y ocupando casi todo el marco.
+            </Texto>
             <Presionable onPress={capturar} disabled={!lista} escala={0.9} style={styles.disparador}
               accessibilityRole="button" accessibilityLabel="Tomar foto">
               {lista ? <Camera size={34} color={colores.textoInverso} /> : <ActivityIndicator color={colores.textoInverso} />}
@@ -197,7 +208,7 @@ export default function Escanear() {
                   <CircleCheck size={30} color={colores.primario} />
                   <Texto variante="h1" color={colores.primario}>¡Residuo aprobado!</Texto>
                 </View>
-                <Insignia texto={entrega.materialDetectado ?? 'Reciclable'} color={colores.primarioOscuro} fondo={colores.primarioSuave} />
+                <Insignia texto={entrega.materialDetectado ?? 'Residuo válido'} color={colores.primarioOscuro} fondo={colores.primarioSuave} />
                 <Tarjeta tono={colores.secundarioSuave} estilo={{ alignSelf: 'stretch' }}>
                   <Texto variante="chico" color={colores.textoSobreAcento} centrado>
                     Llevalo al tacho y validá con NFC o QR para sumar +50 XP.
@@ -222,7 +233,7 @@ export default function Escanear() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenido: { flexGrow: 1, padding: espacio.xl, paddingBottom: espacio.xxxl },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: espacio.md },
   iconoEstado: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center' },
@@ -232,4 +243,4 @@ const styles = StyleSheet.create({
     width: 76, height: 76, borderRadius: 38, backgroundColor: colores.primario, alignItems: 'center', justifyContent: 'center',
     borderWidth: 5, borderColor: colores.primarioSuave, ...sombras.media,
   },
-});
+}));

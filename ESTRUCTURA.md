@@ -155,7 +155,9 @@ mobile/
 │   ├── canje/[id].tsx           validación en el tacho por NFC o QR
 │   └── grupo/[id]/              chat (index.tsx) y ajustes/roles (ajustes.tsx)
 └── src/                      CÓDIGO REUTILIZABLE
-    ├── theme/                   tokens de diseño del MANUAL DE MARCA: colores, tipografía, espaciado, sombras, duraciones
+    ├── theme/
+    │   ├── tokens.ts            tokens del MANUAL DE MARCA: paleta clara y oscura, tipografía, espaciado, sombras
+    │   └── tema.tsx             modo claro/oscuro: TemaProvider, useColores(), crearEstilos()
     ├── api/
     │   ├── client.ts               cliente HTTP base (timeouts, errores, subida de fotos)
     │   ├── servicios.ts            una función tipada por endpoint (authApi, entregasApi, gruposApi…)
@@ -169,6 +171,8 @@ mobile/
     ├── lib/
     │   ├── nfc.ts                  lectura de stickers NFC (texto, URI o ID del chip)
     │   ├── push.ts                 registro de notificaciones push
+    │   ├── foto.ts                 achica y recomprime la foto antes de mandarla a la IA
+    │   ├── almacen.ts              guardado clave/valor (SecureStore o localStorage)
     │   └── entorno.ts              detecta Expo Go / web
     ├── constantes/
     │   ├── roles.ts             cómo se muestra cada rol de grupo
@@ -188,7 +192,8 @@ mobile/
         ├── TabBar.tsx              barra inferior con íconos y botón central "Reciclar"
         ├── LoboMarino.tsx          logo animado e interactivo
         ├── AvatarArt.tsx           avatar con su modelo 3D (en todas las pantallas)
-        ├── Modelo3DViewer.tsx      visor glTF con Three.js (con caché)
+        ├── Modelo3DViewer.tsx      monta el visor 3D (WebView / iframe) y le pasa la configuración
+        ├── escena3d/escena3d.ts    escena 3D: maceta, hornero, zoom, sacudida, vuelos (corre dentro del visor)
         ├── MarcoCamara.tsx         marco de cámara con esquinas y línea de escaneo
         ├── Celebracion.tsx         modal de festejo con confeti
         └── GrupoImagen.tsx         imagen de grupo (catálogo de íconos o foto)

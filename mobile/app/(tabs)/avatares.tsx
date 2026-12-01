@@ -6,13 +6,11 @@ import type { Avatar, AvatarColeccion } from '../../src/api/types';
 import AvatarArt, { colorAvatar, tintaAvatar } from '../../src/components/AvatarArt';
 import Celebracion from '../../src/components/Celebracion';
 import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
-import SelectorForma from '../../src/components/SelectorForma';
-import { usePreferencias } from '../../src/context/PreferenciasContext';
 import {
   Aparecer, BarraProgreso, Boton, EsqueletoPantalla, Insignia, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
-import { colores, espacio, radio } from '../../src/theme';
+import { crearEstilos, espacio, radio, useColores, useTema } from '../../src/theme';
 
 type Fiesta = { titulo: string; sub: string; clave: string; etapa: number };
 
@@ -20,32 +18,28 @@ function TarjetaAbierta({ av, xpBanco, ocupado, onInvertir, onActivar }: {
   av: AvatarColeccion; xpBanco: number; ocupado: boolean;
   onInvertir: (xp: number) => void; onActivar: () => void;
 }) {
+  const colores = useColores();
+  const styles = useStyles();
   const tinta = tintaAvatar(av.avatar.clave);
-  const { formaAvatar } = usePreferencias();
+  const { oscuro } = useTema();
+  // en modo oscuro el nombre usa el tono claro del avatar (el oscuro no se lee sobre fondo oscuro)
+  const tituloColor = oscuro ? colorAvatar(av.avatar.clave) : tinta;
   const progreso = av.completo ? 1 : (av.etapa - 1 + ((av.nivel - 1) % 2 + av.xpEnNivel / Math.max(1, av.xpParaSiguiente)) / 2) / 4;
   return (
     <Tarjeta estilo={[styles.abierta, { borderColor: tinta }]}>
+      <View style={[styles.franja, { backgroundColor: colorAvatar(av.avatar.clave) }]} />
       <View style={styles.cabeceraAbierta}>
         <View style={{ flex: 1, gap: espacio.xs }}>
-          <Insignia texto={`Clase: ${av.avatar.clase}`} color={colores.textoInverso} fondo={tinta} />
-          <Texto variante="h1" color={tinta}>{av.avatar.nombre}</Texto>
+          <Insignia texto={`Clase: ${av.avatar.clase}`} color={colores.marcaTexto} fondo={tinta} />
+          <Texto variante="h1" color={tituloColor}>{av.avatar.nombre}</Texto>
           {av.esActivo && <Insignia texto="En tu inicio" icono={Star} color={colores.acentoOscuro} fondo={colores.acentoSuave} />}
         </View>
-        <SelectorForma />
-      </View>
-      {/* Modelo 3D grande y centrado, con la forma que eligió el alumno */}
-      <View style={[styles.arte, formaAvatar === 'rectangulo' && { alignSelf: 'stretch' }]}>
-        <AvatarArt
-          clave={av.avatar.clave}
-          etapa={av.etapa}
-          forma={formaAvatar}
-          tamano={formaAvatar === 'circulo' ? 210 : formaAvatar === 'cuadrado' ? 230 : 240}
-        />
+        <AvatarArt clave={av.avatar.clave} etapa={av.etapa} tamano={130} />
       </View>
 
       <View style={styles.filaNivel}>
         <View style={[styles.nivel, { backgroundColor: tinta }]}>
-          <Texto variante="h2" color={colores.textoInverso}>Nivel {av.nivel}</Texto>
+          <Texto variante="h2" color={colores.marcaTexto}>Nivel {av.nivel}</Texto>
         </View>
         <Texto variante="chico" color={colores.textoSuave}>
           Etapa {av.etapa}/4 · <Texto variante="chico" style={{ fontFamily: 'Arimo_700Bold' }}>{av.nombreEtapa}</Texto>
@@ -83,6 +77,8 @@ function TarjetaAbierta({ av, xpBanco, ocupado, onInvertir, onActivar }: {
 
 /** "Elegí tu personaje" (diseño 3): colección, inversión de XP y desbloqueo. */
 export default function Avatares() {
+  const colores = useColores();
+  const styles = useStyles();
   const { datos, error, cargando, refrescando, recargar } = useCarga<Coleccion>(avataresApi.coleccion);
   const [sel, setSel] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -99,7 +95,7 @@ export default function Avatares() {
         const n = r.avatar;
         setFiesta({
           titulo: r.resultado.cambioEtapa ? `¡Nueva etapa: ${n.nombreEtapa}!` : `¡Nivel ${n.nivel}!`,
-          sub: `${n.avatar.nombre} ${r.resultado.cambioEtapa ? 'evolucionó' : 'subió de nivel'} gracias a tu reciclaje`,
+          sub: `${n.avatar.nombre} ${r.resultado.cambioEtapa ? 'evolucionó' : 'subió de nivel'} gracias a tus escaneos`,
           clave: n.avatar.clave,
           etapa: n.etapa,
         });
@@ -139,7 +135,8 @@ export default function Avatares() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Encabezado derecha={<PildoraXp xp={datos?.xpBanco ?? '–'} />} />
+      <Encabezado conBarra titulo="Elegí tu personaje" subtitulo="Invertí tu XP para hacerlos evolucionar"
+        derecha={<PildoraXp xp={datos?.xpBanco ?? '–'} />} />
       {!datos ? (
         cargando ? <EsqueletoPantalla tarjetas={3} /> : <View style={{ padding: espacio.lg }}><MensajeError texto={error} onReintentar={recargar} /></View>
       ) : (
@@ -147,10 +144,6 @@ export default function Avatares() {
           contentContainerStyle={styles.contenido}
           refreshControl={<RefreshControl refreshing={refrescando} onRefresh={recargar} colors={[colores.primario]} />}
         >
-          <View>
-            <Texto variante="h1" accessibilityRole="header">Elegí tu personaje</Texto>
-            <Texto variante="chico" color={colores.textoSuave}>Invertí tu XP para hacerlos evolucionar</Texto>
-          </View>
           {datos.coleccion.map((av, i) => (
             <Aparecer key={av.id} indice={i}>
               {seleccionado === av.id ? (
@@ -178,20 +171,14 @@ export default function Avatares() {
               <Aparecer key={a.id} indice={datos.coleccion.length + i}>
                 <View style={[styles.cerrada, styles.bloqueada]}>
                   <View style={{ opacity: 0.55 }}>
-                    <AvatarArt clave={a.clave} etapa={4} tamano={76} />
+                    <AvatarArt clave={a.clave} etapa={4} tamano={64} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Texto variante="h3" color={colores.textoSuave} numberOfLines={1}>{a.nombre}</Texto>
+                    <Texto variante="h3" color={colores.textoSuave} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.nombre}</Texto>
                     <Texto variante="mini" color={colores.textoSuave}>{a.costoDesbloqueo} XP para desbloquear</Texto>
                   </View>
-                  {alcanza ? (
-                    <Boton titulo="Abrir" icono={Unlock} tamano="chico" variante="acento" onPress={() => desbloquear(a)}
-                      etiquetaAccesible={`Desbloquear ${a.nombre} por ${a.costoDesbloqueo} XP`} />
-                  ) : (
-                    <View style={styles.candado} accessibilityLabel={`${a.nombre} bloqueado`}>
-                      <Lock size={20} color={colores.textoSuave} />
-                    </View>
-                  )}
+                  <Boton titulo={alcanza ? 'Desbloquear' : 'Bloqueado'} icono={alcanza ? Unlock : undefined} tamano="chico"
+                    variante={alcanza ? 'acento' : 'contorno'} deshabilitado={!alcanza} onPress={() => desbloquear(a)} />
                 </View>
               </Aparecer>
             );
@@ -204,14 +191,10 @@ export default function Avatares() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenido: { padding: espacio.lg, gap: espacio.md, paddingBottom: espacio.xxxl },
   abierta: { gap: espacio.sm, borderWidth: 2, overflow: 'hidden' },
-  arte: { alignSelf: 'center', marginVertical: espacio.xs },
-  candado: {
-    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderColor: colores.borde, backgroundColor: colores.superficie,
-  },
+  franja: { position: 'absolute', top: 0, right: 0, width: 180, height: 180, borderBottomLeftRadius: 180, opacity: 0.35 },
   cabeceraAbierta: { flexDirection: 'row', alignItems: 'center', gap: espacio.sm },
   filaNivel: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
   nivel: { paddingHorizontal: espacio.lg, paddingVertical: espacio.xs, borderRadius: radio.md },
@@ -221,4 +204,4 @@ const styles = StyleSheet.create({
     backgroundColor: colores.superficie, borderRadius: radio.lg, borderWidth: 1, borderColor: colores.borde,
   },
   bloqueada: { backgroundColor: colores.superficieAlt, borderStyle: 'dashed' },
-});
+}));

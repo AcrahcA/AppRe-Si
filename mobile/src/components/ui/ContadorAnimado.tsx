@@ -5,7 +5,7 @@ import { Texto } from './Texto';
 import { fuentes, tipografia } from '../../theme';
 
 /**
- * Número que "cuenta" desde el valor anterior hasta el nuevo (XP, reciclajes, racha).
+ * Número que "cuenta" desde el valor anterior hasta el nuevo (XP, residuos, racha).
  * Da sensación de logro cuando sube. Con "Reducir movimiento" muestra el valor directo.
  */
 export function ContadorAnimado({

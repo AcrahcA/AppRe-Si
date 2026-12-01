@@ -15,13 +15,15 @@ import {
 } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
 import { useMovimientoReducido } from '../../src/hooks/useMovimientoReducido';
-import { colores, espacio, fuentes, radio, sombras } from '../../src/theme';
+import { crearEstilos, espacio, fuentes, radio, sombras, useColores } from '../../src/theme';
 
 const DIAS = ['L', 'Ma', 'Mi', 'J', 'V'];
 
 function Estadistica({ icono: Icono, titulo, valor, sufijo, color, fondo, extra }: {
   icono: LucideIcon; titulo: string; valor: number; sufijo?: string; color: string; fondo: string; extra?: React.ReactNode;
 }) {
+  const colores = useColores();
+  const styles = useStyles();
   return (
     <Tarjeta estilo={styles.estadistica}>
       <View style={[styles.estadisticaIcono, { backgroundColor: fondo }]}>
@@ -34,8 +36,10 @@ function Estadistica({ icono: Icono, titulo, valor, sufijo, color, fondo, extra 
   );
 }
 
-/** Círculo de un día de la racha semanal: aparece en cascada y "salta" si ese día se recicló. */
+/** Círculo de un día de la racha semanal: aparece en cascada y "salta" si ese día se escaneó. */
 function DiaRacha({ dia, hecho, indice }: { dia: string; hecho: boolean; indice: number }) {
+  const colores = useColores();
+  const styles = useStyles();
   const reducido = useMovimientoReducido();
   const anim = useRef(new Animated.Value(reducido ? 1 : 0)).current;
   useEffect(() => {
@@ -47,9 +51,9 @@ function DiaRacha({ dia, hecho, indice }: { dia: string; hecho: boolean; indice:
   }, [anim, indice, reducido]);
 
   return (
-    <View style={styles.diaCol} accessibilityLabel={`${dia}: ${hecho ? 'recicló' : 'sin reciclar'}`}>
+    <View style={styles.diaCol} accessibilityLabel={`${dia}: ${hecho ? 'escaneó' : 'sin escanear'}`}>
       <Animated.View style={[styles.dia, hecho && styles.diaHecho, { transform: [{ scale: anim }] }]}>
-        {hecho ? <Check size={20} color={colores.primario} strokeWidth={3} /> : null}
+        {hecho ? <Check size={20} color={colores.textoSobreAcento} strokeWidth={3} /> : null}
       </Animated.View>
       <Texto variante="mini" color={hecho ? colores.primario : colores.textoSuave}>{dia}</Texto>
     </View>
@@ -58,6 +62,8 @@ function DiaRacha({ dia, hecho, indice }: { dia: string; hecho: boolean; indice:
 
 /** Pantalla de inicio (diseño 2): avatar, nivel, recreo, progreso diario, racha y totales. */
 export default function Inicio() {
+  const colores = useColores();
+  const styles = useStyles();
   const { datos: d, error, cargando, refrescando, recargar } = useCarga(yoApi.dashboard);
   const { formaAvatar } = usePreferencias();
 
@@ -87,7 +93,6 @@ export default function Inicio() {
           <Aparecer>
             <View style={styles.heroe}>
               <View style={styles.heroeCabecera}>
-                <Texto variante="mini" color="#B8D9D5" style={styles.heroeEtiqueta}>TU AVATAR · GIRALO CON EL DEDO</Texto>
                 <SelectorForma sobreOscuro />
               </View>
               {/* El modelo 3D NO va dentro de un botón: así se puede arrastrar y tocar */}
@@ -103,16 +108,16 @@ export default function Inicio() {
               <Presionable onPress={() => router.navigate('/(tabs)/avatares')} style={styles.heroeTitulo}
                 accessibilityRole="button" accessibilityLabel={`${av.avatar.nombre}, nivel ${av.nivel}. Ver mis avatares`}>
                 <View style={styles.fila}>
-                  <Texto variante="h1" color={colores.acento}>{av.avatar.nombre}</Texto>
-                  <ChevronRight size={22} color={colores.acento} />
+                  <Texto variante="h1" color={colores.marcaAcento}>{av.avatar.nombre}</Texto>
+                  <ChevronRight size={22} color={colores.marcaAcento} />
                 </View>
               </Presionable>
               <View style={styles.filaNivel}>
-                <Texto variante="h3" color={colores.textoInverso}>Nivel {av.nivel}</Texto>
+                <Texto variante="h3" color={colores.marcaTexto}>Nivel {av.nivel}</Texto>
                 <SegmentosNivel nivel={av.nivel} sobreOscuro />
               </View>
               <View style={{ alignSelf: 'stretch', gap: espacio.xs }}>
-                <Texto variante="mini" color="#B8D9D5">
+                <Texto variante="mini" color={colores.marcaTextoSuave}>
                   Etapa {av.etapa} · {av.nombreEtapa}{av.proximaEtapa ? ` → ${av.proximaEtapa}` : ' · ¡Completo!'}
                 </Texto>
                 <BarraProgreso valor={av.completo ? 1 : progresoEtapa} alto={10} fondo="rgba(255,255,255,0.14)"
@@ -123,30 +128,41 @@ export default function Inicio() {
         )}
 
         <Aparecer indice={1}>
-          {d.recreo.activo ? (
-            <Tarjeta tono={colores.acento} estilo={styles.recreo}>
-              <View style={[styles.recreoIcono, { backgroundColor: colores.primario }]}>
-                <ScanLine size={22} color={colores.acento} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Texto variante="h3">¡Recreo en curso!</Texto>
-                <Texto variante="chico">Quedan {d.recreo.minutosRestantes} min para reciclar</Texto>
-              </View>
-              <Boton titulo="Reciclar" tamano="chico" onPress={() => router.navigate('/(tabs)/escanear')} />
-            </Tarjeta>
-          ) : (
-            <Tarjeta estilo={styles.recreo}>
-              <View style={[styles.recreoIcono, { backgroundColor: colores.secundarioSuave }]}>
-                <Clock size={22} color={colores.secundario} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Texto variante="h3">Fuera de recreo</Texto>
-                <Texto variante="chico" color={colores.secundarioTexto}>
-                  {d.recreo.minutosParaProximo != null ? `Próximo recreo en ${d.recreo.minutosParaProximo} min` : 'Sin recreos configurados'}
-                </Texto>
-              </View>
-            </Tarjeta>
-          )}
+          {/* Toda la tarjeta es un botón que lleva al escáner */}
+          <Presionable
+            onPress={() => router.navigate('/(tabs)/escanear')}
+            escala={0.97}
+            style={[styles.recreo, d.recreo.activo ? styles.recreoActivo : styles.recreoInactivo]}
+            accessibilityRole="button"
+            accessibilityLabel={d.recreo.activo
+              ? `Recreo en curso, quedan ${d.recreo.minutosRestantes} minutos. Abrir el escáner`
+              : 'Fuera de recreo. Abrir el escáner'}
+          >
+            <View style={[styles.recreoIcono, { backgroundColor: d.recreo.activo ? colores.marcaFondo : colores.secundarioSuave }]}>
+              {d.recreo.activo
+                ? <ScanLine size={22} color={colores.marcaAcento} />
+                : <Clock size={22} color={colores.secundario} />}
+            </View>
+            <View style={{ flex: 1 }}>
+              {d.recreo.activo ? (
+                <>
+                  <Texto variante="h3" color={colores.textoSobreAcento}>¡Recreo en curso!</Texto>
+                  <Texto variante="chico" color={colores.textoSobreAcento}>Quedan {d.recreo.minutosRestantes} min para escanear</Texto>
+                </>
+              ) : (
+                <>
+                  <Texto variante="h3">Fuera de recreo</Texto>
+                  <Texto variante="chico" color={colores.secundarioTexto}>
+                    {d.recreo.minutosParaProximo != null ? `Próximo recreo en ${d.recreo.minutosParaProximo} min` : 'Sin recreos configurados'}
+                  </Texto>
+                </>
+              )}
+            </View>
+            <View style={[styles.recreoAccion, { backgroundColor: d.recreo.activo ? colores.marcaFondo : colores.primarioSuave }]}>
+              <Texto variante="botonChico" color={d.recreo.activo ? colores.marcaTexto : colores.texto}>Escanear</Texto>
+              <ChevronRight size={16} color={d.recreo.activo ? colores.marcaTexto : colores.texto} />
+            </View>
+          </Presionable>
         </Aparecer>
 
         {d.pendientesDeCanje > 0 && (
@@ -192,7 +208,7 @@ export default function Inicio() {
         <Aparecer indice={5}>
           <Texto variante="mini" color={colores.textoSuave} centrado style={styles.totalesTitulo}>TOTALES</Texto>
           <View style={styles.totales}>
-            <Estadistica icono={Recycle} titulo="Reciclajes" valor={d.estudiante.totalReciclajes}
+            <Estadistica icono={Recycle} titulo="Validados" valor={d.estudiante.totalReciclajes}
               color={colores.secundario} fondo={colores.secundarioSuave} />
             <Estadistica
               icono={Flame}
@@ -218,21 +234,28 @@ export default function Inicio() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenido: { padding: espacio.lg, gap: espacio.lg, paddingBottom: espacio.xxxl },
   heroe: {
     alignItems: 'center', gap: espacio.sm, padding: espacio.xl, borderRadius: radio.xl,
-    backgroundColor: colores.primario, ...sombras.media,
+    backgroundColor: colores.marcaFondo, ...sombras.media,
   },
-  heroeCabecera: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: espacio.sm },
-  heroeEtiqueta: { flex: 1, letterSpacing: 1 },
+  heroeCabecera: { flexDirection: 'row', justifyContent: 'flex-end', alignSelf: 'stretch' },
   marco: { backgroundColor: colores.fondo, borderWidth: 4, borderColor: colores.acento, overflow: 'hidden', alignItems: 'center' },
   marcoCirculo: { borderRadius: 999 },
   marcoRect: { borderRadius: radio.lg + 4 },
   heroeTitulo: { minHeight: 48, justifyContent: 'center' },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   filaNivel: { flexDirection: 'row', alignItems: 'center', gap: espacio.md, alignSelf: 'stretch' },
-  recreo: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
+  recreo: {
+    flexDirection: 'row', alignItems: 'center', gap: espacio.md, padding: espacio.lg, borderRadius: radio.lg, minHeight: 76,
+  },
+  recreoActivo: { backgroundColor: colores.acento, ...sombras.suave },
+  recreoInactivo: { backgroundColor: colores.superficie, borderWidth: 1, borderColor: colores.borde, ...sombras.suave },
+  recreoAccion: {
+    flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: espacio.md, paddingVertical: espacio.sm,
+    borderRadius: radio.pill,
+  },
   recreoIcono: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   pendiente: {
     flexDirection: 'row', alignItems: 'center', gap: espacio.md, padding: espacio.lg,
@@ -251,4 +274,4 @@ const styles = StyleSheet.create({
   estadistica: { flex: 1, gap: 2 },
   estadisticaIcono: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: espacio.xs },
   vidas: { flexDirection: 'row', gap: 4, marginTop: 2 },
-});
+}));

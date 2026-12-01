@@ -14,13 +14,15 @@ import {
   Aparecer, BarraProgreso, Boton, Campo, Chip, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
-import { colores, degradados, espacio, radio } from '../src/theme';
+import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
 
 const PASOS = ['Tus datos', 'Tu escuela', 'Tu personaje'];
 type Errores = Partial<Record<'nombreCompleto' | 'username' | 'password' | 'password2', string>>;
 
 /** Registro en 3 pasos: datos personales, escuela/curso/turno y avatar inicial (permanente). */
 export default function Registro() {
+  const colores = useColores();
+  const styles = useStyles();
   const { registrarse } = useAuth();
   const [paso, setPaso] = useState(1);
   const [escuelas, setEscuelas] = useState<EscuelaPublica[]>([]);
@@ -77,7 +79,7 @@ export default function Registro() {
   };
 
   return (
-    <LinearGradient colors={degradados.fondoClaro} style={{ flex: 1 }}>
+    <LinearGradient colors={[colores.fondo, colores.superficieAlt]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
           <View style={styles.cabecera}>
@@ -189,7 +191,7 @@ export default function Registro() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenido: { padding: espacio.xl, gap: espacio.md },
   cabecera: { flexDirection: 'row', alignItems: 'center' },
   tarjeta: { gap: espacio.md },
@@ -201,4 +203,4 @@ const styles = StyleSheet.create({
   avatar: { padding: espacio.md, borderRadius: radio.lg, borderWidth: 2, backgroundColor: colores.superficie },
   avatarFila: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
   acciones: { flexDirection: 'row', gap: espacio.md },
-});
+}));

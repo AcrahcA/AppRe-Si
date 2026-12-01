@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { colores, duracion } from '../../theme';
+import { crearEstilos, duracion, useColores } from '../../theme';
 
 /**
  * Barra de progreso animada. Anima con translateX (driver nativo) en lugar de width,
@@ -9,8 +9,8 @@ import { colores, duracion } from '../../theme';
 export function BarraProgreso({
   valor,
   alto = 12,
-  color = colores.acento,
-  fondo = colores.primarioSuave,
+  color,
+  fondo,
   etiqueta,
 }: {
   valor: number;
@@ -19,6 +19,10 @@ export function BarraProgreso({
   fondo?: string;
   etiqueta?: string;
 }) {
+  const styles = useStyles();
+  const colores = useColores();
+  color = color ?? colores.acento;
+  fondo = fondo ?? colores.primarioSuave;
   const [ancho, setAncho] = useState(0);
   const anim = useRef(new Animated.Value(0)).current;
   const v = Math.max(0, Math.min(1, valor || 0));
@@ -48,6 +52,6 @@ export function BarraProgreso({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   pista: { width: '100%', overflow: 'hidden' },
-});
+}));

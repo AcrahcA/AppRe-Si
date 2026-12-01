@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { History, House, PawPrint, ScanLine, Users, type LucideIcon } from 'lucide-react-native';
-import { colores, degradados, espacio, fuentes, sombras } from '../theme';
+import { crearEstilos, degradados, espacio, fuentes, sombras, useColores } from '../theme';
 import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
 import { Texto } from './ui';
 
@@ -18,6 +18,8 @@ const PESTANAS: Record<string, { icono: LucideIcon; etiqueta: string }> = {
 };
 
 function Pestana({ nombre, activa, onPress }: { nombre: string; activa: boolean; onPress: () => void }) {
+  const colores = useColores();
+  const styles = useStyles();
   const { icono: Icono, etiqueta } = PESTANAS[nombre];
   const anim = useRef(new Animated.Value(activa ? 1 : 0)).current;
 
@@ -37,7 +39,7 @@ function Pestana({ nombre, activa, onPress }: { nombre: string; activa: boolean;
       <View style={styles.iconoCaja}>
         <Animated.View style={[styles.pildora, { opacity: anim, transform: [{ scaleX: anim }] }]} />
         <Animated.View style={{ transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [0, -1] }) }] }}>
-          <Icono size={22} color={color} strokeWidth={activa ? 2.5 : 2} />
+          <Icono size={22} color={activa ? colores.textoSobreAcento : colores.textoSuave} strokeWidth={activa ? 2.5 : 2} />
         </Animated.View>
       </View>
       <Texto variante="mini" color={color} style={activa && { fontFamily: fuentes.cuerpoExtra }}>{etiqueta}</Texto>
@@ -45,8 +47,10 @@ function Pestana({ nombre, activa, onPress }: { nombre: string; activa: boolean;
   );
 }
 
-/** Botón central "Reciclar" con halo que late suavemente para invitar a escanear. */
+/** Botón central "Escanear" con halo que late suavemente para invitar a escanear. */
 function BotonCentral({ onPress, activa }: { onPress: () => void; activa: boolean }) {
+  const colores = useColores();
+  const styles = useStyles();
   const reducido = useMovimientoReducido();
   const halo = useRef(new Animated.Value(0)).current;
 
@@ -60,7 +64,7 @@ function BotonCentral({ onPress, activa }: { onPress: () => void; activa: boolea
   }, [halo, reducido]);
 
   return (
-    <Pressable onPress={onPress} style={styles.centralZona} accessibilityRole="tab" accessibilityLabel="Reciclar: escanear residuo"
+    <Pressable onPress={onPress} style={styles.centralZona} accessibilityRole="tab" accessibilityLabel="Escanear residuo"
       accessibilityState={{ selected: activa }}>
       {!reducido && (
         <Animated.View
@@ -77,7 +81,7 @@ function BotonCentral({ onPress, activa }: { onPress: () => void; activa: boolea
         <ScanLine size={30} color={colores.acento} strokeWidth={2.4} />
       </LinearGradient>
       <Texto variante="mini" color={colores.primario} style={{ marginTop: 2, fontFamily: fuentes.tituloFuerte, letterSpacing: 0.6 }}>
-        RECICLAR
+        ESCANEAR
       </Texto>
     </Pressable>
   );
@@ -85,6 +89,7 @@ function BotonCentral({ onPress, activa }: { onPress: () => void; activa: boolea
 
 /** Barra inferior: 4 pestañas con ícono y etiqueta + botón central de escaneo. */
 export default function TabBar({ state, navigateToTab }: BottomTabBarProps) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const rutas = state.routes;
 
@@ -107,7 +112,7 @@ export default function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   barra: {
     flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around',
     backgroundColor: colores.superficie, paddingTop: espacio.sm,
@@ -123,4 +128,4 @@ const styles = StyleSheet.create({
     borderWidth: 4, borderColor: colores.acento, ...sombras.media,
   },
   halo: { position: 'absolute', top: 0, width: 64, height: 64, borderRadius: 32, backgroundColor: colores.acento },
-});
+}));

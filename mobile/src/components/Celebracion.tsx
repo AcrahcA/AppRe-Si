@@ -4,10 +4,10 @@ import * as Haptics from 'expo-haptics';
 import { Heart, Leaf, PartyPopper, Recycle, Sparkles, Star, Trophy, type LucideIcon } from 'lucide-react-native';
 import AvatarArt from './AvatarArt';
 import { Boton, Texto } from './ui';
-import { colores, espacio, radio, sombras } from '../theme';
+import { crearEstilos, espacio, radio, sombras, useColores, type Paleta } from '../theme';
 import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
 
-const CONFETI: { icono: LucideIcon; color: string }[] = [
+const confetiDe = (colores: Paleta): { icono: LucideIcon; color: string }[] => [
   { icono: Sparkles, color: colores.acento },
   { icono: Star, color: colores.secundarioClaro },
   { icono: Recycle, color: colores.acento },
@@ -34,6 +34,9 @@ export default function Celebracion({
   etapa?: number;
   onCerrar: () => void;
 }) {
+  const colores = useColores();
+  const CONFETI = confetiDe(colores);
+  const styles = useStyles();
   const reducido = useMovimientoReducido();
   const escala = useRef(new Animated.Value(0)).current;
   const caida = useRef(CONFETI.map(() => new Animated.Value(0))).current;
@@ -100,7 +103,7 @@ export default function Celebracion({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   fondo: { flex: 1, backgroundColor: colores.velo, alignItems: 'center', justifyContent: 'center', padding: espacio.xl },
   caja: {
     backgroundColor: colores.superficie, borderRadius: radio.xl, padding: espacio.xl, alignItems: 'center',
@@ -113,4 +116,4 @@ const styles = StyleSheet.create({
   },
   titulo: { flexDirection: 'row', alignItems: 'center', gap: espacio.sm, flexWrap: 'wrap', justifyContent: 'center' },
   confeti: { position: 'absolute', top: 0 },
-});
+}));

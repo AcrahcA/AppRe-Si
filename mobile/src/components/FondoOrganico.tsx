@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Leaf, Recycle, Sprout, type LucideIcon } from 'lucide-react-native';
-import { colores } from '../theme';
+import { marca } from '../theme';
 import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
 
 const FORMAS: { icono: LucideIcon; x: number; y: number; tam: number; color: string; dur: number }[] = [
-  { icono: Leaf, x: 0.08, y: 0.12, tam: 34, color: colores.acento, dur: 7000 },
-  { icono: Recycle, x: 0.82, y: 0.08, tam: 30, color: colores.secundarioClaro, dur: 9000 },
-  { icono: Sprout, x: 0.86, y: 0.42, tam: 28, color: colores.acento, dur: 8000 },
-  { icono: Leaf, x: 0.12, y: 0.55, tam: 24, color: colores.secundarioClaro, dur: 10000 },
-  { icono: Leaf, x: 0.5, y: 0.03, tam: 20, color: colores.acento, dur: 8500 },
+  { icono: Leaf, x: 0.08, y: 0.12, tam: 34, color: marca.verde, dur: 7000 },
+  { icono: Recycle, x: 0.82, y: 0.08, tam: 30, color: '#5FC0B6', dur: 9000 },
+  { icono: Sprout, x: 0.86, y: 0.42, tam: 28, color: marca.verde, dur: 8000 },
+  { icono: Leaf, x: 0.12, y: 0.55, tam: 24, color: '#5FC0B6', dur: 10000 },
+  { icono: Leaf, x: 0.5, y: 0.03, tam: 20, color: marca.verde, dur: 8500 },
 ];
 
 /**

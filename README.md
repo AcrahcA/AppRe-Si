@@ -416,17 +416,30 @@ La app móvil sigue el **Manual de Marca de ReSí!**:
 Los tokens están en `mobile/src/theme/tokens.ts` (incluye las reglas de contraste). Usá siempre esos tokens: nada de colores sueltos.
 Las animaciones (entradas escalonadas, contadores, niveles que se llenan, esqueletos de carga, hojas flotantes) duran
 150–300 ms y se desactivan si el sistema tiene activado "Reducir movimiento".
+**Modo oscuro**: se elige en *Perfil → Apariencia* (Claro, Oscuro o Automático según el celular). Las dos paletas están en
+`mobile/src/theme/tokens.ts` (`paletaClara` y `paletaOscura`, contrastes ≥ 4.5:1). En los componentes se usa
+`useColores()` y `crearEstilos((colores) => ({...}))` para que todo cambie al instante.
 El panel admin todavía usa la paleta anterior (`admin/src/styles.css`).
 
 ### Personalizar el arte de los avatares
 
-`mobile/src/components/AvatarArt.tsx` dibuja **siempre el modelo 3D** de cada avatar (glTF con Three.js en un WebView,
-se puede girar y tocar) en todas las pantallas: inicio, avatares, registro y celebración.
-- `tomate` → `assets/models/tomatera_cg/` · `mariposa` y `hornero` (sin modelo propio todavía) → `assets/models/butterfly/`.
-- El modelo se arma una sola vez gracias al caché de `Modelo3DViewer.tsx`.
-- También funciona en la **versión web**: ahí el visor se muestra dentro de un iframe.
-- El visor apunta la cámara al centro del modelo y hace un **vaivén suave** alrededor de la mejor pose
-  (no gira sin parar, así la mariposa nunca queda de canto). Se puede arrastrar para girarlo y tocar para que "salte".
+`mobile/src/components/AvatarArt.tsx` dibuja **siempre el avatar en 3D** (Three.js en un WebView; en web, un iframe)
+en todas las pantallas: inicio, avatares, registro y celebración. El código de la escena está en
+`mobile/src/components/escena3d/escena3d.ts` y el componente que la monta en `Modelo3DViewer.tsx`.
+
+| Avatar | Modelo | Al tocarlo |
+|---|---|---|
+| Tomate | `assets/models/tomatera_cg/` + **maceta de barro** generada por código | 3 toques seguidos: se **sacude** y suelta hojitas y tomatitos (a la 3ª sacudida se le caen todos) |
+| Mariposa | `assets/models/butterfly/` | Se **asusta** y vuela rápido en zigzag; después vuelve a su lugar |
+| Hornero | **Construido por código**: pájaro hornero (rojizo, pecho claro, garganta blanca) sobre su **casita de barro** en un poste | **Vuela** alrededor de la casita y aterriza. En reposo respira, mira, picotea, da saltitos y mueve la cola |
+
+Controles en las vistas grandes:
+- **Arrastrar** para girarlo; vuelve solo a la mejor pose con un vaivén suave.
+- **Línea fina a la izquierda** (casi invisible): deslizar hacia arriba lo agranda, hacia abajo lo achica.
+- **Botoncito ↺** (camuflado arriba a la derecha, o a la derecha en el círculo): vuelve todo a la normalidad
+  (zoom, giro, hojas y tomates caídos, vuelos).
+- En Inicio se elige la **forma del marco** (círculo, cuadrado o rectángulo completo) con un selector desplegable.
+- El encuadre es automático: el avatar entra completo y centrado en cualquier forma.
 
 **Modelos optimizados** (`mobile/herramientas/optimizar_modelos.py`):
 

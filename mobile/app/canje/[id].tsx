@@ -13,7 +13,7 @@ import { useMovimientoReducido } from '../../src/hooks/useMovimientoReducido';
 import {
   abrirAjustesNfc, cancelarNfc, ErrorNfc, escucharCambiosNfc, estadoNfc, leerTokenNfc, type EstadoNfc,
 } from '../../src/lib/nfc';
-import { colores, espacio, radio } from '../../src/theme';
+import { crearEstilos, espacio, radio, useColores } from '../../src/theme';
 
 const AYUDA_NFC: Record<Exclude<EstadoNfc, 'listo'>, string> = {
   apagado: 'El NFC del celular está apagado. Activalo para validar acercando el celular.',
@@ -24,6 +24,8 @@ const AYUDA_NFC: Record<Exclude<EstadoNfc, 'listo'>, string> = {
 
 /** Ondas animadas que invitan a acercar el celular al sticker. */
 function OndasNfc() {
+  const colores = useColores();
+  const styles = useStyles();
   const reducido = useMovimientoReducido();
   const ondas = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
   useEffect(() => {
@@ -63,6 +65,8 @@ function OndasNfc() {
 
 /** Canje presencial en el tacho: acercar al sticker NFC o escanear el QR (regla 4). */
 export default function Canje() {
+  const colores = useColores();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [permiso, pedirPermiso] = useCameraPermissions();
   const [modo, setModo] = useState<'elegir' | 'qr' | 'nfc' | 'enviando'>('elegir');
@@ -135,7 +139,7 @@ export default function Canje() {
             <View style={styles.tacho}>
               <Trash2 size={56} color={colores.primario} />
             </View>
-            <Texto variante="h2" centrado>Tirá el residuo en el tacho y validá tu reciclaje</Texto>
+            <Texto variante="h2" centrado>Tirá el residuo en el tacho y validá tu escaneo</Texto>
 
             {nfc === null ? (
               <Cargando />
@@ -219,7 +223,7 @@ export default function Canje() {
       <Celebracion
         visible={!!exito}
         titulo={`+${exito?.xp ?? 50} XP`}
-        subtitulo={`¡Reciclaje validado! Racha: ${exito?.racha ?? 0} días.\nInvertí tu XP en tus avatares.`}
+        subtitulo={`¡Escaneo validado! Racha: ${exito?.racha ?? 0} días.\nInvertí tu XP en tus avatares.`}
         onCerrar={() => {
           setExito(null);
           router.replace('/(tabs)');
@@ -229,7 +233,7 @@ export default function Canje() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenido: { flexGrow: 1, padding: espacio.xl, paddingBottom: espacio.xxxl },
   columna: { alignItems: 'center', gap: espacio.lg },
   tacho: {
@@ -249,4 +253,4 @@ const styles = StyleSheet.create({
     width: 100, height: 100, borderRadius: 50, backgroundColor: colores.secundario,
     alignItems: 'center', justifyContent: 'center',
   },
-});
+}));

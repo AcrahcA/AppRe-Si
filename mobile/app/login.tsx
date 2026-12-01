@@ -9,10 +9,12 @@ import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
 import { Aparecer, Boton, Campo, MensajeError, Tarjeta, Texto } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
-import { colores, degradados, espacio, radio } from '../src/theme';
+import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
 
 /** Iniciar sesión con el lobo marino interactivo (sigue lo que escribís y se tapa los ojos con la contraseña). */
 export default function Login() {
+  const colores = useColores();
+  const styles = useStyles();
   const { iniciarSesion } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -97,8 +99,8 @@ export default function Login() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = crearEstilos((colores) => ({
   contenido: { padding: espacio.xl, gap: espacio.md, flexGrow: 1, justifyContent: 'center' },
   lobo: { alignItems: 'center', marginTop: -espacio.md },
   tarjeta: { gap: espacio.md, borderRadius: radio.xl, padding: espacio.xl, borderTopWidth: 6, borderTopColor: colores.acento },
-});
+}));

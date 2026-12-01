@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using ReSi.Api.Data;
 using ReSi.Api.Dtos;
@@ -9,6 +10,7 @@ namespace ReSi.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[EnableRateLimiting("acceso")] // 10 intentos por minuto por IP
 public class AuthController(AppDbContext db, TokenService tokens, AppConfig cfg) : ControllerBase
 {
     /// <summary>Registro de estudiante. La elección del avatar inicial es permanente (regla 1).</summary>

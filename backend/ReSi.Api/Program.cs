@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +35,7 @@ builder.Services.AddHttpClient<PushService>();
 if (string.IsNullOrWhiteSpace(cfg.VisionApiUrl))
     builder.Services.AddSingleton<IVisionService, MockVisionService>();
 else
-    builder.Services.AddHttpClient<IVisionService, HttpVisionService>(c => c.Timeout = TimeSpan.FromSeconds(30));
+    builder.Services.AddHttpClient<IVisionService, HttpVisionService>(c => c.Timeout = TimeSpan.FromSeconds(20));
 
 builder.Services.AddControllers().AddJsonOptions(o =>
 {
@@ -54,6 +57,33 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
 });
 builder.Services.AddAuthorization();
+
+// LÍMITES DE FRECUENCIA (seguridad y costos):
+// - "acceso": login/registro, 10 intentos por minuto por IP (frena ataques de fuerza bruta).
+// - "escaneo": fotos a la IA, 6 por minuto por alumno (cada análisis tiene costo).
+// - "general": resto de la API, 120 por minuto por usuario o IP.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.OnRejected = async (ctx, ct) =>
+    {
+        ctx.HttpContext.Response.ContentType = "application/json";
+        await ctx.HttpContext.Response.WriteAsync(
+            "{\"mensaje\":\"Demasiados intentos seguidos. Esperá un momento y probá de nuevo.\"}", ct);
+    };
+    static string Clave(HttpContext h) =>
+        h.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } id ? $"u:{id}" : $"ip:{h.Connection.RemoteIpAddress}";
+
+    o.AddPolicy("acceso", h => RateLimitPartition.GetFixedWindowLimiter($"ip:{h.Connection.RemoteIpAddress}",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("escaneo", h => RateLimitPartition.GetTokenBucketLimiter(Clave(h),
+        _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = 6, TokensPerPeriod = 6, ReplenishmentPeriod = TimeSpan.FromMinutes(1), AutoReplenishment = true,
+        }));
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(h => RateLimitPartition.GetFixedWindowLimiter(
+        Clave(h), _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+});
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.WithOrigins(cfg.CorsOrigins).AllowAnyHeader().AllowAnyMethod()));
@@ -111,9 +141,20 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = "/uploads",
 });
 
+// Cabeceras de seguridad básicas
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "DENY";
+    h["Referrer-Policy"] = "no-referrer";
+    await next();
+});
+
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

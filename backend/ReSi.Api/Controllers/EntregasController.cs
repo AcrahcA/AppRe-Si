@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using ReSi.Api.Data;
 using ReSi.Api.Dtos;
@@ -36,6 +37,7 @@ public class EntregasController(AppDbContext db, EntregaService entregas) : Cont
 
     /// <summary>Recibe la foto tomada con la cámara (la app bloquea la galería, regla 3) y la valida con la IA.</summary>
     [HttpPost]
+    [EnableRateLimiting("escaneo")] // 6 fotos por minuto por alumno
     [RequestSizeLimit(ArchivoService.MaxBytes + 1024 * 64)]
     public async Task<ActionResult<EntregaDto>> Crear(IFormFile foto, CancellationToken ct)
     {
