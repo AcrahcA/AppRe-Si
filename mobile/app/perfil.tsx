@@ -20,8 +20,8 @@ export default function Perfil() {
     [Zap, 'Banco de XP', usuario.xpBanco, colores.acentoOscuro],
     [Recycle, 'Reciclajes', usuario.totalReciclajes, colores.secundario],
     [Trophy, 'Racha máxima', `${usuario.rachaMaxima} días`, colores.acentoOscuro],
-    [Flame, 'Racha actual', `${usuario.rachaActual} días`, '#EA580C'],
-    [Heart, 'Vidas de racha', usuario.vidasRacha, '#E11D48'],
+    [Flame, 'Racha actual', `${usuario.rachaActual} días`, colores.secundario],
+    [Heart, 'Vidas de racha', usuario.vidasRacha, colores.peligro],
   ];
   return (
     <View style={{ flex: 1 }}>

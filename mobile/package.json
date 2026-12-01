@@ -15,8 +15,8 @@
     "build:aab": "eas build -p android --profile production"
   },
   "dependencies": {
-    "@expo-google-fonts/fredoka": "^0.4.1",
-    "@expo-google-fonts/nunito": "^0.4.2",
+    "@expo-google-fonts/arimo": "^0.4.3",
+    "@expo-google-fonts/buenard": "^0.4.1",
     "expo": "~58.0.26",
     "expo-asset": "~58.0.21",
     "expo-camera": "~58.0.14",

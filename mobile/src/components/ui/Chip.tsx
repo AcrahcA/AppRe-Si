@@ -14,8 +14,8 @@ export function Chip({ texto, activo, onPress, icono: Icono }: { texto: string; 
       style={[styles.chip, activo && styles.activo]}
     >
       <View style={styles.fila}>
-        {Icono && <Icono size={iconos.sm} color={activo ? colores.textoInverso : colores.primarioOscuro} />}
-        <Texto variante="chico" color={activo ? colores.textoInverso : colores.primarioOscuro}>{texto}</Texto>
+        {Icono && <Icono size={iconos.sm} color={activo ? colores.textoInverso : colores.primario} />}
+        <Texto variante="chico" color={activo ? colores.textoInverso : colores.primario}>{texto}</Texto>
       </View>
     </Presionable>
   );
@@ -34,7 +34,7 @@ export function Insignia({ texto, color, fondo, icono: Icono }: { texto: string;
 const styles = StyleSheet.create({
   chip: {
     minHeight: 44, justifyContent: 'center', paddingHorizontal: espacio.lg, borderRadius: radio.pill,
-    backgroundColor: colores.superficie, borderWidth: 1.5, borderColor: colores.bordeFuerte,
+    backgroundColor: colores.superficie, borderWidth: 1.5, borderColor: colores.borde,
   },
   activo: { backgroundColor: colores.primario, borderColor: colores.primario },
   fila: { flexDirection: 'row', alignItems: 'center', gap: espacio.xs },

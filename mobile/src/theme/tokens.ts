@@ -1,88 +1,108 @@
 /**
- * Sistema de diseño de Re Sí ("Bosque, sol y mar").
- * Paleta elegida con la skill ui-ux-pro-max (Nature green + sun yellow) y adaptada a la marca:
- * verde bosque = reciclaje, ámbar = XP/premios, turquesa = el mar del lobo marino, marrón = el lobo.
+ * Sistema de diseño de ReSí! — basado en el MANUAL DE MARCA.
+ *
+ * Paleta oficial:
+ *   Dark Turquoise #0A2F22 · Cyan #1F9188 · Green #81CB7A · Blanco #FFFFFF
+ * Tipografías: Buenard (principal, títulos y botones) y Arial (secundaria, textos).
+ *   Arial se usa a través de Arimo, su equivalente métrico libre, para que se vea igual en Android e iOS.
+ * Botones: píldora, texto en MAYÚSCULAS con Buenard; relleno turquesa oscuro o contorno.
+ *
+ * Reglas de contraste (WCAG AA):
+ *   - Green #81CB7A NUNCA como texto sobre blanco (1.9:1): sólo como fondo, con texto turquesa oscuro (7.5:1).
+ *   - Cyan #1F9188 sobre blanco (3.8:1): sólo íconos y textos grandes; para textos chicos usar cyanTexto (5.2:1).
+ *   - Texto principal: Dark Turquoise sobre fondo claro (13:1).
  * Usá SIEMPRE estos tokens en las pantallas: nada de colores sueltos.
  */
+export const marca = {
+  turquesaOscuro: '#0A2F22',
+  cyan: '#1F9188',
+  verde: '#81CB7A',
+  blanco: '#FFFFFF',
+} as const;
+
 export const colores = {
-  // Marca
-  primario: '#15803D',
-  primarioOscuro: '#166534',
-  primarioClaro: '#22C55E',
-  primarioSuave: '#DCFCE7',
-  secundario: '#0E7490',
-  secundarioClaro: '#06B6D4',
-  secundarioSuave: '#CFFAFE',
-  acento: '#F59E0B',
-  acentoOscuro: '#B45309',
-  acentoSuave: '#FEF3C7',
-  marron: '#8B5A2B',
+  // Marca (roles)
+  primario: marca.turquesaOscuro, // botones principales, encabezado, títulos
+  primarioOscuro: '#061F17',
+  primarioMedio: '#12443A', // degradado sutil del encabezado (como la portada del manual)
+  primarioClaro: marca.verde, // destacados sobre fondo oscuro
+  primarioSuave: '#E3EFEA',
+  secundario: marca.cyan, // íconos, acentos, estados informativos
+  secundarioTexto: '#177A72', // cyan accesible para textos chicos
+  secundarioClaro: '#5FC0B6',
+  secundarioSuave: '#DDF0EE',
+  acento: marca.verde, // XP, progreso, logros
+  acentoOscuro: '#2F7A29', // verde accesible para textos e íconos sobre blanco
+  acentoSuave: '#E7F5E5',
+  marron: '#8B5A2B', // sólo para el lobo marino (mascota)
   marronOscuro: '#6B4423',
   marronClaro: '#C69C6D',
   marronSuave: '#F5EBDD',
 
-  // Superficies
-  fondo: '#F0FDF4',
-  superficie: '#FFFFFF',
-  superficieAlt: '#F6FBF7',
-  borde: '#D1E7DA',
-  bordeFuerte: '#A7CDB6',
+  // Superficies (el manual usa un blanco cálido de fondo)
+  fondo: '#F8F5F2',
+  superficie: marca.blanco,
+  superficieAlt: '#F2F6F4',
+  borde: '#DCE5E1',
+  bordeFuerte: marca.turquesaOscuro,
 
-  // Texto (contraste ≥ 4.5:1 sobre fondo y superficie)
-  texto: '#0F172A',
-  textoSuave: '#475569',
-  textoInverso: '#FFFFFF',
-  textoSobreAcento: '#78350F',
+  // Texto
+  texto: marca.turquesaOscuro,
+  textoSuave: '#4A6560',
+  textoInverso: marca.blanco,
+  textoSobreAcento: marca.turquesaOscuro,
 
-  // Estados
-  peligro: '#DC2626',
-  peligroSuave: '#FEE2E2',
-  exito: '#15803D',
-  exitoSuave: '#DCFCE7',
-  aviso: '#B45309',
-  avisoSuave: '#FEF3C7',
-  info: '#0E7490',
-  infoSuave: '#CFFAFE',
+  // Estados (funcionales)
+  peligro: '#B42318',
+  peligroSuave: '#FBE9E7',
+  exito: '#2F7A29',
+  exitoSuave: '#E7F5E5',
+  aviso: '#177A72',
+  avisoSuave: '#DDF0EE',
+  info: '#177A72',
+  infoSuave: '#DDF0EE',
 
   // Utilidades
-  sombra: '#0F3D24',
-  velo: 'rgba(6, 30, 18, 0.55)',
+  sombra: '#0A2F22',
+  velo: 'rgba(10, 47, 34, 0.62)',
   transparente: 'transparent',
 } as const;
 
-/** Degradados (expo-linear-gradient). */
+/** Degradados sutiles inspirados en la portada del manual (turquesa oscuro). */
 export const degradados = {
-  marca: ['#15803D', '#0E7490'] as const,
-  sol: ['#FBBF24', '#F59E0B'] as const,
-  amanecer: ['#DCFCE7', '#CFFAFE'] as const,
-  boton: ['#16A34A', '#15803D'] as const,
+  marca: ['#12443A', '#0A2F22'] as const,
+  fondoClaro: ['#F8F5F2', '#EEF6EC'] as const,
+  fondoOscuro: ['#12443A', '#0A2F22'] as const,
 };
 
 /** Espaciado en ritmo de 4/8 dp. */
 export const espacio = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
 
-export const radio = { sm: 10, md: 16, lg: 22, xl: 28, pill: 999 } as const;
+export const radio = { sm: 10, md: 16, lg: 20, xl: 28, pill: 999 } as const;
 
 export const fuentes = {
-  titulo: 'Fredoka_600SemiBold',
-  tituloFuerte: 'Fredoka_700Bold',
-  cuerpo: 'Nunito_400Regular',
-  cuerpoMedio: 'Nunito_600SemiBold',
-  cuerpoFuerte: 'Nunito_700Bold',
-  cuerpoExtra: 'Nunito_800ExtraBold',
+  titulo: 'Buenard_600SemiBold',
+  tituloFuerte: 'Buenard_700Bold',
+  tituloRegular: 'Buenard_400Regular',
+  cuerpo: 'Arimo_400Regular',
+  cuerpoMedio: 'Arimo_500Medium',
+  cuerpoFuerte: 'Arimo_600SemiBold',
+  cuerpoExtra: 'Arimo_700Bold',
 } as const;
 
-/** Escala tipográfica (cuerpo base 16). */
+/** Escala tipográfica (cuerpo base 16). Títulos en Buenard, textos en Arial/Arimo. */
 export const tipografia = {
-  display: { fontFamily: fuentes.tituloFuerte, fontSize: 40, lineHeight: 46 },
-  h1: { fontFamily: fuentes.titulo, fontSize: 28, lineHeight: 34 },
-  h2: { fontFamily: fuentes.titulo, fontSize: 22, lineHeight: 28 },
-  h3: { fontFamily: fuentes.titulo, fontSize: 18, lineHeight: 24 },
+  display: { fontFamily: fuentes.tituloFuerte, fontSize: 44, lineHeight: 50 },
+  h1: { fontFamily: fuentes.tituloFuerte, fontSize: 28, lineHeight: 34 },
+  h2: { fontFamily: fuentes.tituloFuerte, fontSize: 22, lineHeight: 28 },
+  h3: { fontFamily: fuentes.titulo, fontSize: 19, lineHeight: 24 },
   cuerpo: { fontFamily: fuentes.cuerpo, fontSize: 16, lineHeight: 24 },
   cuerpoFuerte: { fontFamily: fuentes.cuerpoFuerte, fontSize: 16, lineHeight: 24 },
   chico: { fontFamily: fuentes.cuerpoMedio, fontSize: 14, lineHeight: 20 },
   mini: { fontFamily: fuentes.cuerpoFuerte, fontSize: 12, lineHeight: 16 },
-  boton: { fontFamily: fuentes.cuerpoExtra, fontSize: 17, lineHeight: 22 },
+  /** Botones del manual: Buenard en mayúsculas. */
+  boton: { fontFamily: fuentes.tituloFuerte, fontSize: 18, lineHeight: 22, letterSpacing: 1, textTransform: 'uppercase' as const },
+  botonChico: { fontFamily: fuentes.tituloFuerte, fontSize: 15, lineHeight: 18, letterSpacing: 0.8, textTransform: 'uppercase' as const },
 } as const;
 
 export const iconos = { sm: 18, md: 22, lg: 28, xl: 36 } as const;
@@ -93,16 +113,16 @@ export const duracion = { rapida: 150, normal: 220, lenta: 320 } as const;
 export const sombras = {
   suave: {
     shadowColor: colores.sombra,
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
   media: {
     shadowColor: colores.sombra,
-    shadowOpacity: 0.14,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
 } as const;

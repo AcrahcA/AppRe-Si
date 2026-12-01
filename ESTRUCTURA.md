@@ -153,7 +153,7 @@ mobile/
 │   ├── canje/[id].tsx           validación en el tacho por NFC o QR
 │   └── grupo/[id]/              chat (index.tsx) y ajustes/roles (ajustes.tsx)
 └── src/                      CÓDIGO REUTILIZABLE
-    ├── theme/                   tokens de diseño: colores, tipografía, espaciado, sombras, duraciones
+    ├── theme/                   tokens de diseño del MANUAL DE MARCA: colores, tipografía, espaciado, sombras, duraciones
     ├── api/
     │   ├── client.ts               cliente HTTP base (timeouts, errores, subida de fotos)
     │   ├── servicios.ts            una función tipada por endpoint (authApi, entregasApi, gruposApi…)
@@ -172,8 +172,12 @@ mobile/
         │   ├── Boton, Campo, Tarjeta, Chip/Insignia, BarraProgreso, Texto, TituloSeccion
         │   ├── Presionable            efecto "squish" + vibración al tocar
         │   ├── Aparecer               animación de entrada escalonada
+        │   ├── ContadorAnimado        números que cuentan hasta su valor (XP, racha…)
+        │   ├── Esqueleto              placeholders con brillo mientras carga
         │   └── Estados                Cargando, EstadoVacio, MensajeError
-        ├── Encabezado.tsx          barra superior con degradado + píldora de XP
+        ├── Encabezado.tsx          barra superior turquesa oscuro + píldora de XP
+        ├── FondoOrganico.tsx       hojas flotantes decorativas (bienvenida / login)
+        ├── SegmentosNivel.tsx      los 8 niveles que se llenan uno por uno
         ├── TabBar.tsx              barra inferior con íconos y botón central "Reciclar"
         ├── LoboMarino.tsx          logo animado e interactivo
         ├── AvatarArt.tsx           avatar 3D (grande) o ícono 2D (chico)
@@ -209,7 +213,7 @@ En producción se usa el modelo entrenado publicado en Roboflow (`VISION_API_URL
 
 | Quiero… | Archivo(s) |
 |---|---|
-| Cambiar colores / tipografías de la app | `mobile/src/theme/tokens.ts` |
+| Cambiar colores / tipografías de la app | `mobile/src/theme/tokens.ts` (respetar el Manual de Marca) |
 | Cambiar colores del panel | variables `:root` en `admin/src/styles.css` |
 | Cambiar cuánta XP da un canje o el tiempo de canje | `.env` → `XP_POR_CANJE`, `CANJE_EXPIRACION_MINUTOS` |
 | Cambiar la curva de niveles | `backend/ReSi.Api/Services/ProgresionService.cs` |

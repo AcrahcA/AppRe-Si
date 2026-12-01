@@ -6,11 +6,12 @@ import Modelo3DViewer, { tieneModelo3D } from './Modelo3DViewer';
 
 /** Color e íconos 2D (uno por etapa) de cada avatar. */
 const ARTE: Record<string, { color: string; tinta: string; etapas: LucideIcon[] }> = {
-  tomate: { color: '#86EFAC', tinta: '#15803D', etapas: [Sprout, Leaf, Flower2, Cherry] },
-  mariposa: { color: '#67E8F9', tinta: '#0E7490', etapas: [Egg, Worm, Bean, Bug] },
-  hornero: { color: '#FCD9A8', tinta: '#8B5A2B', etapas: [Egg, Feather, Bird, Bird] },
+  // Colores derivados de la paleta de marca (verde, cyan) + arena para el hornero
+  tomate: { color: '#81CB7A', tinta: '#2F7A29', etapas: [Sprout, Leaf, Flower2, Cherry] },
+  mariposa: { color: '#5FC0B6', tinta: '#177A72', etapas: [Egg, Worm, Bean, Bug] },
+  hornero: { color: '#D9C2A3', tinta: '#7A5A35', etapas: [Egg, Feather, Bird, Bird] },
 };
-const GENERICO = { color: '#D1E7DA', tinta: '#166534', etapas: [Sprout, Leaf, Flower2, Cherry] };
+const GENERICO = { color: '#B8D9D5', tinta: '#0A2F22', etapas: [Sprout, Leaf, Flower2, Cherry] };
 
 export const colorAvatar = (clave: string) => (ARTE[clave] ?? GENERICO).color;
 export const tintaAvatar = (clave: string) => (ARTE[clave] ?? GENERICO).tinta;

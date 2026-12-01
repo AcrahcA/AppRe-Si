@@ -10,7 +10,7 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 
 | Parte | Tecnología | Carpeta |
 |---|---|---|
-| App móvil (alumnos) | Expo SDK 58 · React Native · TypeScript · expo-router · Lucide | [`mobile/`](mobile) |
+| App móvil (alumnos) | Expo SDK 58 · React Native · TypeScript · expo-router · Lucide · diseño según Manual de Marca | [`mobile/`](mobile) |
 | Panel web (administrador) | React 19 + Vite · Lucide | [`admin/`](admin) |
 | API REST | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core · xUnit | [`backend/`](backend) |
 | Base de datos | PostgreSQL 17 (local, Docker o **Supabase**) | `docker-compose.yml` |
@@ -401,12 +401,22 @@ Chequear tipos de la app móvil:
 cd mobile && npm run typecheck
 ```
 
-### Sistema de diseño
+### Sistema de diseño (Manual de Marca)
 
-Paleta **"Bosque, sol y mar"** (verde `#15803D` reciclaje · ámbar `#F59E0B` XP · turquesa `#0E7490` mar · marrón `#8B5A2B` lobo),
-tipografías **Fredoka** (títulos) + **Nunito** (texto) e íconos **Lucide**. Los tokens están en
-`mobile/src/theme/tokens.ts` y en las variables CSS de `admin/src/styles.css`. Usá siempre esos tokens: nada de colores sueltos.
-Las animaciones duran 150–300 ms y se desactivan si el sistema tiene activado "Reducir movimiento".
+La app móvil sigue el **Manual de Marca de ReSí!**:
+
+| Elemento | Valor |
+|---|---|
+| Colores | Dark Turquoise `#0A2F22` · Cyan `#1F9188` · Green `#81CB7A` · Blanco `#FFFFFF` (fondo cálido `#F8F5F2`) |
+| Tipografía principal | **Buenard** (títulos y botones) |
+| Tipografía secundaria | **Arial** (textos), usada vía **Arimo** para verse igual en Android/iOS |
+| Botones | Píldora, texto en MAYÚSCULAS, relleno turquesa oscuro o contorno |
+| Íconos | Lucide (trazo uniforme) |
+
+Los tokens están en `mobile/src/theme/tokens.ts` (incluye las reglas de contraste). Usá siempre esos tokens: nada de colores sueltos.
+Las animaciones (entradas escalonadas, contadores, niveles que se llenan, esqueletos de carga, hojas flotantes) duran
+150–300 ms y se desactivan si el sistema tiene activado "Reducir movimiento".
+El panel admin todavía usa la paleta anterior (`admin/src/styles.css`).
 
 ### Personalizar el arte de los avatares
 

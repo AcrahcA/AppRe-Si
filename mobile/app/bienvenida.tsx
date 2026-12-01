@@ -1,26 +1,32 @@
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, LogIn, Recycle, Sprout, UserPlus, type LucideIcon } from 'lucide-react-native';
+import { Camera, Recycle, Sprout, type LucideIcon } from 'lucide-react-native';
+import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
 import { Aparecer, Boton, Texto } from '../src/components/ui';
 import { colores, degradados, espacio, radio } from '../src/theme';
 
-const PASOS: { icono: LucideIcon; texto: string; color: string; fondo: string }[] = [
-  { icono: Camera, texto: 'Sacá una foto en el recreo', color: colores.secundario, fondo: colores.secundarioSuave },
-  { icono: Recycle, texto: 'Tirala en el tacho', color: colores.primario, fondo: colores.primarioSuave },
-  { icono: Sprout, texto: 'Hacé crecer tu avatar', color: colores.acentoOscuro, fondo: colores.acentoSuave },
+const PASOS: { icono: LucideIcon; texto: string }[] = [
+  { icono: Camera, texto: 'Sacá una foto en el recreo' },
+  { icono: Recycle, texto: 'Tirala en el tacho' },
+  { icono: Sprout, texto: 'Hacé crecer tu avatar' },
 ];
 
-/** Pantalla de bienvenida (diseño 1). */
+/** Pantalla de bienvenida (diseño 1), con el estilo de la portada del manual de marca. */
 export default function Bienvenida() {
   return (
-    <LinearGradient colors={degradados.amanecer} style={{ flex: 1 }}>
+    <LinearGradient colors={degradados.fondoOscuro} style={{ flex: 1 }}>
+      <StatusBar style="light" />
+      <FondoOrganico />
       <SafeAreaView style={styles.pantalla}>
         <Aparecer>
-          <Texto variante="display" color={colores.primarioOscuro} accessibilityRole="header">Re Sí!</Texto>
-          <Texto variante="h3" color={colores.secundario}>Te damos la bienvenida</Texto>
+          <Texto variante="display" color={colores.acento} accessibilityRole="header" style={styles.marca}>ReSí!</Texto>
+          <Texto variante="h3" color={colores.textoInverso} style={{ fontFamily: 'Buenard_400Regular' }}>
+            Te damos la bienvenida
+          </Texto>
         </Aparecer>
 
         <View style={styles.centro}>
@@ -29,22 +35,20 @@ export default function Bienvenida() {
         </View>
 
         <Aparecer indice={2} estilo={styles.pasos}>
-          {PASOS.map(({ icono: Icono, texto, color, fondo }) => (
+          {PASOS.map(({ icono: Icono, texto }, i) => (
             <View key={texto} style={styles.paso}>
-              <View style={[styles.pasoIcono, { backgroundColor: fondo }]}>
-                <Icono size={22} color={color} />
+              <View style={styles.pasoIcono}>
+                <Icono size={22} color={colores.primario} />
               </View>
-              <Texto variante="mini" color={colores.texto} centrado>{texto}</Texto>
+              <Texto variante="mini" color={colores.textoInverso} centrado>{`${i + 1}. ${texto}`}</Texto>
             </View>
           ))}
         </Aparecer>
 
         <Aparecer indice={4} estilo={styles.abajo}>
-          <Texto variante="chico" color={colores.textoSuave} centrado>
-            Continuá con tu progreso o empezá a separar residuos
-          </Texto>
-          <Boton titulo="Iniciar sesión" icono={LogIn} onPress={() => router.push('/login')} anchoCompleto />
-          <Boton titulo="Crear cuenta" icono={UserPlus} variante="fantasma" onPress={() => router.push('/registro')} anchoCompleto />
+          <Texto variante="chico" color="#B8D9D5" centrado>Continuá con tu progreso o empezá a separar residuos</Texto>
+          <Boton titulo="Iniciar sesión" variante="acento" onPress={() => router.push('/login')} anchoCompleto />
+          <Boton titulo="Registrarse" variante="contornoClaro" onPress={() => router.push('/registro')} anchoCompleto />
         </Aparecer>
       </SafeAreaView>
     </LinearGradient>
@@ -53,13 +57,19 @@ export default function Bienvenida() {
 
 const styles = StyleSheet.create({
   pantalla: { flex: 1, paddingHorizontal: espacio.xl, paddingTop: espacio.xxl },
+  marca: { fontSize: 64, lineHeight: 70 },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 230 },
   circulo: {
-    position: 'absolute', width: 230, height: 230, borderRadius: 115,
-    backgroundColor: 'rgba(255,255,255,0.65)', borderWidth: 6, borderColor: 'rgba(255,255,255,0.9)',
+    position: 'absolute', width: 236, height: 236, borderRadius: 118,
+    backgroundColor: colores.fondo, borderWidth: 6, borderColor: colores.acento,
   },
   pasos: { flexDirection: 'row', justifyContent: 'space-between', gap: espacio.sm, marginBottom: espacio.xl },
-  paso: { flex: 1, alignItems: 'center', gap: espacio.xs, backgroundColor: 'rgba(255,255,255,0.75)', padding: espacio.sm, borderRadius: radio.md },
-  pasoIcono: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  paso: {
+    flex: 1, alignItems: 'center', gap: espacio.xs, padding: espacio.sm, borderRadius: radio.md,
+    backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(129,203,122,0.35)',
+  },
+  pasoIcono: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colores.acento,
+  },
   abajo: { gap: espacio.md, marginBottom: espacio.xl },
 });

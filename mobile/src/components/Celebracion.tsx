@@ -9,13 +9,13 @@ import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
 
 const CONFETI: { icono: LucideIcon; color: string }[] = [
   { icono: Sparkles, color: colores.acento },
-  { icono: Star, color: '#FBBF24' },
-  { icono: Recycle, color: colores.primarioClaro },
-  { icono: Leaf, color: colores.primario },
-  { icono: Heart, color: '#F472B6' },
+  { icono: Star, color: colores.secundarioClaro },
+  { icono: Recycle, color: colores.acento },
+  { icono: Leaf, color: colores.secundario },
+  { icono: Heart, color: colores.superficie },
   { icono: Sparkles, color: colores.secundarioClaro },
   { icono: Star, color: colores.acento },
-  { icono: Leaf, color: '#4ADE80' },
+  { icono: Leaf, color: colores.superficie },
 ];
 
 /** Pantalla de celebración al subir de nivel / etapa o al canjear XP. */
@@ -84,12 +84,12 @@ export default function Celebracion({
               <AvatarArt clave={clave} etapa={etapa} tamano={150} />
             ) : (
               <View style={styles.trofeo}>
-                <Trophy size={64} color={colores.acentoOscuro} fill={colores.acento} />
+                <Trophy size={64} color={colores.primario} fill={colores.acento} />
               </View>
             )}
           </View>
           <View style={styles.titulo}>
-            <PartyPopper size={24} color={colores.acento} />
+            <PartyPopper size={24} color={colores.secundario} />
             <Texto variante="h1" color={colores.primario} centrado accessibilityRole="header">{titulo}</Texto>
           </View>
           {subtitulo ? <Texto variante="cuerpo" color={colores.textoSuave} centrado>{subtitulo}</Texto> : null}
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: colores.velo, alignItems: 'center', justifyContent: 'center', padding: espacio.xl },
   caja: {
     backgroundColor: colores.superficie, borderRadius: radio.xl, padding: espacio.xl, alignItems: 'center',
-    gap: espacio.md, width: '100%', maxWidth: 380, borderWidth: 3, borderColor: colores.acentoSuave, ...sombras.media,
+    gap: espacio.md, width: '100%', maxWidth: 380, borderWidth: 3, borderColor: colores.acento, ...sombras.media,
   },
   medalla: { marginTop: -espacio.xxxl - espacio.lg },
   trofeo: {

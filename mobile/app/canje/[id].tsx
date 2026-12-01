@@ -159,7 +159,7 @@ export default function Canje() {
                       <Texto variante="mini" color={colores.info} style={{ flex: 1 }}>{AYUDA_NFC[nfc]}</Texto>
                     </View>
                     {nfc === 'apagado' && (
-                      <Boton titulo="Activar NFC" icono={Settings} variante="fantasma" onPress={abrirAjustesNfc} anchoCompleto />
+                      <Boton titulo="Activar NFC" icono={Settings} variante="contorno" onPress={abrirAjustesNfc} anchoCompleto />
                     )}
                   </>
                 )}
@@ -186,7 +186,7 @@ export default function Canje() {
             <OndasNfc />
             <Texto variante="h2" centrado>Acercá la parte de atrás del celular al sticker NFC</Texto>
             <Texto variante="chico" color={colores.textoSuave} centrado>Mantenelo quieto un segundo hasta que vibre.</Texto>
-            <Boton titulo="Cancelar" icono={X} variante="fantasma" onPress={() => { cancelarNfc(); setModo('elegir'); }} />
+            <Boton titulo="Cancelar" icono={X} variante="contorno" onPress={() => { cancelarNfc(); setModo('elegir'); }} />
           </Aparecer>
         )}
 
@@ -201,7 +201,7 @@ export default function Canje() {
               />
             </MarcoCamara>
             <Texto variante="h3" centrado>Apuntá al código QR del tacho</Texto>
-            <Boton titulo="Cancelar" icono={X} variante="fantasma" onPress={() => setModo('elegir')} />
+            <Boton titulo="Cancelar" icono={X} variante="contorno" onPress={() => setModo('elegir')} />
           </View>
         )}
 

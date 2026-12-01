@@ -1,23 +1,32 @@
 import { ActivityIndicator, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import type { LucideIcon } from 'lucide-react-native';
-import { colores, degradados, espacio, iconos, radio, sombras, TOQUE_MINIMO } from '../../theme';
+import { colores, espacio, iconos, radio, sombras, tipografia, TOQUE_MINIMO } from '../../theme';
 import { Presionable } from './Presionable';
 import { Texto } from './Texto';
 
-type Variante = 'primario' | 'secundario' | 'acento' | 'suave' | 'peligro' | 'fantasma' | 'enlace';
+/**
+ * Variantes según el manual de marca:
+ * - primario: píldora rellena turquesa oscuro, texto blanco (la principal).
+ * - contorno: píldora blanca con borde turquesa oscuro.
+ * - secundario: cyan de marca; acento: verde de marca (texto oscuro).
+ * - claro / contornoClaro: para usar sobre fondos oscuros.
+ */
+type Variante =
+  | 'primario' | 'contorno' | 'secundario' | 'acento' | 'suave' | 'peligro' | 'claro' | 'contornoClaro' | 'enlace';
 
-const ESTILOS: Record<Variante, { fondo?: string; texto: string; borde?: string }> = {
-  primario: { texto: colores.textoInverso },
-  secundario: { fondo: colores.secundario, texto: colores.textoInverso },
-  acento: { fondo: colores.acento, texto: colores.textoSobreAcento },
-  suave: { fondo: colores.primarioSuave, texto: colores.primarioOscuro },
-  peligro: { fondo: colores.peligroSuave, texto: colores.peligro },
-  fantasma: { fondo: colores.superficie, texto: colores.primarioOscuro, borde: colores.bordeFuerte },
-  enlace: { texto: colores.primarioOscuro },
+const ESTILOS: Record<Variante, { fondo: string; texto: string; borde: string }> = {
+  primario: { fondo: colores.primario, texto: colores.textoInverso, borde: colores.primario },
+  contorno: { fondo: colores.superficie, texto: colores.primario, borde: colores.primario },
+  secundario: { fondo: colores.secundario, texto: colores.textoInverso, borde: colores.secundario },
+  acento: { fondo: colores.acento, texto: colores.textoSobreAcento, borde: colores.acento },
+  suave: { fondo: colores.primarioSuave, texto: colores.primario, borde: colores.primarioSuave },
+  peligro: { fondo: colores.peligroSuave, texto: colores.peligro, borde: colores.peligroSuave },
+  claro: { fondo: colores.superficie, texto: colores.primario, borde: colores.superficie },
+  contornoClaro: { fondo: 'transparent', texto: colores.textoInverso, borde: 'rgba(255,255,255,0.75)' },
+  enlace: { fondo: 'transparent', texto: colores.primario, borde: 'transparent' },
 };
 
-/** Botón principal de la app: degradado verde, ícono opcional, estado de carga y feedback táctil. */
+/** Botón píldora de la marca: texto en MAYÚSCULAS con Buenard, ícono opcional, carga y feedback táctil. */
 export function Boton({
   titulo,
   onPress,
@@ -43,24 +52,8 @@ export function Boton({
 }) {
   const e = ESTILOS[variante];
   const chico = tamano === 'chico';
-  const contenido = (
-    <View style={[styles.fila, chico && styles.filaChica]}>
-      {cargando ? (
-        <ActivityIndicator color={e.texto} />
-      ) : (
-        <>
-          {Icono && <Icono size={chico ? iconos.sm : iconos.md} color={e.texto} strokeWidth={2.2} />}
-          <Texto
-            variante={chico ? 'chico' : 'boton'}
-            color={e.texto}
-            style={[variante === 'enlace' && styles.subrayado, chico && { fontFamily: 'Nunito_800ExtraBold' }]}
-          >
-            {titulo}
-          </Texto>
-        </>
-      )}
-    </View>
-  );
+  const enlace = variante === 'enlace';
+  const relleno = !enlace && variante !== 'contorno' && variante !== 'contornoClaro';
 
   return (
     <Presionable
@@ -73,30 +66,37 @@ export function Boton({
         styles.base,
         chico && styles.baseChica,
         anchoCompleto && { alignSelf: 'stretch' },
-        variante !== 'enlace' && variante !== 'fantasma' && sombras.suave,
-        { backgroundColor: e.fondo ?? 'transparent', borderColor: e.borde ?? 'transparent' },
+        relleno && variante === 'primario' && sombras.suave,
+        { backgroundColor: e.fondo, borderColor: e.borde },
         estilo,
       ]}
     >
-      {variante === 'primario' ? (
-        <LinearGradient colors={degradados.boton} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.degradado}>
-          {contenido}
-        </LinearGradient>
-      ) : (
-        contenido
-      )}
+      <View style={[styles.fila, chico && styles.filaChica]}>
+        {cargando ? (
+          <ActivityIndicator color={e.texto} />
+        ) : (
+          <>
+            {Icono && <Icono size={chico ? iconos.sm : iconos.md} color={e.texto} strokeWidth={2.2} />}
+            <Texto
+              color={e.texto}
+              style={enlace ? styles.enlace : chico ? tipografia.botonChico : tipografia.boton}
+            >
+              {titulo}
+            </Texto>
+          </>
+        )}
+      </View>
     </Presionable>
   );
 }
 
 const styles = StyleSheet.create({
-  base: { borderRadius: radio.md, minHeight: TOQUE_MINIMO, borderWidth: 1.5, overflow: 'hidden', justifyContent: 'center' },
-  baseChica: { minHeight: 40, borderRadius: radio.sm },
-  degradado: { flex: 1, justifyContent: 'center', borderRadius: radio.md },
+  base: { borderRadius: radio.pill, minHeight: TOQUE_MINIMO + 4, borderWidth: 1.5, justifyContent: 'center' },
+  baseChica: { minHeight: 40 },
   fila: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: espacio.sm,
     paddingVertical: espacio.md, paddingHorizontal: espacio.xl,
   },
-  filaChica: { paddingVertical: espacio.sm, paddingHorizontal: espacio.md, gap: espacio.xs },
-  subrayado: { textDecorationLine: 'underline' },
+  filaChica: { paddingVertical: espacio.sm - 2, paddingHorizontal: espacio.lg, gap: espacio.xs },
+  enlace: { ...tipografia.h3, textDecorationLine: 'underline' },
 });

@@ -7,7 +7,7 @@ import AvatarArt, { colorAvatar, tintaAvatar } from '../../src/components/Avatar
 import Celebracion from '../../src/components/Celebracion';
 import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
 import {
-  Aparecer, BarraProgreso, Boton, Cargando, Insignia, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
+  Aparecer, BarraProgreso, Boton, EsqueletoPantalla, Insignia, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
 import { colores, espacio, radio } from '../../src/theme';
@@ -37,7 +37,7 @@ function TarjetaAbierta({ av, xpBanco, ocupado, onInvertir, onActivar }: {
           <Texto variante="h2" color={colores.textoInverso}>Nivel {av.nivel}</Texto>
         </View>
         <Texto variante="chico" color={colores.textoSuave}>
-          Etapa {av.etapa}/4 · <Texto variante="chico" style={{ fontFamily: 'Nunito_800ExtraBold' }}>{av.nombreEtapa}</Texto>
+          Etapa {av.etapa}/4 · <Texto variante="chico" style={{ fontFamily: 'Arimo_700Bold' }}>{av.nombreEtapa}</Texto>
         </Texto>
       </View>
 
@@ -131,7 +131,7 @@ export default function Avatares() {
       <Encabezado titulo="Elegí tu personaje" subtitulo="Invertí tu XP para hacerlos evolucionar"
         derecha={<PildoraXp xp={datos?.xpBanco ?? '–'} />} />
       {!datos ? (
-        cargando ? <Cargando /> : <View style={{ padding: espacio.lg }}><MensajeError texto={error} onReintentar={recargar} /></View>
+        cargando ? <EsqueletoPantalla tarjetas={3} /> : <View style={{ padding: espacio.lg }}><MensajeError texto={error} onReintentar={recargar} /></View>
       ) : (
         <ScrollView
           contentContainerStyle={styles.contenido}
@@ -171,7 +171,7 @@ export default function Avatares() {
                     <Texto variante="mini" color={colores.textoSuave}>{a.costoDesbloqueo} XP para desbloquear</Texto>
                   </View>
                   <Boton titulo={alcanza ? 'Desbloquear' : 'Bloqueado'} icono={alcanza ? Unlock : Lock} tamano="chico"
-                    variante={alcanza ? 'acento' : 'fantasma'} deshabilitado={!alcanza} onPress={() => desbloquear(a)} />
+                    variante={alcanza ? 'acento' : 'contorno'} deshabilitado={!alcanza} onPress={() => desbloquear(a)} />
                 </View>
               </Aparecer>
             );

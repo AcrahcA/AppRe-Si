@@ -9,7 +9,7 @@ import { colores, duracion } from '../../theme';
 export function BarraProgreso({
   valor,
   alto = 12,
-  color = colores.primario,
+  color = colores.acento,
   fondo = colores.primarioSuave,
   etiqueta,
 }: {

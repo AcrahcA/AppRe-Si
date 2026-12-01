@@ -8,7 +8,7 @@ import { urlArchivo } from '../../src/api/client';
 import { entregasApi } from '../../src/api/servicios';
 import type { Entrega, EstadoEntrega } from '../../src/api/types';
 import Encabezado from '../../src/components/Encabezado';
-import { Aparecer, Cargando, Chip, EstadoVacio, Insignia, MensajeError, Presionable, Texto } from '../../src/components/ui';
+import { Aparecer, Chip, EsqueletoPantalla, EstadoVacio, Insignia, MensajeError, Presionable, Texto } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
 import { colores, espacio, radio } from '../../src/theme';
 
@@ -85,7 +85,7 @@ export default function Historial() {
         ))}
       </View>
       {cargando && !datos ? (
-        <Cargando />
+        <EsqueletoPantalla tarjetas={5} />
       ) : (
         <FlatList
           data={items}
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', gap: espacio.md, alignItems: 'center', padding: espacio.md,
     backgroundColor: colores.superficie, borderRadius: radio.lg, borderWidth: 1, borderColor: colores.borde,
   },
-  filaPendiente: { borderColor: '#FCD34D', backgroundColor: '#FFFBEB' },
+  filaPendiente: { borderColor: colores.secundarioClaro, backgroundColor: '#F3FAF9' },
   foto: { width: 60, height: 60, borderRadius: radio.md },
   sinFoto: { backgroundColor: colores.primarioSuave, alignItems: 'center', justifyContent: 'center' },
   tacho: { flexDirection: 'row', alignItems: 'center', gap: 4 },

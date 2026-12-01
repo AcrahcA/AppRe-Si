@@ -11,7 +11,8 @@ import { EstadoVacio, Presionable, Texto } from '../../../src/components/ui';
 import { useAuth } from '../../../src/context/AuthContext';
 import { colores, espacio, fuentes, radio, TOQUE_MINIMO } from '../../../src/theme';
 
-const COLORES_AUTOR = ['#0E7490', '#B45309', '#7C3AED', '#BE185D', '#15803D', '#8B5A2B'];
+// Colores de autor derivados de la paleta de marca (todos con contraste AA sobre blanco)
+const COLORES_AUTOR = ['#177A72', '#2F7A29', '#0A2F22', '#6B4423', '#1E5F8C', '#7A3E62'];
 const colorAutor = (id: number) => COLORES_AUTOR[id % COLORES_AUTOR.length];
 
 /** Chat interno del grupo (se actualiza cada 4 s; las notificaciones push llegan aunque la app esté cerrada). */
@@ -96,7 +97,7 @@ export default function GrupoChat() {
               <View style={[styles.burbuja, mio ? styles.mia : styles.otra]}>
                 {!mio && <Texto variante="mini" color={colorAutor(item.autorId)}>{item.autor}</Texto>}
                 <Texto variante="cuerpo" color={mio ? colores.textoInverso : colores.texto}>{item.texto}</Texto>
-                <Texto variante="mini" color={mio ? '#D1FAE5' : colores.textoSuave} style={{ alignSelf: 'flex-end' }}>
+                <Texto variante="mini" color={mio ? '#B8D9D5' : colores.textoSuave} style={{ alignSelf: 'flex-end' }}>
                   {new Date(item.enviadoEn).toLocaleTimeString().slice(0, 5)}
                 </Texto>
               </View>
@@ -109,7 +110,7 @@ export default function GrupoChat() {
             value={texto}
             onChangeText={setTexto}
             placeholder="Escribí un mensaje…"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor="#7E918C"
             multiline
             maxLength={1000}
             accessibilityLabel="Mensaje"

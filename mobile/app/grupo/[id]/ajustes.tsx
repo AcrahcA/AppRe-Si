@@ -127,7 +127,7 @@ export default function AjustesGrupo() {
                   </Presionable>
                 ))}
               </View>
-              <Boton titulo="Subir foto del celular" icono={ImagePlus} variante="fantasma" onPress={subirFoto} anchoCompleto />
+              <Boton titulo="Subir foto del celular" icono={ImagePlus} variante="contorno" onPress={subirFoto} anchoCompleto />
               <Boton titulo="Guardar cambios" icono={Save} cargando={guardando} anchoCompleto
                 onPress={() => ejecutar(() => gruposApi.editar(id, { nombre, descripcion }))} />
             </>

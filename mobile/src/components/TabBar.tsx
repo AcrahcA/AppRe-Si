@@ -74,9 +74,11 @@ function BotonCentral({ onPress, activa }: { onPress: () => void; activa: boolea
         />
       )}
       <LinearGradient colors={degradados.marca} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.central}>
-        <ScanLine size={30} color={colores.textoInverso} strokeWidth={2.2} />
+        <ScanLine size={30} color={colores.acento} strokeWidth={2.4} />
       </LinearGradient>
-      <Texto variante="mini" color={colores.primarioOscuro} style={{ marginTop: 2 }}>Reciclar</Texto>
+      <Texto variante="mini" color={colores.primario} style={{ marginTop: 2, fontFamily: fuentes.tituloFuerte, letterSpacing: 0.6 }}>
+        RECICLAR
+      </Texto>
     </Pressable>
   );
 }
@@ -114,11 +116,11 @@ const styles = StyleSheet.create({
   },
   item: { alignItems: 'center', minWidth: 64, minHeight: 52, gap: 2 },
   iconoCaja: { width: 56, height: 32, alignItems: 'center', justifyContent: 'center' },
-  pildora: { position: 'absolute', width: 56, height: 32, borderRadius: 16, backgroundColor: colores.primarioSuave },
+  pildora: { position: 'absolute', width: 56, height: 32, borderRadius: 16, backgroundColor: colores.acento },
   centralZona: { alignItems: 'center', marginTop: -30, minWidth: 72 },
   central: {
     width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 4, borderColor: colores.superficie, ...sombras.media,
+    borderWidth: 4, borderColor: colores.acento, ...sombras.media,
   },
-  halo: { position: 'absolute', top: 0, width: 64, height: 64, borderRadius: 32, backgroundColor: colores.primarioClaro },
+  halo: { position: 'absolute', top: 0, width: 64, height: 64, borderRadius: 32, backgroundColor: colores.acento },
 });

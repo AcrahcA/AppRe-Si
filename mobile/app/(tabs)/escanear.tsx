@@ -98,7 +98,7 @@ export default function Escanear() {
             </MarcoCamara>
             <Texto variante="chico" color={colores.textoSuave}>Conectando cámara…</Texto>
             <Texto variante="h3" centrado>Esperá por favor</Texto>
-            <Boton titulo="Cancelar" variante="fantasma" onPress={volver} />
+            <Boton titulo="Cancelar" variante="contorno" onPress={volver} />
           </Aparecer>
         )}
 
@@ -124,7 +124,7 @@ export default function Escanear() {
               )}
             </Tarjeta>
             <Boton titulo="Actualizar" icono={RefreshCw} onPress={iniciar} anchoCompleto />
-            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+            <Boton titulo="Volver al inicio" icono={House} variante="contorno" onPress={volver} anchoCompleto />
           </Aparecer>
         )}
 
@@ -136,7 +136,7 @@ export default function Escanear() {
               La foto sólo se usa para verificar que el residuo sea reciclable.
             </Texto>
             <Boton titulo="Dar permiso" icono={Camera} onPress={iniciar} anchoCompleto />
-            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+            <Boton titulo="Volver al inicio" icono={House} variante="contorno" onPress={volver} anchoCompleto />
           </Aparecer>
         )}
 
@@ -146,7 +146,7 @@ export default function Escanear() {
             <Texto variante="chico" color={colores.textoSuave}>Sucedió un error</Texto>
             <Texto variante="h3" centrado>{error}</Texto>
             <Boton titulo="Reintentar" icono={RefreshCw} onPress={iniciar} anchoCompleto />
-            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+            <Boton titulo="Volver al inicio" icono={House} variante="contorno" onPress={volver} anchoCompleto />
           </Aparecer>
         )}
 
@@ -198,7 +198,7 @@ export default function Escanear() {
                   <Texto variante="h1" color={colores.primario}>¡Residuo aprobado!</Texto>
                 </View>
                 <Insignia texto={entrega.materialDetectado ?? 'Reciclable'} color={colores.primarioOscuro} fondo={colores.primarioSuave} />
-                <Tarjeta tono={colores.acentoSuave} estilo={{ alignSelf: 'stretch' }}>
+                <Tarjeta tono={colores.secundarioSuave} estilo={{ alignSelf: 'stretch' }}>
                   <Texto variante="chico" color={colores.textoSobreAcento} centrado>
                     Llevalo al tacho y validá con NFC o QR para sumar +50 XP.
                     {entrega.expiraEn ? ` Tenés hasta las ${new Date(entrega.expiraEn).toLocaleTimeString().slice(0, 5)}.` : ''}
@@ -214,7 +214,7 @@ export default function Escanear() {
                 <Boton titulo="Intentar de nuevo" icono={RefreshCw} onPress={iniciar} anchoCompleto />
               </>
             )}
-            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+            <Boton titulo="Volver al inicio" icono={House} variante="contorno" onPress={volver} anchoCompleto />
           </Aparecer>
         )}
       </ScrollView>

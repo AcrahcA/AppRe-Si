@@ -8,7 +8,7 @@ import { ROLES } from '../../src/constantes/roles';
 import Encabezado from '../../src/components/Encabezado';
 import GrupoImagen, { CATALOGO } from '../../src/components/GrupoImagen';
 import {
-  Aparecer, Boton, Campo, Cargando, EstadoVacio, Insignia, MensajeError, Presionable, Texto,
+  Aparecer, Boton, Campo, EsqueletoPantalla, EstadoVacio, Insignia, MensajeError, Presionable, Texto,
 } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
 import { colores, espacio, radio } from '../../src/theme';
@@ -71,7 +71,7 @@ export default function Grupos() {
       <Encabezado titulo="Mis grupos" subtitulo="Reciclá en equipo con tus compañeros"
         derecha={<Boton titulo="Crear" icono={Plus} variante="acento" tamano="chico" onPress={() => setCrear(true)} />} />
       {cargando && !datos ? (
-        <Cargando />
+        <EsqueletoPantalla tarjetas={4} />
       ) : (
         <FlatList
           data={datos ?? []}

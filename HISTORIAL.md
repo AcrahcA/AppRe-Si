@@ -12,6 +12,44 @@ Formato de cada entrada:
 
 ---
 
+## v2.1 — 2026-12-01 · Diseño de la app móvil según el Manual de Marca
+
+### Acción necesaria después de `git pull`
+1. En `mobile/`: `npm install` (se agregaron las fuentes Buenard y Arimo y se quitaron Fredoka y Nunito).
+2. Reiniciar Expo limpiando caché: `npx expo start -c`.
+3. Los `.env` no cambiaron.
+
+### Mejorado — identidad visual del manual de marca
+- **Paleta oficial** en `mobile/src/theme/tokens.ts`: Dark Turquoise `#0A2F22`, Cyan `#1F9188`, Green `#81CB7A`
+  y Blanco, sobre el fondo blanco cálido del manual (`#F8F5F2`).
+  (En el PDF el cyan figura como `#01F9188`, con un dígito de más; se usó `#1F9188`, que coincide con la muestra.)
+- **Reglas de contraste** documentadas en los tokens: el verde de marca sólo como fondo con texto turquesa oscuro
+  (7.5:1); el cyan para íconos y textos grandes y `#177A72` para textos chicos (5.2:1).
+- **Tipografías del manual**: Buenard (principal: títulos y botones) y Arial (secundaria: textos), esta última a través
+  de **Arimo**, su equivalente libre con las mismas medidas, para que se vea igual en Android e iOS.
+- Como Buenard sólo trae números "de estilo antiguo" (el 0 parece una O), los **números se dibujan automáticamente
+  con Arimo** dentro de los títulos (`Texto.tsx`), así XP, niveles y horarios se leen bien.
+- **Botones del manual**: píldora, texto en MAYÚSCULAS con Buenard, relleno turquesa oscuro o contorno.
+  Variantes nuevas `contorno`, `claro` y `contornoClaro` (para fondos oscuros); se quitaron los degradados.
+- **Bienvenida y login** con el estilo de la portada del manual: fondo turquesa oscuro y "ReSí!" en Buenard verde.
+- **Encabezado** turquesa oscuro, **barra inferior** con pestaña activa en verde de marca y botón "RECICLAR" central.
+- **Inicio**: tarjeta del avatar en turquesa oscuro con acentos verdes; recreo activo en verde de marca.
+- Colores de avatares, grupos, estados y chat derivados de la paleta (sin ámbar, violeta ni rosa).
+
+### Nuevo — animaciones
+- `ContadorAnimado`: XP, reciclajes, racha y residuos del día "cuentan" hasta su valor.
+- `SegmentosNivel`: los 8 niveles se llenan uno por uno con rebote.
+- Días de la racha semanal que aparecen en cascada.
+- `FondoOrganico`: hojas y símbolos de reciclaje que flotan lento en la bienvenida y el login.
+- `Esqueleto` / `EsqueletoPantalla`: placeholders con brillo mientras cargan Inicio, Avatares, Historial y Grupos.
+- Todas se desactivan con "Reducir movimiento".
+
+### Pendiente
+- El **logo** del manual (símbolo de reciclaje + "ReSí!") todavía no se aplicó: se mantiene el lobo marino como mascota.
+- El **panel admin** sigue con la paleta de la v2.0.
+
+---
+
 ## v2.0 — 2026-12-01 · Rediseño UI/UX, arquitectura, NFC y visión YOLO
 
 ### Acción necesaria después de `git pull`

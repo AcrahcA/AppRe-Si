@@ -9,16 +9,16 @@ export const Campo = forwardRef<TextInputInstance, TextInputProps & { etiqueta: 
   function Campo({ etiqueta, icono: Icono, error, ayuda, secureTextEntry, onFocus, onBlur, style, ...props }, ref) {
     const [foco, setFoco] = useState(false);
     const [oculto, setOculto] = useState(true);
-    const borde = error ? colores.peligro : foco ? colores.primario : colores.borde;
+    const borde = error ? colores.peligro : foco ? colores.secundario : colores.borde;
 
     return (
       <View style={styles.contenedor}>
         <Texto variante="chico" color={colores.textoSuave}>{etiqueta}</Texto>
         <View style={[styles.caja, { borderColor: borde }, foco && styles.cajaFoco]}>
-          {Icono && <Icono size={iconos.sm} color={foco ? colores.primario : colores.textoSuave} />}
+          {Icono && <Icono size={iconos.sm} color={foco ? colores.secundario : colores.textoSuave} />}
           <TextInput
             ref={ref}
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor="#7E918C"
             accessibilityLabel={etiqueta}
             secureTextEntry={secureTextEntry && oculto}
             onFocus={(e) => {
@@ -59,6 +59,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: espacio.sm, minHeight: TOQUE_MINIMO,
     backgroundColor: colores.superficie, borderRadius: radio.md, borderWidth: 1.5, paddingHorizontal: espacio.md,
   },
-  cajaFoco: { backgroundColor: '#FBFFFC' },
+  cajaFoco: { backgroundColor: colores.superficie, shadowColor: colores.secundario, shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 0 }, elevation: 2 },
   input: { flex: 1, fontFamily: fuentes.cuerpo, fontSize: 16, color: colores.texto, paddingVertical: espacio.sm },
 });

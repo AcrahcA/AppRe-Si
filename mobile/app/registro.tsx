@@ -77,12 +77,12 @@ export default function Registro() {
   };
 
   return (
-    <LinearGradient colors={degradados.amanecer} style={{ flex: 1 }}>
+    <LinearGradient colors={degradados.fondoClaro} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
           <View style={styles.cabecera}>
             <View style={{ flex: 1 }}>
-              <Texto variante="h1" color={colores.primarioOscuro} accessibilityRole="header">Crear cuenta</Texto>
+              <Texto variante="h1" color={colores.primario} accessibilityRole="header">Crear cuenta</Texto>
               <Texto variante="chico" color={colores.textoSuave}>Paso {paso} de 3 · {PASOS[paso - 1]}</Texto>
             </View>
             <LoboMarino tamano={80} />
@@ -174,7 +174,7 @@ export default function Registro() {
 
           <View style={styles.acciones}>
             {paso > 1 && (
-              <Boton titulo="Atrás" icono={ArrowLeft} variante="fantasma" onPress={() => setPaso(paso - 1)} estilo={{ flex: 1 }} />
+              <Boton titulo="Atrás" icono={ArrowLeft} variante="contorno" onPress={() => setPaso(paso - 1)} estilo={{ flex: 1 }} />
             )}
             {paso < 3 ? (
               <Boton titulo="Siguiente" icono={ArrowRight} onPress={siguiente} estilo={{ flex: 1 }} />

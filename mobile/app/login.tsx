@@ -4,10 +4,12 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AtSign, KeyRound, LogIn } from 'lucide-react-native';
+import { StatusBar } from 'expo-status-bar';
+import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
 import { Aparecer, Boton, Campo, MensajeError, Tarjeta, Texto } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
-import { colores, degradados, espacio } from '../src/theme';
+import { colores, degradados, espacio, radio } from '../src/theme';
 
 /** Iniciar sesión con el lobo marino interactivo (sigue lo que escribís y se tapa los ojos con la contraseña). */
 export default function Login() {
@@ -39,14 +41,16 @@ export default function Login() {
   };
 
   return (
-    <LinearGradient colors={degradados.amanecer} style={{ flex: 1 }}>
+    <LinearGradient colors={degradados.fondoOscuro} style={{ flex: 1 }}>
+      <StatusBar style="light" />
+      <FondoOrganico opacidad={0.16} />
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
-            <Texto variante="display" color={colores.primarioOscuro} accessibilityRole="header">Re Sí!</Texto>
+            <Texto variante="display" color={colores.acento} accessibilityRole="header">ReSí!</Texto>
             <View style={styles.lobo}>
-              <LoboMarino tamano={180} mirar={Math.min(1, username.length / 14)} tapado={enPassword} mensaje={mensaje} />
-              <Texto variante="mini" color={colores.textoSuave}>Tocá o arrastrá al lobo marino</Texto>
+              <LoboMarino tamano={170} mirar={Math.min(1, username.length / 14)} tapado={enPassword} mensaje={mensaje} />
+              <Texto variante="mini" color="#B8D9D5">Tocá o arrastrá al lobo marino</Texto>
             </View>
             <Aparecer>
               <Tarjeta estilo={styles.tarjeta}>
@@ -82,10 +86,10 @@ export default function Login() {
                   onSubmitEditing={entrar}
                 />
                 <MensajeError texto={error} />
-                <Boton titulo="Entrar" icono={LogIn} onPress={entrar} cargando={cargando} anchoCompleto />
+                <Boton titulo="Iniciar sesión" icono={LogIn} onPress={entrar} cargando={cargando} anchoCompleto />
               </Tarjeta>
             </Aparecer>
-            <Boton titulo="¿No tenés cuenta? Registrate" variante="enlace" onPress={() => router.replace('/registro')} />
+            <Boton titulo="¿No tenés cuenta? Registrate" variante="contornoClaro" onPress={() => router.replace('/registro')} />
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -96,5 +100,5 @@ export default function Login() {
 const styles = StyleSheet.create({
   contenido: { padding: espacio.xl, gap: espacio.md, flexGrow: 1, justifyContent: 'center' },
   lobo: { alignItems: 'center', marginTop: -espacio.md },
-  tarjeta: { gap: espacio.md },
+  tarjeta: { gap: espacio.md, borderRadius: radio.xl, padding: espacio.xl, borderTopWidth: 6, borderTopColor: colores.acento },
 });

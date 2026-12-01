@@ -4,12 +4,13 @@ import { urlArchivo } from '../api/client';
 
 /** Catálogo interno de imágenes de grupo (se guardan como "catalogo:<clave>"). */
 export const CATALOGO: Record<string, { icono: LucideIcon; color: string; tinta: string; nombre: string }> = {
-  hoja: { icono: Leaf, color: '#BBF7D0', tinta: '#15803D', nombre: 'Hoja' },
-  reciclaje: { icono: Recycle, color: '#A7F3D0', tinta: '#047857', nombre: 'Reciclaje' },
-  planeta: { icono: Globe, color: '#BAE6FD', tinta: '#0369A1', nombre: 'Planeta' },
-  lobo: { icono: Fish, color: '#F5EBDD', tinta: '#8B5A2B', nombre: 'Lobo marino' },
-  botella: { icono: Milk, color: '#FEF3C7', tinta: '#B45309', nombre: 'Botella' },
-  arbol: { icono: TreePine, color: '#D9F99D', tinta: '#3F6212', nombre: 'Árbol' },
+  // Tintes de la paleta de marca
+  hoja: { icono: Leaf, color: '#E7F5E5', tinta: '#2F7A29', nombre: 'Hoja' },
+  reciclaje: { icono: Recycle, color: '#81CB7A', tinta: '#0A2F22', nombre: 'Reciclaje' },
+  planeta: { icono: Globe, color: '#DDF0EE', tinta: '#177A72', nombre: 'Planeta' },
+  lobo: { icono: Fish, color: '#F5EBDD', tinta: '#6B4423', nombre: 'Lobo marino' },
+  botella: { icono: Milk, color: '#1F9188', tinta: '#FFFFFF', nombre: 'Botella' },
+  arbol: { icono: TreePine, color: '#0A2F22', tinta: '#81CB7A', nombre: 'Árbol' },
 };
 
 export default function GrupoImagen({ imagen, tamano = 48 }: { imagen: string | null; tamano?: number }) {

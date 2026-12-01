@@ -6,10 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, Zap } from 'lucide-react-native';
 import { colores, degradados, espacio, fuentes } from '../theme';
 import { useAuth } from '../context/AuthContext';
-import { Texto } from './ui';
+import { ContadorAnimado, Texto } from './ui';
 
 /**
- * Barra superior con el degradado de la marca (verde → turquesa).
+ * Barra superior en el turquesa oscuro de la marca (degradado sutil, como la portada del manual).
  * Muestra el círculo de perfil (o "volver"), el título y un espacio a la derecha (ej. XP).
  */
 export default function Encabezado({
@@ -52,15 +52,15 @@ export default function Encabezado({
           accessibilityRole="button"
           accessibilityLabel="Abrir mi perfil"
         >
-          <Texto variante="h3" color={colores.primarioOscuro}>{inicial}</Texto>
+          <Texto variante="h3" color={colores.primario}>{inicial}</Texto>
         </Pressable>
       )}
       <View style={{ flex: 1 }}>
-        <Texto variante="h2" color={colores.textoInverso} numberOfLines={1} style={{ fontFamily: fuentes.tituloFuerte }}>
+        <Texto variante="h2" color={colores.textoInverso} numberOfLines={1} accessibilityRole="header">
           {titulo}
         </Texto>
         {subtitulo && (
-          <Texto variante="mini" color="#E0F2F1" numberOfLines={1}>{subtitulo}</Texto>
+          <Texto variante="mini" color="#B8D9D5" numberOfLines={1}>{subtitulo}</Texto>
         )}
       </View>
       {derecha}
@@ -72,8 +72,12 @@ export default function Encabezado({
 export function PildoraXp({ xp, onPress }: { xp: number | string; onPress?: () => void }) {
   return (
     <Pressable onPress={onPress} style={styles.xp} accessibilityRole="button" accessibilityLabel={`Banco de XP: ${xp}`}>
-      <Zap size={16} color={colores.acentoOscuro} fill={colores.acento} />
-      <Texto variante="chico" color={colores.textoSobreAcento} style={{ fontFamily: fuentes.cuerpoExtra }}>{xp} XP</Texto>
+      <Zap size={16} color={colores.primario} fill={colores.primario} />
+      {typeof xp === 'number' ? (
+        <ContadorAnimado valor={xp} sufijo=" XP" variante="chico" color={colores.primario} style={{ fontFamily: fuentes.cuerpoExtra }} />
+      ) : (
+        <Texto variante="chico" color={colores.primario} style={{ fontFamily: fuentes.cuerpoExtra }}>{xp} XP</Texto>
+      )}
     </Pressable>
   );
 }
@@ -88,7 +92,7 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  perfil: { backgroundColor: colores.superficie, borderWidth: 2, borderColor: colores.acento },
+  perfil: { backgroundColor: colores.acento, borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)' },
   xp: {
     flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36,
     backgroundColor: colores.acentoSuave, paddingHorizontal: espacio.md, borderRadius: 999,
