@@ -180,7 +180,7 @@ mobile/
         ├── SegmentosNivel.tsx      los 8 niveles que se llenan uno por uno
         ├── TabBar.tsx              barra inferior con íconos y botón central "Reciclar"
         ├── LoboMarino.tsx          logo animado e interactivo
-        ├── AvatarArt.tsx           avatar 3D (grande) o ícono 2D (chico)
+        ├── AvatarArt.tsx           avatar con su modelo 3D (en todas las pantallas)
         ├── Modelo3DViewer.tsx      visor glTF con Three.js (con caché)
         ├── MarcoCamara.tsx         marco de cámara con esquinas y línea de escaneo
         ├── Celebracion.tsx         modal de festejo con confeti
@@ -223,4 +223,4 @@ En producción se usa el modelo entrenado publicado en Roboflow (`VISION_API_URL
 | Agregar una tabla/campo | `Models/` + `AppDbContext.cs` + nueva migración (`dotnet ef migrations add …`) |
 | Agregar una pantalla en la app | nuevo archivo en `mobile/app/` |
 | Agregar una pestaña inferior | `mobile/app/(tabs)/` + `PESTANAS` en `src/components/TabBar.tsx` |
-| Agregar un avatar 3D | `mobile/assets/models/` + `MODEL_ASSETS` en `Modelo3DViewer.tsx` |
+| Agregar un avatar 3D | `mobile/assets/models/` + `MODEL_ASSETS` en `Modelo3DViewer.tsx` + `modeloDe()` en `AvatarArt.tsx` |

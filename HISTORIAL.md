@@ -12,6 +12,20 @@ Formato de cada entrada:
 
 ---
 
+## v2.2 — 2026-12-01 · Vuelven los modelos 3D en todos los avatares
+
+### Corregido
+- En la v2.0 los avatares chicos (listas de avatares, registro) y el **hornero** se habían pasado a íconos 2D.
+  Ahora **todos los avatares se muestran con su modelo 3D**, como en la v1.2:
+  `tomate` → tomatera, `mariposa` y `hornero` → mariposa (hasta que el hornero tenga modelo propio).
+- Las tarjetas chicas se agrandaron (76 px en Avatares, 84 px en el registro) para que el modelo se vea bien,
+  y tocar el modelo también selecciona la tarjeta.
+- Se mantiene el caché del modelo (se arma una sola vez). Sólo en la versión web, donde el visor 3D no funciona,
+  se muestra un ícono de respaldo.
+- Se quitó el último emoji que quedaba (en una frase del lobo marino).
+
+---
+
 ## v2.1 — 2026-12-01 · Diseño de la app móvil según el Manual de Marca
 
 ### Acción necesaria después de `git pull`

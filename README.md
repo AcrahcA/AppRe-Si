@@ -420,12 +420,14 @@ El panel admin todavía usa la paleta anterior (`admin/src/styles.css`).
 
 ### Personalizar el arte de los avatares
 
-`mobile/src/components/AvatarArt.tsx` decide cómo se dibuja cada avatar:
-- **Modelo 3D** (glTF con Three.js en un WebView) para `tomate` y `mariposa` cuando se muestra grande (≥120 px).
-  Los modelos están en `mobile/assets/models/` y se cargan una sola vez gracias a un caché en `Modelo3DViewer.tsx`.
-- **Ícono vectorial 2D** (Lucide, uno por etapa) en tamaños chicos, en la web y para avatares sin modelo (`hornero`).
+`mobile/src/components/AvatarArt.tsx` dibuja **siempre el modelo 3D** de cada avatar (glTF con Three.js en un WebView,
+se puede girar y tocar) en todas las pantallas: inicio, avatares, registro y celebración.
+- `tomate` → `assets/models/tomatera_cg/` · `mariposa` y `hornero` (sin modelo propio todavía) → `assets/models/butterfly/`.
+- El modelo se arma una sola vez gracias al caché de `Modelo3DViewer.tsx`.
+- Sólo en la **versión web** (donde el WebView no funciona) se muestra un ícono de respaldo.
 
-Para sumar un modelo nuevo: agregá la carpeta en `assets/models/`, registrala en `MODEL_ASSETS` y en `tieneModelo3D()`.
+Para sumar un modelo nuevo: agregá la carpeta en `assets/models/`, registrala en `MODEL_ASSETS` (`Modelo3DViewer.tsx`)
+y mapeá la clave en `modeloDe()` (`AvatarArt.tsx`).
 La `clave` de cada avatar se edita en el panel admin.
 
 ### El logo (lobo marino)

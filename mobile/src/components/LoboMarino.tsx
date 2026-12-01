@@ -19,7 +19,7 @@ interface Props {
   mensaje?: string | null;
 }
 
-const FRASES = ['¡Arf arf!', '¡Separá tus residuos!', '¡Re sí!', '¡Hola!', '¡Botellas al tacho!', '🐟 ¿Me das un pescadito?'];
+const FRASES = ['¡Arf arf!', '¡Separá tus residuos!', '¡Re sí!', '¡Hola!', '¡Botellas al tacho!', '¿Me das un pescadito?'];
 const N = 200; // tamaño del viewBox
 
 export default function LoboMarino({ tamano = 180, mirar = 0.5, tapado = false, mensaje }: Props) {

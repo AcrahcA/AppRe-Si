@@ -8,7 +8,7 @@ import { colores } from '../theme';
 // Los tipos de react-native-webview 14 no coinciden con React 19: se tipa el componente a mano.
 const VistaWeb = WebView as unknown as ComponentType<any>;
 
-/** Avatares que tienen modelo 3D propio. El resto se dibuja en 2D (ver AvatarArt). */
+/** Modelos 3D disponibles (ver el mapeo clave → modelo en AvatarArt). */
 export type ClaveModelo = 'tomate' | 'mariposa';
 export const tieneModelo3D = (clave: string): clave is ClaveModelo => clave === 'tomate' || clave === 'mariposa';
 
