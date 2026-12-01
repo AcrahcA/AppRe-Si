@@ -187,6 +187,17 @@ openssl rand -base64 48
 
 > Si instalaste PostgreSQL directamente (opción B), `POSTGRES_USER`, `POSTGRES_PASSWORD` y `POSTGRES_DB` tienen que coincidir con el usuario y la base que vas a crear en el paso 5.
 
+**Inteligencia artificial (modelo YOLO entrenado):** para validar las fotos con el modelo real completá:
+
+```ini
+VISION_API_URL=https://serverless.roboflow.com/<tu-modelo>/<versión>
+VISION_API_KEY=tu_api_key_de_roboflow
+```
+
+- La API key va **sólo** en el `.env` de la raíz. Nunca la pongas en `appsettings.json`, en `mobile/.env` ni en el código.
+- Si dejás `VISION_API_URL` vacío, la API usa un **validador simulado** que aprueba cualquier foto (sirve para probar sin internet).
+- Al arrancar, la API avisa en la consola cuál está usando: `Visión artificial: modelo YOLO remoto` o `validador SIMULADO`.
+
 ### 4.3 `admin/.env`
 
 No hace falta cambiar nada si todo corre en tu computadora:
@@ -339,7 +350,7 @@ Al arrancar, la API automáticamente:
 3. Crea los avatares (Tomate, Mariposa, Hornero), el usuario administrador y la escuela demo.
 
 **Comprobá que funciona** abriendo en el navegador:
-- http://localhost:5080/api/health → tiene que mostrar `{"ok":true,...}`
+- http://localhost:5080/api/health → tiene que mostrar `{"ok":true,"baseDeDatos":"conectada",...}` (si dice `sin conexión`, la base no responde)
 - http://localhost:5080/swagger → documentación de todos los endpoints
 
 ### Permitir que el celular llegue a la API
@@ -431,10 +442,10 @@ Con todo corriendo (base + API + panel + app):
 1. **Registrarse** en la app: nombre, usuario, contraseña → escuela *"Escuela Técnica Demo"*, curso y turno → elegí tu avatar (es permanente).
 2. En el **Inicio** vas a ver tu avatar, nivel, progreso del día, racha y totales.
 3. Tocá el **botón central** (escanear). Como la escuela demo tiene un recreo abierto todo el día, se habilita la cámara.
-4. Sacale una foto a una botella / lata / cartón. La IA simulada la aprueba → estado **"Puntos pendientes"**.
-5. Tocá **"Validar en el tacho"** → **"Escanear código QR"**.
+4. Sacale una foto a una botella / lata / cartón. La IA (el modelo YOLO, o el simulado si `VISION_API_URL` está vacío) la analiza → si la aprueba queda **"Por validar"**.
+5. Tocá **"Validar en el tacho"** → **"Escanear QR"** (o **"Acercar al sticker"** si usás el APK con NFC).
 6. En la computadora, en el panel admin entrá a **Tachos → QR** del tacho *"Patio central"* y escaneá ese QR con la app.
-7. Aparece la celebración **+50 XP** 🎉.
+7. Aparece la celebración **+50 XP** con confeti.
 8. Andá a **Avatares** y usá **+50 XP** para invertir en tu avatar. Al subir de nivel aparece la animación.
 9. En **Grupos** creá un grupo, agregá a otro compañero por su usuario y chateá.
 10. En el panel admin, en **Entregas**, vas a ver la foto y el canje registrados.
@@ -500,9 +511,23 @@ Tarda unos minutos. Al terminar te da un **link y un QR**: abrilo desde el celul
 
 ### 10.4 Grabar los stickers NFC de los tachos
 
+Sirve cualquier sticker NFC común (NTAG213/215/216). Hay **dos formas** de vincularlo a un tacho:
+
+**Opción 1 – Grabar el token (recomendada)**
 1. En el panel admin copiá el **token NFC** del tacho.
 2. Con la app **NFC Tools** (Play Store) → *Escribir* → *Agregar registro* → **Texto** → pegá el token → *Escribir* y acercá el sticker.
-3. Pegá el sticker en el tacho. Desde el APK, en "Validar en el tacho" → **"Acercar al sticker NFC"**.
+   (También sirve un registro **URL** del tipo `resi://tacho/<token>`.)
+
+**Opción 2 – Usar el número de serie del chip (sticker vacío)**
+1. Desde el APK, en "Validar en el tacho" → **"Acercar al sticker"** con el sticker sin grabar.
+2. Si todavía no está vinculado, la app muestra **"Código leído: 04A2…"**.
+3. En el panel admin, **Editar** el tacho y pegá ese código como *Token NFC*.
+
+Después pegá el sticker en el tacho. Consejos si no lee:
+- El NFC del celular tiene que estar **encendido** (la app ofrece el botón **Activar NFC**).
+- Apoyá el **centro de la parte de atrás** del celular sobre el sticker y quedate quieto 1 segundo.
+- Los stickers sobre metal no funcionan: usá stickers "anti-metal" o pegalos sobre plástico.
+- Mayúsculas, espacios, `:` y `-` no importan: `04:a2:3b` y `04A23B` se consideran iguales.
 
 ---
 
@@ -547,6 +572,7 @@ git pull
 ```
 
 Después de un `git pull`, si cambiaron dependencias, volvé a correr `npm install` en `admin/` y `mobile/`.
+Para ver qué cambió en cada actualización, leé el [HISTORIAL.md](HISTORIAL.md).
 
 ---
 
@@ -562,7 +588,10 @@ Después de un `git pull`, si cambiaron dependencias, volvé a correr `npm insta
 | Expo Go dice que el proyecto usa otro SDK | Actualizá Expo Go desde la tienda. Si persiste, en `mobile/` ejecutá `npx expo install --fix`. |
 | El QR de Expo no conecta | Probá `npx expo start --tunnel`. |
 | La cámara dice *"La cámara se habilita durante el recreo"* | No hay un recreo activo para tu turno. Revisá los recreos en el panel y que `SCHOOL_TIMEZONE` sea la correcta. |
-| El botón NFC aparece deshabilitado | Estás en Expo Go, el celular no tiene NFC o lo tenés apagado. Usá el QR o el APK. |
+| La opción NFC dice que no está disponible | Estás en Expo Go, el celular no tiene NFC o lo tenés apagado (tocá **Activar NFC**). Usá el QR o el APK. |
+| El NFC lee pero dice "no corresponde a un tacho" | Copiá el **Código leído** que muestra la app y cargalo como token NFC del tacho en el panel (ver 10.4). |
+| La IA rechaza todas las fotos | Revisá `VISION_API_URL` y `VISION_API_KEY` en el `.env` y mirá la consola de la API: muestra el error que devolvió el servicio de visión. |
+| La app muestra los íconos o letras raras después de actualizar | En `mobile/` corré `npm install` y luego `npx expo start -c`. |
 | El panel muestra error de CORS | Agregá la dirección del panel a `CORS_ORIGINS` en `.env` y reiniciá la API. |
 | El puerto 5080 / 5173 / 5432 ya está en uso | Cerrá el programa que lo usa o cambiá el puerto en el `.env` (y en `admin/.env` / `mobile/.env`). |
 | Con Supabase: `Tenant or user not found` | El `POSTGRES_USER` tiene que incluir el sufijo del proyecto: `postgres.abcdefghijklmnop`. |

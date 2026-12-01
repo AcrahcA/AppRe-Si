@@ -1,7 +1,13 @@
+import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 
-/** Cliente HTTP de la API REST de Re Sí. La URL viene de EXPO_PUBLIC_API_URL (mobile/.env). */
+/**
+ * Cliente HTTP base de la API REST de Re Sí. La URL viene de EXPO_PUBLIC_API_URL (mobile/.env).
+ * Las pantallas no lo usan directo: usan las funciones de ./servicios.ts.
+ */
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5080').replace(/\/$/, '');
+
+const TIEMPO_MAXIMO_MS = 20000;
 
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;
@@ -19,89 +25,91 @@ export class ApiError extends Error {
   }
 }
 
-async function procesar<T>(res: Response): Promise<T> {
-  const text = await res.text();
+const SIN_CONEXION = 'No se pudo conectar con el servidor. Revisá tu conexión.';
+
+/** Convierte una respuesta (status + texto) en datos o en ApiError con un mensaje legible. */
+function interpretar<T>(status: number, texto: string): T {
   let data: any = null;
   try {
-    data = text ? JSON.parse(text) : null;
+    data = texto ? JSON.parse(texto) : null;
   } catch {
-    data = text;
+    data = texto;
   }
-  if (res.status === 401 && token) onUnauthorized?.();
-  if (!res.ok) {
+  if (status === 401 && token) onUnauthorized?.();
+  if (status < 200 || status >= 300) {
     const msg =
       data?.mensaje ??
       (data?.errors ? Object.values(data.errors).flat().join('\n') : null) ??
       data?.title ??
-      `Error ${res.status}`;
-    throw new ApiError(res.status, msg, data);
+      (status >= 500 ? 'El servidor tuvo un problema. Probá de nuevo en un rato.' : `Error ${status}`);
+    throw new ApiError(status, msg, data);
   }
   return data as T;
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}/api${path}`, {
-      method: opts.method ?? 'GET',
-      headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    });
-  } catch {
-    throw new ApiError(0, 'No se pudo conectar con el servidor. Revisá tu conexión.');
-  }
-  return procesar<T>(res);
+function cabeceras(json = true): Record<string, string> {
+  const h: Record<string, string> = { Accept: 'application/json' };
+  if (json) h['Content-Type'] = 'application/json';
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
 }
 
-/** Sube un archivo (foto) como multipart/form-data usando el uploader nativo de Expo. */
-export async function subirArchivo<T = any>(
-  path: string,
-  campo: string,
-  uri: string,
-  _nombre = 'foto.jpg'
-): Promise<T> {
-  const uriNormalizada =
-    uri.startsWith('file://') || uri.startsWith('content://') ? uri : `file://${uri}`;
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const control = new AbortController();
+  const timer = setTimeout(() => control.abort(), TIEMPO_MAXIMO_MS);
+  try {
+    const res = await fetch(`${API_URL}/api${path}`, {
+      method: opts.method ?? 'GET',
+      headers: cabeceras(),
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: control.signal,
+    });
+    return interpretar<T>(res.status, await res.text());
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(0, SIN_CONEXION);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+/**
+ * Sube una foto como multipart/form-data.
+ * En el celular usa el uploader nativo de Expo (más confiable con fotos grandes de la cámara);
+ * en web usa fetch + FormData.
+ */
+export async function subirArchivo<T = any>(path: string, campo: string, uri: string, nombre = 'foto.jpg'): Promise<T> {
+  const url = `${API_URL}/api${path}`;
 
+  if (Platform.OS === 'web') {
+    try {
+      const blob = await (await fetch(uri)).blob();
+      const form = new FormData();
+      form.append(campo, blob, nombre);
+      const res = await fetch(url, { method: 'POST', headers: cabeceras(false), body: form });
+      return interpretar<T>(res.status, await res.text());
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw new ApiError(0, SIN_CONEXION);
+    }
+  }
+
+  const uriNormalizada = uri.startsWith('file://') || uri.startsWith('content://') ? uri : `file://${uri}`;
   let result: FileSystem.FileSystemUploadResult;
   try {
-    result = await FileSystem.uploadAsync(`${API_URL}/api${path}`, uriNormalizada, {
+    result = await FileSystem.uploadAsync(url, uriNormalizada, {
       fieldName: campo,
       httpMethod: 'POST',
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       mimeType: 'image/jpeg',
       parameters: {},
-      headers,
+      headers: cabeceras(false),
     });
   } catch (err: any) {
     const detalle = err?.message ? ` (${err.message})` : '';
-    throw new ApiError(0, `No se pudo conectar con el servidor. Revisá tu conexión.${detalle}`);
+    throw new ApiError(0, `${SIN_CONEXION}${detalle}`);
   }
-
-  let data: any = null;
-  try {
-    data = result.body ? JSON.parse(result.body) : null;
-  } catch {
-    data = result.body;
-  }
-
-  if (result.status === 401 && token) onUnauthorized?.();
-
-  if (result.status < 200 || result.status >= 300) {
-    const msg =
-      data?.mensaje ??
-      (data?.errors ? Object.values(data.errors).flat().join('\n') : null) ??
-      data?.title ??
-      `Error ${result.status}`;
-    throw new ApiError(result.status, msg, data);
-  }
-
-  return data as T;
+  return interpretar<T>(result.status, result.body);
 }
 
 export const urlArchivo = (path?: string | null) => (path ? `${API_URL}${path}` : undefined);

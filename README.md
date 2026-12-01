@@ -1,6 +1,8 @@
 # Re Sí! ♻️🦭
 
 > 📘 **¿Primera vez?** Seguí la [Guía paso a paso de ejecución](GUIA_DE_EJECUCION.md).
+> 🗂️ **¿Dónde está cada cosa?** Mirá [ESTRUCTURA.md](ESTRUCTURA.md).
+> 📝 **¿Qué cambió?** Está todo en el [HISTORIAL.md](HISTORIAL.md).
 
 Plataforma gamificada para que estudiantes de escuelas técnicas **separen residuos secos**.
 El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y al tirarlo en un
@@ -8,10 +10,11 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 
 | Parte | Tecnología | Carpeta |
 |---|---|---|
-| App móvil (alumnos) | Expo SDK 58 · React Native · TypeScript · expo-router | [`mobile/`](mobile) |
-| Panel web (administrador) | React 19 + Vite | [`admin/`](admin) |
-| API REST | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core | [`backend/`](backend) |
-| Base de datos | PostgreSQL 17 | `docker-compose.yml` |
+| App móvil (alumnos) | Expo SDK 58 · React Native · TypeScript · expo-router · Lucide | [`mobile/`](mobile) |
+| Panel web (administrador) | React 19 + Vite · Lucide | [`admin/`](admin) |
+| API REST | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core · xUnit | [`backend/`](backend) |
+| Base de datos | PostgreSQL 17 (local, Docker o **Supabase**) | `docker-compose.yml` |
+| Visión artificial | Modelo **YOLO ya entrenado** (Roboflow, por API key) · servicio YOLO local opcional | [`vision-yolo/`](vision-yolo) |
 
 <p align="center"><img src="docs/lobo-marino.svg" width="140" alt="Logo lobo marino"></p>
 
@@ -41,33 +44,17 @@ nvm use
 
 ## 2. Estructura del repositorio
 
+Resumen (el detalle carpeta por carpeta está en **[ESTRUCTURA.md](ESTRUCTURA.md)**):
+
 ```
 AppRe-Si/
-├── .env.example            ← variables del backend y de la base (copiar a .env)
-├── docker-compose.yml      ← PostgreSQL (y opcionalmente la API)
-├── backend/
-│   ├── ReSi.slnx
-│   └── ReSi.Api/
-│       ├── Controllers/    ← Auth, Public, Me, Recreos, Entregas, Avatares, Grupos, Admin
-│       ├── Models/         ← Escuela, Curso, Recreo, Tacho, Estudiante, Avatar, Entrega, Grupo...
-│       ├── Data/           ← DbContext, migraciones EF Core y datos iniciales (Seeder)
-│       ├── Services/       ← JWT, recreos, progresión, racha, IA, push, archivos
-│       └── Dtos/
-├── admin/                  ← panel web del administrador (Vite)
-│   ├── .env.example
-│   └── src/pages/          ← Login, Resumen, Escuelas y recreos, Tachos (QR), Estudiantes, Entregas, Avatares, Grupos
-├── mobile/                 ← app Expo
-│   ├── .env.example
-│   ├── app.json / eas.json
-│   ├── app/                ← pantallas (expo-router)
-│   │   ├── bienvenida.tsx, login.tsx, registro.tsx, perfil.tsx
-│   │   ├── (tabs)/         ← inicio, avatares, escanear (cámara), historial, grupos
-│   │   ├── canje/[id].tsx  ← validación NFC / QR en el tacho
-│   │   └── grupo/[id]/     ← chat y ajustes del grupo
-│   └── src/
-│       ├── components/LoboMarino.tsx  ← logo animado e interactivo
-│       ├── api/  context/  lib/ (nfc, push)
-└── docs/lobo-marino.svg    ← logo en vector
+├── backend/        ← API REST en C# (controllers delgados + servicios de negocio + pruebas xUnit)
+├── admin/          ← panel web del administrador (React + Vite)
+├── mobile/         ← app de los alumnos (Expo / React Native)
+├── vision-yolo/    ← servicio YOLO local opcional (Python / FastAPI)
+├── docs/           ← logo en vector
+├── .env.example    ← variables del backend y de la base
+└── docker-compose.yml
 ```
 
 ---
@@ -101,7 +88,7 @@ cp mobile/.env.example mobile/.env
 | `SCHOOL_TIMEZONE` | Zona horaria usada para calcular los recreos (`America/Argentina/Buenos_Aires`) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Administrador que se crea solo al iniciar la API |
 | `SEED_DEMO_DATA` | `true` crea una escuela demo con cursos, 2 tachos y un recreo de prueba **siempre abierto** |
-| `VISION_API_URL` / `VISION_API_KEY` | Servicio externo de visión artificial. Vacío = validador simulado |
+| `VISION_API_URL` / `VISION_API_KEY` | Modelo YOLO entrenado (Roboflow) y su API key. Vacío = validador simulado. Ver [sección 9](#9-visión-artificial-modelo-yolo) |
 | `CANJE_EXPIRACION_MINUTOS` | Minutos para validar en el tacho antes de que la entrega expire |
 | `XP_POR_CANJE` | XP que libera cada canje (50) |
 | `META_DIARIA_RESIDUOS` | Meta diaria que se muestra en el inicio (3) |
@@ -165,7 +152,8 @@ Al arrancar, la API:
 2. Aplica las **migraciones** de Entity Framework (crea todas las tablas).
 3. Carga los avatares (Tomate, Mariposa, Hornero), el administrador y la escuela demo.
 
-Probalo en `http://localhost:5080/api/health`.
+Probalo en `http://localhost:5080/api/health`: responde `{"ok":true,"baseDeDatos":"conectada"}`
+(si dice `sin conexión`, revisá los datos de PostgreSQL/Supabase del `.env`).
 La documentación interactiva **Swagger** está en `http://localhost:5080/swagger` (en modo Development, o con `ENABLE_SWAGGER=true`).
 
 Para que el celular llegue a la API, permití el puerto **5080** en el firewall de tu PC.
@@ -308,8 +296,14 @@ Para probar el QR, abrí el tacho en el panel admin → **Ver QR** y escanealo c
 
 ### Grabar los stickers NFC
 
-Cada tacho tiene un **token NFC** (panel admin → Tachos). Con una app como *NFC Tools* grabá en el sticker
-un registro de **texto** con ese token. La app lo lee al acercar el celular (también acepta el ID del chip si lo cargás como token).
+Cada tacho tiene un **token NFC** (panel admin → Tachos). Hay dos formas de vincular un sticker:
+
+1. **Grabar el token** (recomendado): con *NFC Tools* → *Escribir* → registro de **Texto** (o URL `resi://tacho/<token>`) con el token del panel.
+2. **Usar el número de serie del chip**: dejá el sticker vacío, leelo una vez con la app (si falla, la pantalla muestra
+   *"Código leído: …"*) y pegá ese número como token NFC del tacho en el panel.
+
+El backend compara los códigos **sin importar mayúsculas, espacios, `:` ni `-`** (`04:A2:3B` = `04a23b`).
+El NFC funciona en el **APK**; en Expo Go se usa el QR.
 
 ---
 
@@ -335,24 +329,29 @@ cuesta `100 + 50·(n-1)` XP. Se cambia en `backend/ReSi.Api/Services/ProgresionS
 
 ---
 
-## 9. Servicio de IA (visión artificial)
+## 9. Visión artificial (modelo YOLO)
 
-Si `VISION_API_URL` está vacío se usa un **validador simulado** (aprueba cualquier foto mayor a 5 KB con un material al azar).
-Para conectar un servicio real, el backend envía:
+La validación de las fotos usa un **modelo YOLO ya entrenado**, consumido por **API key**.
+La configuración está sólo en el `.env` de la raíz (no hay claves en el código ni en `appsettings.json`):
 
-```
-POST {VISION_API_URL}
-Authorization: Bearer {VISION_API_KEY}
-Content-Type: multipart/form-data   (campo "imagen")
-```
+| Variable | Ejemplo | Qué es |
+|---|---|---|
+| `VISION_API_URL` | `https://serverless.roboflow.com/<modelo>/<versión>` | Endpoint del modelo |
+| `VISION_API_KEY` | `rf_xxxxxxxx` | API key del proveedor (se envía como `?api_key=…`) |
 
-y espera esta respuesta:
+El backend envía la foto como `multipart/form-data` en el campo **`file`** y entiende tres formatos de respuesta
+(`backend/ReSi.Api/Services/Vision/RespuestaVisionParser.cs`):
 
 ```json
-{ "valido": true, "material": "Plástico PET", "confianza": 0.93, "motivo": null }
+{ "predictions": [ { "class": "plastic_bottle", "confidence": 0.91 } ] }   // Roboflow detección
+{ "top": "plastic", "confidence": 0.88 }                                     // Roboflow clasificación
+{ "valido": true, "material": "Plástico PET", "confianza": 0.9, "motivo": null } // servicio vision-yolo local
 ```
 
-Si tu proveedor usa otro formato, adaptá `backend/ReSi.Api/Services/VisionService.cs`.
+- Se rechaza si no hay predicciones, si la clase es basura/no reciclable o si la confianza es menor a **25 %**.
+- La clase se traduce a un material legible (Plástico PET, Lata de aluminio, Cartón, Papel, Vidrio).
+- Si `VISION_API_URL` está vacío se usa un **validador simulado** (aprueba cualquier foto mayor a 5 KB) para desarrollo.
+- **Alternativa local:** la carpeta [`vision-yolo/`](vision-yolo) trae un servicio FastAPI con YOLO; ver [su README](vision-yolo/README.md).
 
 ---
 
@@ -390,16 +389,33 @@ dotnet tool restore
 dotnet ef migrations add NombreDelCambio -p ReSi.Api -o Data/Migrations
 ```
 
+Correr las pruebas del backend (reglas de negocio, parser de la IA, códigos NFC):
+
+```bash
+cd backend && dotnet test
+```
+
 Chequear tipos de la app móvil:
 
 ```bash
 cd mobile && npm run typecheck
 ```
 
+### Sistema de diseño
+
+Paleta **"Bosque, sol y mar"** (verde `#15803D` reciclaje · ámbar `#F59E0B` XP · turquesa `#0E7490` mar · marrón `#8B5A2B` lobo),
+tipografías **Fredoka** (títulos) + **Nunito** (texto) e íconos **Lucide**. Los tokens están en
+`mobile/src/theme/tokens.ts` y en las variables CSS de `admin/src/styles.css`. Usá siempre esos tokens: nada de colores sueltos.
+Las animaciones duran 150–300 ms y se desactivan si el sistema tiene activado "Reducir movimiento".
+
 ### Personalizar el arte de los avatares
 
-`mobile/src/components/AvatarArt.tsx` usa emojis por etapa. Para usar las ilustraciones del diseño, agregá
-`mobile/assets/avatares/<clave>/etapa1.png … etapa4.png` y reemplazá el `<Text>` por un `<Image>`.
+`mobile/src/components/AvatarArt.tsx` decide cómo se dibuja cada avatar:
+- **Modelo 3D** (glTF con Three.js en un WebView) para `tomate` y `mariposa` cuando se muestra grande (≥120 px).
+  Los modelos están en `mobile/assets/models/` y se cargan una sola vez gracias a un caché en `Modelo3DViewer.tsx`.
+- **Ícono vectorial 2D** (Lucide, uno por etapa) en tamaños chicos, en la web y para avatares sin modelo (`hornero`).
+
+Para sumar un modelo nuevo: agregá la carpeta en `assets/models/`, registrala en `MODEL_ASSETS` y en `tieneModelo3D()`.
 La `clave` de cada avatar se edita en el panel admin.
 
 ### El logo (lobo marino)
@@ -407,7 +423,7 @@ La `clave` de cada avatar se edita en el panel admin.
 `mobile/src/components/LoboMarino.tsx`: lobo marino 2D marroncito dibujado con `react-native-svg`.
 - **Tocalo** → salta, aplaude con la aleta, vibra y dice una frase.
 - **Arrastralo** → se inclina siguiendo el dedo y vuelve con efecto resorte.
-- Mientras escribís el **usuario** su ojo sigue el texto; al escribir la **contraseña** cierra los ojos y levanta la aleta ("¡No miro! 🙈").
+- Mientras escribís el **usuario** su ojo sigue el texto; al escribir la **contraseña** cierra los ojos y levanta la aleta ("¡No miro!").
 - Además respira y parpadea solo.
 
 ---
@@ -421,5 +437,8 @@ La `clave` de cada avatar se edita en el panel admin.
 | `Falta la variable de entorno ...` al iniciar la API | Falta el `.env` en la raíz o la variable indicada. |
 | `JWT_SECRET debe tener al menos 32 caracteres` | Generá uno con `openssl rand -base64 48`. |
 | La cámara dice que no hay recreo | Revisá los recreos del turno del alumno en el panel y la `SCHOOL_TIMEZONE`. |
-| El botón NFC está deshabilitado | Estás en Expo Go, el celular no tiene NFC o está apagado. Usá el QR o el APK. |
+| La tarjeta NFC dice que no está disponible | Estás en Expo Go, el celular no tiene NFC o está apagado (la app ofrece **Activar NFC**). Usá el QR o el APK. |
+| El NFC lee pero dice "no corresponde a un tacho" | Copiá el *Código leído* que muestra la app y cargalo como token NFC del tacho en el panel. |
+| `/api/health` dice `sin conexión` | La base no responde: revisá `POSTGRES_*` o, con Supabase, que el proyecto no esté pausado. |
+| La IA rechaza todo | Revisá `VISION_API_URL`/`VISION_API_KEY` y mirá el log de la API (muestra el estado HTTP de Roboflow). |
 | Error de CORS en el panel | Agregá la URL del panel a `CORS_ORIGINS` y reiniciá la API. |

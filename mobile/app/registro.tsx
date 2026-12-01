@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api } from '../src/api/client';
+import {
+  ArrowLeft, ArrowRight, AtSign, CircleCheck, GraduationCap, KeyRound, Moon, School, Sparkles, Sun, TriangleAlert, UserRound,
+} from 'lucide-react-native';
+import { publicoApi } from '../src/api/servicios';
 import type { Avatar, EscuelaPublica, Turno } from '../src/api/types';
 import AvatarArt, { colorAvatar } from '../src/components/AvatarArt';
 import LoboMarino from '../src/components/LoboMarino';
-import { Boton, Campo, ErrorTexto } from '../src/components/Ui';
+import {
+  Aparecer, BarraProgreso, Boton, Campo, Chip, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
+} from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
-import { colores, radio } from '../src/theme';
+import { colores, degradados, espacio, radio } from '../src/theme';
 
-function Chip({ texto, activo, onPress }: { texto: string; activo: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, activo && { backgroundColor: colores.verde }]}>
-      <Text>{texto}</Text>
-    </Pressable>
-  );
-}
+const PASOS = ['Tus datos', 'Tu escuela', 'Tu personaje'];
+type Errores = Partial<Record<'nombreCompleto' | 'username' | 'password' | 'password2', string>>;
 
 /** Registro en 3 pasos: datos personales, escuela/curso/turno y avatar inicial (permanente). */
 export default function Registro() {
@@ -25,20 +26,15 @@ export default function Registro() {
   const [escuelas, setEscuelas] = useState<EscuelaPublica[]>([]);
   const [avatares, setAvatares] = useState<Avatar[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [errores, setErrores] = useState<Errores>({});
   const [cargando, setCargando] = useState(false);
   const [f, setF] = useState({
-    nombreCompleto: '',
-    username: '',
-    password: '',
-    password2: '',
-    escuelaId: 0,
-    cursoId: 0,
-    turno: 'Manana' as Turno,
-    avatarId: 0,
+    nombreCompleto: '', username: '', password: '', password2: '',
+    escuelaId: 0, cursoId: 0, turno: 'Manana' as Turno, avatarId: 0,
   });
 
   useEffect(() => {
-    Promise.all([api<EscuelaPublica[]>('/public/escuelas'), api<Avatar[]>('/public/avatares')])
+    Promise.all([publicoApi.escuelas(), publicoApi.avatares()])
       .then(([e, a]) => {
         setEscuelas(e);
         setAvatares(a);
@@ -48,14 +44,19 @@ export default function Registro() {
 
   const escuela = escuelas.find((e) => e.id === f.escuelaId);
 
+  const validarPaso1 = () => {
+    const e: Errores = {};
+    if (f.nombreCompleto.trim().length < 3) e.nombreCompleto = 'Ingresá tu nombre completo';
+    if (!/^[a-zA-Z0-9_.]{3,40}$/.test(f.username)) e.username = 'Mínimo 3 caracteres: letras, números, punto o _';
+    if (f.password.length < 6) e.password = 'Al menos 6 caracteres';
+    if (f.password2 !== f.password) e.password2 = 'Las contraseñas no coinciden';
+    setErrores(e);
+    return Object.keys(e).length === 0;
+  };
+
   const siguiente = () => {
     setError(null);
-    if (paso === 1) {
-      if (f.nombreCompleto.trim().length < 3) return setError('Ingresá tu nombre completo');
-      if (!/^[a-zA-Z0-9_.]{3,40}$/.test(f.username)) return setError('El usuario debe tener 3+ caracteres (letras, números, punto o _)');
-      if (f.password.length < 6) return setError('La contraseña debe tener al menos 6 caracteres');
-      if (f.password !== f.password2) return setError('Las contraseñas no coinciden');
-    }
+    if (paso === 1 && !validarPaso1()) return;
     if (paso === 2 && (!f.escuelaId || !f.cursoId)) return setError('Elegí tu escuela y tu curso');
     setPaso(paso + 1);
   };
@@ -66,7 +67,7 @@ export default function Registro() {
     setError(null);
     try {
       const { password2, ...datos } = f;
-      await registrarse(datos);
+      await registrarse({ ...datos, username: datos.username.trim() });
       router.replace('/(tabs)');
     } catch (e: any) {
       setError(e.message);
@@ -76,100 +77,128 @@ export default function Registro() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colores.gris }}>
-      <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
-        <View style={styles.cabecera}>
-          <Text style={styles.titulo}>Registrarse</Text>
-          <LoboMarino tamano={80} tapado={false} />
-        </View>
-        <Text style={styles.pasos}>Paso {paso} de 3</Text>
-
-        {paso === 1 && (
-          <>
-            <Campo etiqueta="Nombre completo" value={f.nombreCompleto} onChangeText={(v) => setF({ ...f, nombreCompleto: v })} />
-            <Campo etiqueta="Nombre de usuario" value={f.username} autoCapitalize="none" autoCorrect={false} onChangeText={(v) => setF({ ...f, username: v })} />
-            <Campo etiqueta="Contraseña" value={f.password} secureTextEntry onChangeText={(v) => setF({ ...f, password: v })} />
-            <Campo etiqueta="Repetir contraseña" value={f.password2} secureTextEntry onChangeText={(v) => setF({ ...f, password2: v })} />
-          </>
-        )}
-
-        {paso === 2 && (
-          <>
-            <Text style={styles.subtitulo}>Escuela</Text>
-            <View style={styles.chips}>
-              {escuelas.map((e) => (
-                <Chip key={e.id} texto={e.nombre} activo={f.escuelaId === e.id} onPress={() => setF({ ...f, escuelaId: e.id, cursoId: 0 })} />
-              ))}
-              {escuelas.length === 0 && <Text style={{ color: colores.textoSuave }}>No hay escuelas cargadas todavía.</Text>}
+    <LinearGradient colors={degradados.amanecer} style={{ flex: 1 }}>
+      <SafeAreaView style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+          <View style={styles.cabecera}>
+            <View style={{ flex: 1 }}>
+              <Texto variante="h1" color={colores.primarioOscuro} accessibilityRole="header">Crear cuenta</Texto>
+              <Texto variante="chico" color={colores.textoSuave}>Paso {paso} de 3 · {PASOS[paso - 1]}</Texto>
             </View>
-            {escuela && (
-              <>
-                <Text style={styles.subtitulo}>Curso</Text>
-                <View style={styles.chips}>
-                  {escuela.cursos.map((c) => (
-                    <Chip key={c.id} texto={c.nombre} activo={f.cursoId === c.id} onPress={() => setF({ ...f, cursoId: c.id })} />
-                  ))}
-                </View>
-              </>
-            )}
-            <Text style={styles.subtitulo}>Turno</Text>
-            <View style={styles.chips}>
-              <Chip texto="Mañana" activo={f.turno === 'Manana'} onPress={() => setF({ ...f, turno: 'Manana' })} />
-              <Chip texto="Tarde" activo={f.turno === 'Tarde'} onPress={() => setF({ ...f, turno: 'Tarde' })} />
-            </View>
-          </>
-        )}
+            <LoboMarino tamano={80} />
+          </View>
+          <BarraProgreso valor={paso / 3} alto={8} etiqueta={`Paso ${paso} de 3`} />
 
-        {paso === 3 && (
-          <>
-            <Text style={styles.subtitulo}>Elegí tu personaje</Text>
-            <Text style={styles.aviso}>⚠️ Esta elección es permanente: será tu avatar base.</Text>
-            {avatares.map((a) => {
-              const sel = f.avatarId === a.id;
-              return (
-                <Pressable
-                  key={a.id}
-                  onPress={() => setF({ ...f, avatarId: a.id })}
-                  style={[styles.avatar, { backgroundColor: sel ? colorAvatar(a.clave) : '#EDEDED' }]}
-                >
-                  <AvatarArt clave={a.clave} etapa={sel ? 4 : 1} tamano={70} fondo={false} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.avatarNombre}>{a.nombre.toUpperCase()}</Text>
-                    <Text style={{ color: colores.textoSuave }}>Clase: {a.clase}</Text>
-                    <Text style={{ fontSize: 12 }}>{a.descripcion}</Text>
+          <Aparecer key={paso}>
+            <Tarjeta estilo={styles.tarjeta}>
+              {paso === 1 && (
+                <>
+                  <Campo etiqueta="Nombre completo" icono={UserRound} value={f.nombreCompleto} error={errores.nombreCompleto}
+                    autoComplete="name" onChangeText={(v) => setF({ ...f, nombreCompleto: v })} />
+                  <Campo etiqueta="Nombre de usuario" icono={AtSign} value={f.username} error={errores.username}
+                    ayuda="Así te van a encontrar tus compañeros" autoCapitalize="none" autoCorrect={false}
+                    onChangeText={(v) => setF({ ...f, username: v })} />
+                  <Campo etiqueta="Contraseña" icono={KeyRound} value={f.password} error={errores.password} secureTextEntry
+                    onChangeText={(v) => setF({ ...f, password: v })} />
+                  <Campo etiqueta="Repetir contraseña" icono={KeyRound} value={f.password2} error={errores.password2} secureTextEntry
+                    onChangeText={(v) => setF({ ...f, password2: v })} />
+                </>
+              )}
+
+              {paso === 2 && (
+                <>
+                  <TituloSeccion titulo="Escuela" icono={School} />
+                  <View style={styles.chips}>
+                    {escuelas.map((e) => (
+                      <Chip key={e.id} texto={e.nombre} activo={f.escuelaId === e.id} onPress={() => setF({ ...f, escuelaId: e.id, cursoId: 0 })} />
+                    ))}
+                    {escuelas.length === 0 && <Texto variante="chico" color={colores.textoSuave}>No hay escuelas cargadas todavía.</Texto>}
                   </View>
-                  {sel && <Text style={{ fontSize: 22 }}>✅</Text>}
-                </Pressable>
-              );
-            })}
-          </>
-        )}
+                  {escuela && (
+                    <>
+                      <TituloSeccion titulo="Curso" icono={GraduationCap} color={colores.secundario} />
+                      <View style={styles.chips}>
+                        {escuela.cursos.map((c) => (
+                          <Chip key={c.id} texto={c.nombre} activo={f.cursoId === c.id} onPress={() => setF({ ...f, cursoId: c.id })} />
+                        ))}
+                      </View>
+                    </>
+                  )}
+                  <TituloSeccion titulo="Turno" icono={Sun} color={colores.acentoOscuro} />
+                  <View style={styles.chips}>
+                    <Chip texto="Mañana" icono={Sun} activo={f.turno === 'Manana'} onPress={() => setF({ ...f, turno: 'Manana' })} />
+                    <Chip texto="Tarde" icono={Moon} activo={f.turno === 'Tarde'} onPress={() => setF({ ...f, turno: 'Tarde' })} />
+                  </View>
+                </>
+              )}
 
-        <ErrorTexto texto={error} />
-        <View style={styles.acciones}>
-          {paso > 1 && <Boton titulo="Atrás" variante="secundario" onPress={() => setPaso(paso - 1)} estilo={{ flex: 1, minWidth: 0 }} />}
-          {paso < 3 ? (
-            <Boton titulo="Siguiente" onPress={siguiente} estilo={{ flex: 1, minWidth: 0 }} />
-          ) : (
-            <Boton titulo="Crear cuenta" onPress={finalizar} cargando={cargando} estilo={{ flex: 1, minWidth: 0 }} />
-          )}
-        </View>
-        <Boton titulo="Ya tengo cuenta" variante="texto" onPress={() => router.replace('/login')} />
-      </ScrollView>
-    </SafeAreaView>
+              {paso === 3 && (
+                <>
+                  <TituloSeccion titulo="Elegí tu personaje" icono={Sparkles} color={colores.acentoOscuro} />
+                  <View style={styles.aviso}>
+                    <TriangleAlert size={18} color={colores.aviso} />
+                    <Texto variante="chico" color={colores.textoSobreAcento} style={{ flex: 1 }}>
+                      Esta elección es permanente: será tu avatar base.
+                    </Texto>
+                  </View>
+                  {avatares.map((a, i) => {
+                    const sel = f.avatarId === a.id;
+                    return (
+                      <Aparecer key={a.id} indice={i}>
+                        <Presionable
+                          onPress={() => setF({ ...f, avatarId: a.id })}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: sel }}
+                          accessibilityLabel={`${a.nombre}, clase ${a.clase}`}
+                          style={[styles.avatar, { borderColor: sel ? colores.primario : colores.borde },
+                            sel && { backgroundColor: colorAvatar(a.clave) + '44' }]}
+                        >
+                          <View style={styles.avatarFila}>
+                            <AvatarArt clave={a.clave} etapa={sel ? 4 : 1} tamano={64} />
+                            <View style={{ flex: 1 }}>
+                              <Texto variante="h3">{a.nombre}</Texto>
+                              <Texto variante="mini" color={colores.textoSuave}>Clase: {a.clase}</Texto>
+                              <Texto variante="chico" color={colores.textoSuave}>{a.descripcion}</Texto>
+                            </View>
+                            {sel && <CircleCheck size={28} color={colores.primario} fill={colores.primarioSuave} />}
+                          </View>
+                        </Presionable>
+                      </Aparecer>
+                    );
+                  })}
+                </>
+              )}
+              <MensajeError texto={error} />
+            </Tarjeta>
+          </Aparecer>
+
+          <View style={styles.acciones}>
+            {paso > 1 && (
+              <Boton titulo="Atrás" icono={ArrowLeft} variante="fantasma" onPress={() => setPaso(paso - 1)} estilo={{ flex: 1 }} />
+            )}
+            {paso < 3 ? (
+              <Boton titulo="Siguiente" icono={ArrowRight} onPress={siguiente} estilo={{ flex: 1 }} />
+            ) : (
+              <Boton titulo="Crear cuenta" icono={Sparkles} onPress={finalizar} cargando={cargando} estilo={{ flex: 1 }} />
+            )}
+          </View>
+          <Boton titulo="Ya tengo cuenta" variante="enlace" onPress={() => router.replace('/login')} />
+        </ScrollView>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  contenido: { padding: 24, gap: 12 },
-  cabecera: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  titulo: { fontSize: 36, color: colores.texto },
-  pasos: { color: colores.textoSuave },
-  subtitulo: { fontSize: 18, fontWeight: '600', marginTop: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999 },
-  aviso: { color: colores.marronOscuro },
-  avatar: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radio.medio },
-  avatarNombre: { fontSize: 20, fontWeight: '800' },
-  acciones: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  contenido: { padding: espacio.xl, gap: espacio.md },
+  cabecera: { flexDirection: 'row', alignItems: 'center' },
+  tarjeta: { gap: espacio.md },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.sm },
+  aviso: {
+    flexDirection: 'row', alignItems: 'center', gap: espacio.sm, padding: espacio.md,
+    backgroundColor: colores.avisoSuave, borderRadius: radio.md,
+  },
+  avatar: { padding: espacio.md, borderRadius: radio.lg, borderWidth: 2, backgroundColor: colores.superficie },
+  avatarFila: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
+  acciones: { flexDirection: 'row', gap: espacio.md },
 });

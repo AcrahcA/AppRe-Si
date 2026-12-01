@@ -1,8 +1,9 @@
+import { ArrowLeft, Clock, GraduationCap, Moon, Pencil, Plus, QrCode, Save, School, Sun, Trash2, Wrench, X } from 'lucide-react';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { api, DIAS, TURNOS } from '../api.js';
-import { accion, useApi } from '../components/useApi.js';
-import { Badge, Cabecera, Estado, Modal } from '../components/Ui.jsx';
+import { Link, useParams } from 'react-router-dom';
+import { api, DIAS } from '../services/api.js';
+import { accion, useApi } from '../hooks/useApi.js';
+import { Badge, Boton, Cabecera, Estado, Modal } from '../components/Ui.jsx';
 import { TachoQr } from './Tachos.jsx';
 
 const hhmm = (t) => t?.slice(0, 5);
@@ -55,29 +56,30 @@ export default function EscuelaDetalle() {
 
   return (
     <>
-      <Cabecera titulo={data.nombre} />
-      <p className="muted">{data.direccion}</p>
+      <Cabecera titulo={data.nombre} icono={School} subtitulo={data.direccion}>
+        <Link className="btn" to="/escuelas"><ArrowLeft size={18} /> Volver</Link>
+      </Cabecera>
 
       <div className="card">
-        <h3>Cursos habilitados</h3>
+        <h3><GraduationCap size={20} color="#15803d" /> Cursos habilitados</h3>
         <div className="chips">
           {data.cursos.map((c) => (
             <span className="chip" key={c.id}>
               {c.nombre}
-              <button onClick={() => confirm(`¿Borrar ${c.nombre}?`) && accion(() => api(`/admin/cursos/${c.id}`, { method: 'DELETE' }), recargar)}>✕</button>
+              <button onClick={() => confirm(`¿Borrar ${c.nombre}?`) && accion(() => api(`/admin/cursos/${c.id}`, { method: 'DELETE' }), recargar)} aria-label={`Borrar curso ${c.nombre}`}><X size={14} /></button>
             </span>
           ))}
         </div>
         <form className="row" onSubmit={agregarCurso}>
           <input placeholder='Ej: 5° 1°' value={curso} onChange={(e) => setCurso(e.target.value)} required />
-          <button className="btn">Agregar curso</button>
+          <Boton icono={Plus}>Agregar curso</Boton>
         </form>
       </div>
 
       <div className="card">
         <div className="card-head">
-          <h3>Ventanas de recreo</h3>
-          <button className="btn primary small" onClick={() => setRecreo(recreoVacio)}>+ Recreo</button>
+          <h3><Clock size={20} color="#0e7490" /> Ventanas de recreo</h3>
+          <Boton variante="primary" small icono={Plus} onClick={() => setRecreo(recreoVacio)}>Recreo</Boton>
         </div>
         <table>
           <thead><tr><th>Nombre</th><th>Turno</th><th>Modalidad</th><th>Horario</th><th>Días</th><th>Estado</th><th></th></tr></thead>
@@ -85,14 +87,14 @@ export default function EscuelaDetalle() {
             {data.recreos.map((r) => (
               <tr key={r.id}>
                 <td>{r.nombre}</td>
-                <td>{TURNOS[r.turno]}</td>
-                <td>{r.modalidad === 'Taller' ? 'Taller' : 'Normal'}</td>
+                <td>{r.turno === 'Manana' ? <Badge tipo="warn" icono={Sun}>Mañana</Badge> : <Badge tipo="info" icono={Moon}>Tarde</Badge>}</td>
+                <td>{r.modalidad === 'Taller' ? <Badge tipo="warn" icono={Wrench}>Taller</Badge> : <Badge tipo="info">Normal</Badge>}</td>
                 <td>{hhmm(r.horaInicio)} – {hhmm(r.horaFin)}</td>
                 <td>{r.diasSemana.map((d) => DIAS[d]).join(', ')}</td>
                 <td>{r.activo ? <Badge tipo="ok">Activo</Badge> : <Badge>Inactivo</Badge>}</td>
                 <td className="acciones">
-                  <button className="btn small" onClick={() => setRecreo(r)}>Editar</button>
-                  <button className="btn small danger" onClick={() => confirm('¿Borrar recreo?') && accion(() => api(`/admin/recreos/${r.id}`, { method: 'DELETE' }), recargar)}>Borrar</button>
+                  <Boton small icono={Pencil} onClick={() => setRecreo(r)}>Editar</Boton>
+                  <Boton small variante="danger" icono={Trash2} onClick={() => confirm('¿Borrar recreo?') && accion(() => api(`/admin/recreos/${r.id}`, { method: 'DELETE' }), recargar)}>Borrar</Boton>
                 </td>
               </tr>
             ))}
@@ -102,8 +104,8 @@ export default function EscuelaDetalle() {
 
       <div className="card">
         <div className="card-head">
-          <h3>Tachos</h3>
-          <button className="btn primary small" onClick={() => setTacho({ ubicacion: '', nfcToken: '', qrCodigo: '', activo: true })}>+ Tacho</button>
+          <h3><Trash2 size={20} color="#b45309" /> Tachos</h3>
+          <Boton variante="primary" small icono={Plus} onClick={() => setTacho({ ubicacion: '', nfcToken: '', qrCodigo: '', activo: true })}>Tacho</Boton>
         </div>
         <table>
           <thead><tr><th>Ubicación</th><th>Token NFC</th><th>Código QR</th><th>Estado</th><th></th></tr></thead>
@@ -115,8 +117,8 @@ export default function EscuelaDetalle() {
                 <td><code>{t.qrCodigo}</code></td>
                 <td>{t.activo ? <Badge tipo="ok">Activo</Badge> : <Badge>Inactivo</Badge>}</td>
                 <td className="acciones">
-                  <button className="btn small" onClick={() => setQr(t)}>Ver QR</button>
-                  <button className="btn small" onClick={() => setTacho(t)}>Editar</button>
+                  <Boton small icono={QrCode} onClick={() => setQr(t)}>Ver QR</Boton>
+                  <Boton small icono={Pencil} onClick={() => setTacho(t)}>Editar</Boton>
                 </td>
               </tr>
             ))}
@@ -150,7 +152,7 @@ export default function EscuelaDetalle() {
               ))}
             </div>
             <label className="check"><input type="checkbox" checked={recreo.activo} onChange={(e) => setRecreo({ ...recreo, activo: e.target.checked })} /> Activo</label>
-            <button className="btn primary">Guardar</button>
+            <Boton variante="primary" icono={Save}>Guardar</Boton>
           </form>
         </Modal>
       )}
@@ -162,7 +164,7 @@ export default function EscuelaDetalle() {
             <label>Token NFC (vacío = generar automáticamente)<input value={tacho.nfcToken} onChange={(e) => setTacho({ ...tacho, nfcToken: e.target.value })} /></label>
             <label>Código QR (vacío = generar automáticamente)<input value={tacho.qrCodigo} onChange={(e) => setTacho({ ...tacho, qrCodigo: e.target.value })} /></label>
             <label className="check"><input type="checkbox" checked={tacho.activo} onChange={(e) => setTacho({ ...tacho, activo: e.target.checked })} /> Activo</label>
-            <button className="btn primary">Guardar</button>
+            <Boton variante="primary" icono={Save}>Guardar</Boton>
           </form>
         </Modal>
       )}

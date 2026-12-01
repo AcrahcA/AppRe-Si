@@ -1,7 +1,8 @@
+import { CircleCheck, CirclePause, PawPrint, Pencil, Plus, Save, Sprout, Zap } from 'lucide-react';
 import { useState } from 'react';
-import { api } from '../api.js';
-import { accion, useApi } from '../components/useApi.js';
-import { Badge, Cabecera, Estado, Modal } from '../components/Ui.jsx';
+import { api } from '../services/api.js';
+import { accion, useApi } from '../hooks/useApi.js';
+import { Badge, Boton, Cabecera, Estado, Modal } from '../components/Ui.jsx';
 
 const vacio = { nombre: '', clase: '', clave: '', descripcion: '', nombresEtapas: ['', '', '', ''], costoDesbloqueo: 500, activo: true };
 
@@ -29,20 +30,20 @@ export default function Avatares() {
 
   return (
     <>
-      <Cabecera titulo="Avatares ecológicos">
-        <button className="btn primary" onClick={() => setForm(vacio)}>+ Nuevo avatar</button>
+      <Cabecera titulo="Avatares ecológicos" icono={PawPrint} subtitulo="4 etapas de 2 niveles: 8 niveles en total">
+        <Boton variante="primary" icono={Plus} onClick={() => setForm(vacio)}>Nuevo avatar</Boton>
       </Cabecera>
-      <p className="muted">Cada avatar tiene 4 etapas de 2 niveles (8 niveles en total).</p>
+      
       <Estado cargando={cargando && !data} error={error} />
       <div className="cards">
         {data?.map((a) => (
-          <div className="card" key={a.id}>
-            <h3>{a.nombre} <Badge>{a.clase}</Badge></h3>
+          <div className="card hover avatar-card" key={a.id}>
+            <h3><Sprout size={20} color="#15803d" /> {a.nombre} <Badge tipo="info">{a.clase}</Badge></h3>
             <p className="muted">{a.descripcion}</p>
             <ol>{a.nombresEtapas.map((n, i) => <li key={i}>{n}</li>)}</ol>
-            <p>Desbloqueo: <strong>{a.costoDesbloqueo} XP</strong> · clave <code>{a.clave}</code></p>
-            {a.activo ? <Badge tipo="ok">Activo</Badge> : <Badge>Inactivo</Badge>}{' '}
-            <button className="btn small" onClick={() => setForm(a)}>Editar</button>
+            <p>Desbloqueo: <Badge tipo="warn" icono={Zap}>{a.costoDesbloqueo} XP</Badge> · clave <code>{a.clave}</code></p>
+            {a.activo ? <Badge tipo="ok" icono={CircleCheck}>Activo</Badge> : <Badge icono={CirclePause}>Inactivo</Badge>}{' '}
+            <Boton small icono={Pencil} onClick={() => setForm(a)}>Editar</Boton>
           </div>
         ))}
       </div>
@@ -62,7 +63,7 @@ export default function Avatares() {
             </div>
             <label>Costo de desbloqueo (XP)<input type="number" min="0" value={form.costoDesbloqueo} onChange={(e) => setForm({ ...form, costoDesbloqueo: e.target.value })} /></label>
             <label className="check"><input type="checkbox" checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.target.checked })} /> Activo</label>
-            <button className="btn primary">Guardar</button>
+            <Boton variante="primary" icono={Save}>Guardar</Boton>
           </form>
         </Modal>
       )}

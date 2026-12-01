@@ -7,6 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using ReSi.Api.Data;
 using ReSi.Api.Services;
+using ReSi.Api.Services.Entregas;
+using ReSi.Api.Services.Vision;
 
 // Carga el archivo .env (busca hacia arriba desde la carpeta actual). No pisa variables ya definidas (Docker).
 DotNetEnv.Env.NoClobber().TraversePath().Load();
@@ -18,10 +20,14 @@ var puerto = Environment.GetEnvironmentVariable("API_PORT") ?? "5080";
 builder.WebHost.UseUrls($"http://0.0.0.0:{puerto}");
 
 builder.Services.AddSingleton(cfg);
-builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cfg.ConnectionString));
+// PostgreSQL (local, Docker o Supabase). Reintenta ante cortes transitorios de red,
+// frecuentes con bases en la nube como Supabase.
+builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cfg.ConnectionString,
+    npg => npg.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorCodesToAdd: null)));
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<RecreoService>();
 builder.Services.AddScoped<ArchivoService>();
+builder.Services.AddScoped<EntregaService>();
 builder.Services.AddHttpClient<PushService>();
 if (string.IsNullOrWhiteSpace(cfg.VisionApiUrl))
     builder.Services.AddSingleton<IVisionService, MockVisionService>();
@@ -76,8 +82,20 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    await db.Database.MigrateAsync();
-    await Seeder.RunAsync(db, cfg, log);
+    try
+    {
+        await db.Database.MigrateAsync();
+        await Seeder.RunAsync(db, cfg, log);
+    }
+    catch (Exception ex)
+    {
+        log.LogCritical(ex, "No se pudo conectar o migrar la base de datos ({Host}). " +
+            "Revisá POSTGRES_* en el .env y, si usás Supabase, que el proyecto no esté pausado.",
+            Environment.GetEnvironmentVariable("POSTGRES_HOST"));
+        throw;
+    }
+    log.LogInformation("Visión artificial: {Modo}", string.IsNullOrWhiteSpace(cfg.VisionApiUrl)
+        ? "validador SIMULADO (VISION_API_URL vacío)" : "modelo YOLO remoto");
 }
 
 if (app.Environment.IsDevelopment() || Environment.GetEnvironmentVariable("ENABLE_SWAGGER") == "true")

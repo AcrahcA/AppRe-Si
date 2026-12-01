@@ -25,7 +25,11 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#E9F5E1"
       },
-      "permissions": ["android.permission.CAMERA", "android.permission.NFC", "android.permission.POST_NOTIFICATIONS"]
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.NFC",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -54,9 +58,10 @@
         "react-native-nfc-manager",
         {
           "nfcPermission": "Re Sí usa NFC para validar tu reciclaje en el tacho.",
-          "includeNdefEntitlement": false
+          "includeNdefEntitlement": true
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false

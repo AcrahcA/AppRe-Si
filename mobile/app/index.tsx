@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
-import { Cargando } from '../src/components/Ui';
+import { Cargando } from '../src/components/ui';
 
 export default function Index() {
   const { cargando, usuario } = useAuth();

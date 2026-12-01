@@ -1,13 +1,15 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
+import { useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInputInstance, View } from 'react-native';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AtSign, KeyRound, LogIn } from 'lucide-react-native';
 import LoboMarino from '../src/components/LoboMarino';
-import { Boton, Campo, ErrorTexto } from '../src/components/Ui';
+import { Aparecer, Boton, Campo, MensajeError, Tarjeta, Texto } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
-import { colores } from '../src/theme';
+import { colores, degradados, espacio } from '../src/theme';
 
-/** Iniciar sesión con el lobo marino interactivo. */
+/** Iniciar sesión con el lobo marino interactivo (sigue lo que escribís y se tapa los ojos con la contraseña). */
 export default function Login() {
   const { iniciarSesion } = useAuth();
   const [username, setUsername] = useState('');
@@ -16,10 +18,11 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const refPassword = useRef<TextInputInstance>(null);
 
   const entrar = async () => {
-    if (!username || !password) {
-      setError('Completá usuario y contraseña');
+    if (!username.trim() || !password) {
+      setError('Completá tu usuario y tu contraseña');
       return;
     }
     setError(null);
@@ -29,57 +32,69 @@ export default function Login() {
       router.replace('/(tabs)');
     } catch (e: any) {
       setError(e.message);
-      setMensaje('¡Ups! Probá de nuevo 🙈');
+      setMensaje('¡Ups! Probá de nuevo');
     } finally {
       setCargando(false);
     }
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colores.gris }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
-          <Text style={styles.titulo}>Re Sí!</Text>
-          <LoboMarino
-            tamano={190}
-            mirar={Math.min(1, username.length / 14)}
-            tapado={enPassword}
-            mensaje={mensaje}
-          />
-          <Text style={styles.ayuda}>Tocá o arrastrá al lobo marino 🦭</Text>
-          <Campo
-            etiqueta="Usuario"
-            value={username}
-            onChangeText={setUsername}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="tu_usuario"
-            onFocus={() => setEnPassword(false)}
-          />
-          <Campo
-            etiqueta="Contraseña"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholder="••••••"
-            onFocus={() => {
-              setEnPassword(true);
-              setMensaje('¡No miro! 🙈');
-            }}
-            onBlur={() => setEnPassword(false)}
-            onSubmitEditing={entrar}
-          />
-          <ErrorTexto texto={error} />
-          <Boton titulo="Iniciar sesión" onPress={entrar} cargando={cargando} estilo={{ alignSelf: 'stretch' }} />
-          <Boton titulo="¿No tenés cuenta? Registrate" variante="texto" onPress={() => router.replace('/registro')} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <LinearGradient colors={degradados.amanecer} style={{ flex: 1 }}>
+      <SafeAreaView style={{ flex: 1 }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+            <Texto variante="display" color={colores.primarioOscuro} accessibilityRole="header">Re Sí!</Texto>
+            <View style={styles.lobo}>
+              <LoboMarino tamano={180} mirar={Math.min(1, username.length / 14)} tapado={enPassword} mensaje={mensaje} />
+              <Texto variante="mini" color={colores.textoSuave}>Tocá o arrastrá al lobo marino</Texto>
+            </View>
+            <Aparecer>
+              <Tarjeta estilo={styles.tarjeta}>
+                <Texto variante="h2">Iniciar sesión</Texto>
+                <Campo
+                  etiqueta="Usuario"
+                  icono={AtSign}
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="username"
+                  placeholder="tu_usuario"
+                  returnKeyType="next"
+                  onSubmitEditing={() => refPassword.current?.focus()}
+                  onFocus={() => setEnPassword(false)}
+                />
+                <Campo
+                  ref={refPassword}
+                  etiqueta="Contraseña"
+                  icono={KeyRound}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  autoComplete="password"
+                  placeholder="••••••"
+                  returnKeyType="go"
+                  onFocus={() => {
+                    setEnPassword(true);
+                    setMensaje('¡No miro!');
+                  }}
+                  onBlur={() => setEnPassword(false)}
+                  onSubmitEditing={entrar}
+                />
+                <MensajeError texto={error} />
+                <Boton titulo="Entrar" icono={LogIn} onPress={entrar} cargando={cargando} anchoCompleto />
+              </Tarjeta>
+            </Aparecer>
+            <Boton titulo="¿No tenés cuenta? Registrate" variante="enlace" onPress={() => router.replace('/registro')} />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  contenido: { padding: 24, gap: 14, alignItems: 'center', flexGrow: 1, justifyContent: 'center' },
-  titulo: { fontSize: 44, color: colores.texto, alignSelf: 'flex-start' },
-  ayuda: { color: colores.textoSuave, fontSize: 12, marginTop: -6 },
+  contenido: { padding: espacio.xl, gap: espacio.md, flexGrow: 1, justifyContent: 'center' },
+  lobo: { alignItems: 'center', marginTop: -espacio.md },
+  tarjeta: { gap: espacio.md },
 });

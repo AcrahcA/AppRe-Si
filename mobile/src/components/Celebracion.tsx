@@ -1,11 +1,22 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Modal, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { Heart, Leaf, PartyPopper, Recycle, Sparkles, Star, Trophy, type LucideIcon } from 'lucide-react-native';
 import AvatarArt from './AvatarArt';
-import { Boton } from './Ui';
-import { colores } from '../theme';
+import { Boton, Texto } from './ui';
+import { colores, espacio, radio, sombras } from '../theme';
+import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
 
-const CONFETI = ['🎉', '✨', '♻️', '🌿', '⭐', '🎊', '💚', '🌟'];
+const CONFETI: { icono: LucideIcon; color: string }[] = [
+  { icono: Sparkles, color: colores.acento },
+  { icono: Star, color: '#FBBF24' },
+  { icono: Recycle, color: colores.primarioClaro },
+  { icono: Leaf, color: colores.primario },
+  { icono: Heart, color: '#F472B6' },
+  { icono: Sparkles, color: colores.secundarioClaro },
+  { icono: Star, color: colores.acento },
+  { icono: Leaf, color: '#4ADE80' },
+];
 
 /** Pantalla de celebración al subir de nivel / etapa o al canjear XP. */
 export default function Celebracion({
@@ -23,53 +34,66 @@ export default function Celebracion({
   etapa?: number;
   onCerrar: () => void;
 }) {
+  const reducido = useMovimientoReducido();
   const escala = useRef(new Animated.Value(0)).current;
-  const giro = useRef(new Animated.Value(0)).current;
   const caida = useRef(CONFETI.map(() => new Animated.Value(0))).current;
 
   useEffect(() => {
     if (!visible) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    escala.setValue(0);
-    giro.setValue(0);
+    escala.setValue(reducido ? 1 : 0.6);
     caida.forEach((c) => c.setValue(0));
     Animated.parallel([
-      Animated.spring(escala, { toValue: 1, friction: 4, tension: 60, useNativeDriver: true }),
-      Animated.timing(giro, { toValue: 1, duration: 900, easing: Easing.out(Easing.back(2)), useNativeDriver: true }),
-      Animated.stagger(
-        90,
-        caida.map((c) => Animated.timing(c, { toValue: 1, duration: 1800, easing: Easing.in(Easing.quad), useNativeDriver: true })),
-      ),
+      Animated.spring(escala, { toValue: 1, friction: 5, tension: 80, useNativeDriver: true }),
+      ...(reducido
+        ? []
+        : [
+            Animated.stagger(
+              90,
+              caida.map((c) => Animated.timing(c, { toValue: 1, duration: 2000, easing: Easing.in(Easing.quad), useNativeDriver: true })),
+            ),
+          ]),
     ]).start();
-  }, [visible, escala, giro, caida]);
-
-  const rot = giro.interpolate({ inputRange: [0, 1], outputRange: ['-30deg', '0deg'] });
+  }, [visible, escala, caida, reducido]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCerrar}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCerrar} statusBarTranslucent>
       <View style={styles.fondo}>
-        {CONFETI.map((e, i) => (
-          <Animated.Text
-            key={i}
-            style={[
-              styles.confeti,
-              {
-                left: `${8 + i * 11}%`,
-                transform: [
-                  { translateY: caida[i].interpolate({ inputRange: [0, 1], outputRange: [-60, 700] }) },
-                  { rotate: caida[i].interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${i % 2 ? 360 : -360}deg`] }) },
-                ],
-              },
-            ]}
-          >
-            {e}
-          </Animated.Text>
-        ))}
-        <Animated.View style={[styles.caja, { transform: [{ scale: escala }, { rotate: rot }] }]}>
-          {clave && etapa ? <AvatarArt clave={clave} etapa={etapa} tamano={150} /> : <Text style={{ fontSize: 80 }}>🎉</Text>}
-          <Text style={styles.titulo}>{titulo}</Text>
-          {subtitulo ? <Text style={styles.sub}>{subtitulo}</Text> : null}
-          <Boton titulo="¡Genial!" onPress={onCerrar} />
+        {!reducido &&
+          CONFETI.map(({ icono: Icono, color }, i) => (
+            <Animated.View
+              key={i}
+              pointerEvents="none"
+              style={[
+                styles.confeti,
+                {
+                  left: `${6 + i * 11.5}%`,
+                  transform: [
+                    { translateY: caida[i].interpolate({ inputRange: [0, 1], outputRange: [-60, 760] }) },
+                    { rotate: caida[i].interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${i % 2 ? 360 : -360}deg`] }) },
+                  ],
+                },
+              ]}
+            >
+              <Icono size={28} color={color} fill={color} />
+            </Animated.View>
+          ))}
+        <Animated.View style={[styles.caja, { transform: [{ scale: escala }] }]} accessibilityViewIsModal>
+          <View style={styles.medalla}>
+            {clave && etapa ? (
+              <AvatarArt clave={clave} etapa={etapa} tamano={150} />
+            ) : (
+              <View style={styles.trofeo}>
+                <Trophy size={64} color={colores.acentoOscuro} fill={colores.acento} />
+              </View>
+            )}
+          </View>
+          <View style={styles.titulo}>
+            <PartyPopper size={24} color={colores.acento} />
+            <Texto variante="h1" color={colores.primario} centrado accessibilityRole="header">{titulo}</Texto>
+          </View>
+          {subtitulo ? <Texto variante="cuerpo" color={colores.textoSuave} centrado>{subtitulo}</Texto> : null}
+          <Boton titulo="¡Genial!" onPress={onCerrar} anchoCompleto />
         </Animated.View>
       </View>
     </Modal>
@@ -77,9 +101,16 @@ export default function Celebracion({
 }
 
 const styles = StyleSheet.create({
-  fondo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  caja: { backgroundColor: '#fff', borderRadius: 28, padding: 28, alignItems: 'center', gap: 14, width: '100%', maxWidth: 360 },
-  titulo: { fontSize: 28, fontWeight: '800', color: colores.verdeFuerte, textAlign: 'center' },
-  sub: { fontSize: 16, color: colores.textoSuave, textAlign: 'center' },
-  confeti: { position: 'absolute', top: 0, fontSize: 30 },
+  fondo: { flex: 1, backgroundColor: colores.velo, alignItems: 'center', justifyContent: 'center', padding: espacio.xl },
+  caja: {
+    backgroundColor: colores.superficie, borderRadius: radio.xl, padding: espacio.xl, alignItems: 'center',
+    gap: espacio.md, width: '100%', maxWidth: 380, borderWidth: 3, borderColor: colores.acentoSuave, ...sombras.media,
+  },
+  medalla: { marginTop: -espacio.xxxl - espacio.lg },
+  trofeo: {
+    width: 130, height: 130, borderRadius: 65, backgroundColor: colores.acentoSuave, alignItems: 'center',
+    justifyContent: 'center', borderWidth: 4, borderColor: colores.superficie,
+  },
+  titulo: { flexDirection: 'row', alignItems: 'center', gap: espacio.sm, flexWrap: 'wrap', justifyContent: 'center' },
+  confeti: { position: 'absolute', top: 0 },
 });

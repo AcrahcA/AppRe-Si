@@ -1,15 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { api, ApiError, subirArchivo } from '../../src/api/client';
+import {
+  Camera, CameraOff, CircleCheck, CircleX, Clock, House, Nfc, RefreshCw, Sparkles,
+} from 'lucide-react-native';
+import { ApiError } from '../../src/api/client';
+import { entregasApi, recreosApi } from '../../src/api/servicios';
 import type { Entrega, EstadoRecreo } from '../../src/api/types';
-import Header from '../../src/components/Header';
+import Encabezado from '../../src/components/Encabezado';
 import LoboMarino from '../../src/components/LoboMarino';
-import { Boton } from '../../src/components/Ui';
-import { colores } from '../../src/theme';
+import MarcoCamara from '../../src/components/MarcoCamara';
+import { Aparecer, Boton, Insignia, Presionable, Tarjeta, Texto } from '../../src/components/ui';
+import { colores, espacio, sombras } from '../../src/theme';
 
 type Paso = 'verificando' | 'cerrado' | 'permiso' | 'camara' | 'error' | 'analizando' | 'resultado';
+
+function IconoEstado({ icono: Icono, color, fondo }: { icono: typeof Camera; color: string; fondo: string }) {
+  return (
+    <View style={[styles.iconoEstado, { backgroundColor: fondo }]}>
+      <Icono size={44} color={color} />
+    </View>
+  );
+}
 
 /**
  * Captura de residuos (diseño 4).
@@ -33,7 +46,7 @@ export default function Escanear() {
     setEntrega(null);
     setLista(false);
     try {
-      const r = await api<EstadoRecreo>('/recreos/estado');
+      const r = await recreosApi.estado();
       setRecreo(r);
       if (!r.activo) return setPaso('cerrado');
       let p = permiso;
@@ -58,10 +71,10 @@ export default function Escanear() {
       if (!f?.uri) throw new Error('No se pudo tomar la foto');
       setFoto(f.uri);
       setPaso('analizando');
-      const e = await subirArchivo<Entrega>('/entregas', 'foto', f.uri);
-      setEntrega(e);
+      setEntrega(await entregasApi.crear(f.uri));
       setPaso('resultado');
     } catch (e: any) {
+      // Fuera de recreo el backend responde 422 con la entrega rechazada
       if (e instanceof ApiError && e.status === 422 && e.data) {
         setEntrega(e.data as Entrega);
         setPaso('resultado');
@@ -75,57 +88,71 @@ export default function Escanear() {
   const volver = () => router.navigate('/(tabs)');
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#fff' }}>
-      <Header />
-      <View style={styles.contenido}>
+    <View style={{ flex: 1 }}>
+      <Encabezado titulo="Reciclar" subtitulo="Fotografiá tu residuo seco" />
+      <ScrollView contentContainerStyle={styles.contenido}>
         {paso === 'verificando' && (
-          <>
-            <View style={styles.marco}><Text style={styles.puntos}>• • •</Text></View>
-            <Text style={styles.chico}>conectando cámara</Text>
-            <Text style={styles.medio}>Espere por favor</Text>
-            <Boton titulo="Cancelar" variante="secundario" onPress={volver} />
-          </>
+          <Aparecer estilo={styles.centro}>
+            <MarcoCamara>
+              <ActivityIndicator size="large" color={colores.primarioClaro} />
+            </MarcoCamara>
+            <Texto variante="chico" color={colores.textoSuave}>Conectando cámara…</Texto>
+            <Texto variante="h3" centrado>Esperá por favor</Texto>
+            <Boton titulo="Cancelar" variante="fantasma" onPress={volver} />
+          </Aparecer>
         )}
 
         {paso === 'cerrado' && (
-          <>
-            <LoboMarino tamano={170} tapado />
-            <Text style={styles.medio}>La cámara se habilita durante el recreo</Text>
-            {recreo?.minutosParaProximo != null ? (
-              <Text style={styles.grande}>
-                Faltan <Text style={{ fontWeight: '800' }}>{recreo.minutosParaProximo}</Text> min para el próximo recreo
-                {recreo.proximo ? `\n(${recreo.proximo.nombre}, ${recreo.proximo.horaInicio.slice(0, 5)} hs)` : ''}
-              </Text>
-            ) : (
-              <Text style={styles.chico}>Tu escuela todavía no tiene recreos configurados para tu turno.</Text>
-            )}
-            <Boton titulo="Actualizar" onPress={iniciar} />
-            <Boton titulo="Volver al inicio" variante="secundario" onPress={volver} />
-          </>
+          <Aparecer estilo={styles.centro}>
+            <LoboMarino tamano={160} tapado />
+            <Texto variante="h2" centrado>La cámara se habilita en el recreo</Texto>
+            <Tarjeta tono={colores.secundarioSuave} estilo={styles.reloj}>
+              <Clock size={28} color={colores.secundario} />
+              {recreo?.minutosParaProximo != null ? (
+                <View style={{ flex: 1 }}>
+                  <Texto variante="h2" color={colores.secundario}>Faltan {recreo.minutosParaProximo} min</Texto>
+                  {recreo.proximo && (
+                    <Texto variante="chico" color={colores.secundario}>
+                      {recreo.proximo.nombre} · {recreo.proximo.horaInicio.slice(0, 5)} hs
+                    </Texto>
+                  )}
+                </View>
+              ) : (
+                <Texto variante="chico" color={colores.secundario} style={{ flex: 1 }}>
+                  Tu escuela todavía no tiene recreos configurados para tu turno.
+                </Texto>
+              )}
+            </Tarjeta>
+            <Boton titulo="Actualizar" icono={RefreshCw} onPress={iniciar} anchoCompleto />
+            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+          </Aparecer>
         )}
 
         {paso === 'permiso' && (
-          <>
-            <View style={styles.marco}><Text style={styles.puntos}>📷</Text></View>
-            <Text style={styles.medio}>Necesitamos permiso para usar la cámara</Text>
-            <Boton titulo="Dar permiso" onPress={iniciar} />
-            <Boton titulo="Volver al inicio" variante="secundario" onPress={volver} />
-          </>
+          <Aparecer estilo={styles.centro}>
+            <IconoEstado icono={CameraOff} color={colores.secundario} fondo={colores.secundarioSuave} />
+            <Texto variante="h2" centrado>Necesitamos usar la cámara</Texto>
+            <Texto variante="cuerpo" color={colores.textoSuave} centrado>
+              La foto sólo se usa para verificar que el residuo sea reciclable.
+            </Texto>
+            <Boton titulo="Dar permiso" icono={Camera} onPress={iniciar} anchoCompleto />
+            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+          </Aparecer>
         )}
 
         {paso === 'error' && (
-          <>
-            <View style={styles.marco}><Text style={styles.triste}>:(</Text></View>
-            <Text style={styles.chico}>Sucedió un error</Text>
-            <Text style={styles.medio}>{error}</Text>
-            <Boton titulo="Reintentar" onPress={iniciar} />
-            <Boton titulo="Volver al inicio" variante="secundario" onPress={volver} />
-          </>
+          <Aparecer estilo={styles.centro}>
+            <IconoEstado icono={CircleX} color={colores.peligro} fondo={colores.peligroSuave} />
+            <Texto variante="chico" color={colores.textoSuave}>Sucedió un error</Texto>
+            <Texto variante="h3" centrado>{error}</Texto>
+            <Boton titulo="Reintentar" icono={RefreshCw} onPress={iniciar} anchoCompleto />
+            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+          </Aparecer>
         )}
 
         {paso === 'camara' && enFoco && (
-          <>
-            <View style={[styles.marco, styles.marcoCamara]}>
+          <View style={styles.centro}>
+            <MarcoCamara proporcion={0.75}>
               <CameraView
                 ref={camara}
                 style={StyleSheet.absoluteFill}
@@ -136,63 +163,73 @@ export default function Escanear() {
                   setPaso('error');
                 }}
               />
-            </View>
-            <Text style={styles.chico}>
-              {recreo?.recreoActual?.nombre} · quedan {recreo?.minutosRestantes} min
-            </Text>
-            <Text style={styles.medio}>Encuadrá el residuo seco (botella, lata, cartón…)</Text>
-            <Boton titulo={lista ? 'Tomar foto' : 'Preparando…'} deshabilitado={!lista} onPress={capturar} />
-          </>
+            </MarcoCamara>
+            <Insignia
+              texto={`${recreo?.recreoActual?.nombre ?? 'Recreo'} · quedan ${recreo?.minutosRestantes ?? '?'} min`}
+              icono={Clock}
+              color={colores.primarioOscuro}
+              fondo={colores.primarioSuave}
+            />
+            <Texto variante="cuerpo" centrado>Encuadrá el residuo seco (botella, lata, cartón…)</Texto>
+            <Presionable onPress={capturar} disabled={!lista} escala={0.9} style={styles.disparador}
+              accessibilityRole="button" accessibilityLabel="Tomar foto">
+              {lista ? <Camera size={34} color={colores.textoInverso} /> : <ActivityIndicator color={colores.textoInverso} />}
+            </Presionable>
+          </View>
         )}
 
         {paso === 'analizando' && (
-          <>
-            <View style={styles.marco}>{foto && <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} />}</View>
-            <Text style={styles.chico}>En análisis</Text>
-            <Text style={styles.medio}>La inteligencia artificial está revisando tu residuo…</Text>
-          </>
+          <View style={styles.centro}>
+            <MarcoCamara escaneando>
+              {foto && <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} />}
+            </MarcoCamara>
+            <Insignia texto="En análisis" icono={Sparkles} color={colores.secundario} fondo={colores.secundarioSuave} />
+            <Texto variante="h3" centrado>La inteligencia artificial está revisando tu residuo…</Texto>
+          </View>
         )}
 
         {paso === 'resultado' && entrega && (
-          <>
+          <Aparecer estilo={styles.centro}>
             {entrega.estado === 'Pendiente' ? (
               <>
-                <LoboMarino tamano={150} mensaje="¡Muy bien!" />
-                <Text style={styles.ok}>¡Residuo aprobado!</Text>
-                <Text style={styles.medio}>Material: {entrega.materialDetectado}</Text>
-                <Text style={styles.chico}>
-                  Llevalo al tacho y validá con NFC o QR para sumar +50 XP.
-                  {entrega.expiraEn ? ` Tenés hasta las ${new Date(entrega.expiraEn).toLocaleTimeString().slice(0, 5)}.` : ''}
-                </Text>
-                <Boton titulo="Validar en el tacho" onPress={() => router.push(`/canje/${entrega.id}`)} />
+                <LoboMarino tamano={140} mensaje="¡Muy bien!" />
+                <View style={styles.titulo}>
+                  <CircleCheck size={30} color={colores.primario} />
+                  <Texto variante="h1" color={colores.primario}>¡Residuo aprobado!</Texto>
+                </View>
+                <Insignia texto={entrega.materialDetectado ?? 'Reciclable'} color={colores.primarioOscuro} fondo={colores.primarioSuave} />
+                <Tarjeta tono={colores.acentoSuave} estilo={{ alignSelf: 'stretch' }}>
+                  <Texto variante="chico" color={colores.textoSobreAcento} centrado>
+                    Llevalo al tacho y validá con NFC o QR para sumar +50 XP.
+                    {entrega.expiraEn ? ` Tenés hasta las ${new Date(entrega.expiraEn).toLocaleTimeString().slice(0, 5)}.` : ''}
+                  </Texto>
+                </Tarjeta>
+                <Boton titulo="Validar en el tacho" icono={Nfc} onPress={() => router.push(`/canje/${entrega.id}`)} anchoCompleto />
               </>
             ) : (
               <>
-                <View style={styles.marco}><Text style={styles.triste}>:(</Text></View>
-                <Text style={styles.medio}>Entrega rechazada</Text>
-                <Text style={styles.chico}>{entrega.motivoRechazo}</Text>
-                <Boton titulo="Intentar de nuevo" onPress={iniciar} />
+                <IconoEstado icono={CircleX} color={colores.peligro} fondo={colores.peligroSuave} />
+                <Texto variante="h2" centrado>Entrega rechazada</Texto>
+                <Texto variante="cuerpo" color={colores.textoSuave} centrado>{entrega.motivoRechazo}</Texto>
+                <Boton titulo="Intentar de nuevo" icono={RefreshCw} onPress={iniciar} anchoCompleto />
               </>
             )}
-            <Boton titulo="Volver al inicio" variante="secundario" onPress={volver} />
-          </>
+            <Boton titulo="Volver al inicio" icono={House} variante="fantasma" onPress={volver} anchoCompleto />
+          </Aparecer>
         )}
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  contenido: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  marco: {
-    width: '78%', aspectRatio: 0.85, borderRadius: 18, borderWidth: 1.5, borderColor: colores.grisOscuro,
-    backgroundColor: colores.fondoSuave, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  contenido: { flexGrow: 1, padding: espacio.xl, paddingBottom: espacio.xxxl },
+  centro: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: espacio.md },
+  iconoEstado: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center' },
+  reloj: { flexDirection: 'row', alignItems: 'center', gap: espacio.md, alignSelf: 'stretch' },
+  titulo: { flexDirection: 'row', alignItems: 'center', gap: espacio.sm },
+  disparador: {
+    width: 76, height: 76, borderRadius: 38, backgroundColor: colores.primario, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 5, borderColor: colores.primarioSuave, ...sombras.media,
   },
-  marcoCamara: { aspectRatio: 0.75, backgroundColor: '#000' },
-  puntos: { fontSize: 36, letterSpacing: 6, color: colores.grisOscuro },
-  triste: { fontSize: 56, color: colores.grisOscuro },
-  chico: { fontSize: 12, color: colores.textoSuave, textAlign: 'center' },
-  medio: { fontSize: 18, textAlign: 'center' },
-  grande: { fontSize: 18, textAlign: 'center' },
-  ok: { fontSize: 26, fontWeight: '800', color: colores.verdeFuerte },
 });

@@ -1,140 +1,207 @@
-import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
-import { api } from '../../src/api/client';
-import type { Dashboard } from '../../src/api/types';
-import AvatarArt from '../../src/components/AvatarArt';
-import Header from '../../src/components/Header';
-import { BarraProgreso, Cargando, ErrorTexto, Separador, Tarjeta } from '../../src/components/Ui';
-import { colores } from '../../src/theme';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import {
+  CalendarCheck, Check, Clock, Flame, Heart, Hourglass, Recycle, ScanLine, Target, TriangleAlert, type LucideIcon,
+} from 'lucide-react-native';
+import { yoApi } from '../../src/api/servicios';
+import AvatarArt, { tintaAvatar } from '../../src/components/AvatarArt';
+import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
+import {
+  Aparecer, BarraProgreso, Boton, Cargando, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
+} from '../../src/components/ui';
+import { useCarga } from '../../src/hooks/useCarga';
+import { colores, espacio, radio } from '../../src/theme';
 
 const DIAS = ['L', 'Ma', 'Mi', 'J', 'V'];
 const NIVELES = 8;
 
-/** Pantalla de inicio (diseño 2): avatar, nivel, progreso diario, racha y totales. */
-export default function Inicio() {
-  const [d, setD] = useState<Dashboard | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [refrescando, setRefrescando] = useState(false);
-
-  const cargar = useCallback(async () => {
-    try {
-      setD(await api<Dashboard>('/me/dashboard'));
-      setError(null);
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      cargar();
-    }, [cargar]),
+function Estadistica({ icono: Icono, titulo, valor, color, fondo, extra }: {
+  icono: LucideIcon; titulo: string; valor: string | number; color: string; fondo: string; extra?: React.ReactNode;
+}) {
+  return (
+    <Tarjeta estilo={styles.estadistica}>
+      <View style={[styles.estadisticaIcono, { backgroundColor: fondo }]}>
+        <Icono size={22} color={color} />
+      </View>
+      <Texto variante="chico" color={colores.textoSuave}>{titulo}</Texto>
+      <Texto variante="h1" color={color}>{valor}</Texto>
+      {extra}
+    </Tarjeta>
   );
+}
 
-  if (!d) return <View style={{ flex: 1 }}><Header />{error ? <ErrorTexto texto={error} /> : <Cargando />}</View>;
+/** Pantalla de inicio (diseño 2): avatar, nivel, recreo, progreso diario, racha y totales. */
+export default function Inicio() {
+  const { datos: d, error, cargando, refrescando, recargar } = useCarga(yoApi.dashboard);
+
+  if (!d)
+    return (
+      <View style={{ flex: 1 }}>
+        <Encabezado />
+        {cargando ? <Cargando /> : <View style={{ padding: espacio.lg }}><MensajeError texto={error} onReintentar={recargar} /></View>}
+      </View>
+    );
 
   const av = d.avatarActivo;
-  const progresoEtapa = av ? ((av.nivel - 1) % 2 + (av.xpParaSiguiente ? av.xpEnNivel / av.xpParaSiguiente : 1)) / 2 : 0;
+  const progresoEtapa = av
+    ? ((av.nivel - 1) % 2 + (av.xpParaSiguiente ? av.xpEnNivel / av.xpParaSiguiente : 1)) / 2
+    : 0;
+  const nombre = d.estudiante.nombreCompleto.split(' ')[0];
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#fff' }}>
-      <Header />
+    <View style={{ flex: 1 }}>
+      <Encabezado
+        titulo={`¡Hola, ${nombre}!`}
+        subtitulo={`${d.estudiante.escuela} · ${d.estudiante.curso}`}
+        derecha={<PildoraXp xp={d.estudiante.xpBanco} onPress={() => router.navigate('/(tabs)/avatares')} />}
+      />
       <ScrollView
         contentContainerStyle={styles.contenido}
-        refreshControl={<RefreshControl refreshing={refrescando} onRefresh={async () => { setRefrescando(true); await cargar(); setRefrescando(false); }} />}
+        refreshControl={<RefreshControl refreshing={refrescando} onRefresh={recargar} colors={[colores.primario]} />}
       >
-        <View style={styles.avatarZona}>
-          {av && <AvatarArt clave={av.avatar.clave} etapa={av.etapa} tamano={190} fondo={false} />}
-          <Pressable style={styles.xp} onPress={() => router.push('/(tabs)/avatares')}>
-            <Text style={styles.xpNum}>{d.estudiante.xpBanco}</Text>
-            <Text style={styles.xpTxt}>XP</Text>
-          </Pressable>
-        </View>
-
         {av && (
-          <View style={{ gap: 6 }}>
-            <View style={styles.filaNivel}>
-              <Text style={styles.nivel}>Nivel {av.nivel}</Text>
-              <View style={styles.botellas}>
-                {Array.from({ length: NIVELES }).map((_, i) => (
-                  <View key={i} style={[styles.botella, i < av.nivel && { backgroundColor: colores.verde, borderColor: colores.verdeFuerte }]} />
-                ))}
+          <Aparecer>
+            <Tarjeta estilo={styles.heroe}>
+              <AvatarArt clave={av.avatar.clave} etapa={av.etapa} tamano={180} />
+              <Texto variante="h2" color={tintaAvatar(av.avatar.clave)}>{av.avatar.nombre}</Texto>
+              <View style={styles.filaNivel}>
+                <Texto variante="h3">Nivel {av.nivel}</Texto>
+                <View style={styles.segmentos} accessibilityLabel={`Nivel ${av.nivel} de ${NIVELES}`}>
+                  {Array.from({ length: NIVELES }).map((_, i) => (
+                    <View key={i} style={[styles.segmento, i < av.nivel && styles.segmentoLleno]} />
+                  ))}
+                </View>
               </View>
-            </View>
-            <View style={styles.filaNivel}>
-              <Text style={styles.etapa}>Etapa {av.etapa}</Text>
-              <View style={{ flex: 1 }}>
-                <BarraProgreso valor={av.completo ? 1 : progresoEtapa} alto={10} />
+              <View style={{ alignSelf: 'stretch', gap: espacio.xs }}>
+                <Texto variante="mini" color={colores.textoSuave}>
+                  Etapa {av.etapa} · {av.nombreEtapa}{av.proximaEtapa ? ` → ${av.proximaEtapa}` : ' · ¡Completo!'}
+                </Texto>
+                <BarraProgreso valor={av.completo ? 1 : progresoEtapa} alto={10} color={colores.acento} fondo={colores.acentoSuave}
+                  etiqueta="Progreso de la etapa" />
               </View>
-            </View>
-          </View>
+            </Tarjeta>
+          </Aparecer>
         )}
+
+        <Aparecer indice={1}>
+          {d.recreo.activo ? (
+            <Tarjeta tono={colores.primarioSuave} estilo={styles.recreo}>
+              <View style={[styles.recreoIcono, { backgroundColor: colores.primario }]}>
+                <ScanLine size={22} color={colores.textoInverso} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Texto variante="cuerpoFuerte" color={colores.primarioOscuro}>¡Recreo en curso!</Texto>
+                <Texto variante="chico" color={colores.primarioOscuro}>Quedan {d.recreo.minutosRestantes} min para reciclar</Texto>
+              </View>
+              <Boton titulo="Reciclar" tamano="chico" onPress={() => router.navigate('/(tabs)/escanear')} />
+            </Tarjeta>
+          ) : (
+            <Tarjeta tono={colores.secundarioSuave} estilo={styles.recreo}>
+              <View style={[styles.recreoIcono, { backgroundColor: colores.secundario }]}>
+                <Clock size={22} color={colores.textoInverso} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Texto variante="cuerpoFuerte" color={colores.secundario}>Fuera de recreo</Texto>
+                <Texto variante="chico" color={colores.secundario}>
+                  {d.recreo.minutosParaProximo != null ? `Próximo recreo en ${d.recreo.minutosParaProximo} min` : 'Sin recreos configurados'}
+                </Texto>
+              </View>
+            </Tarjeta>
+          )}
+        </Aparecer>
 
         {d.pendientesDeCanje > 0 && (
-          <Pressable style={styles.pendiente} onPress={() => router.push('/(tabs)/historial')}>
-            <Text style={{ fontWeight: '700' }}>♻️ Tenés {d.pendientesDeCanje} residuo(s) esperando validación</Text>
-            <Text>Acercate a un tacho y validá con NFC o QR para sumar XP →</Text>
-          </Pressable>
+          <Aparecer indice={2}>
+            <Presionable onPress={() => router.navigate('/(tabs)/historial')} style={styles.pendiente}
+              accessibilityRole="button" accessibilityLabel="Ver entregas pendientes de validar">
+              <Hourglass size={24} color={colores.acentoOscuro} />
+              <View style={{ flex: 1 }}>
+                <Texto variante="cuerpoFuerte" color={colores.textoSobreAcento}>
+                  {d.pendientesDeCanje} residuo{d.pendientesDeCanje > 1 ? 's' : ''} esperando validación
+                </Texto>
+                <Texto variante="chico" color={colores.textoSobreAcento}>Acercate a un tacho y validá con NFC o QR</Texto>
+              </View>
+              <TriangleAlert size={20} color={colores.acentoOscuro} />
+            </Presionable>
+          </Aparecer>
         )}
 
-        <Separador texto="Progreso de hoy" />
-        <Tarjeta>
-          <Text style={{ fontSize: 13 }}>
-            <Text style={{ fontWeight: '700' }}>{d.hoy.recreosTranscurridos}</Text> de {d.hoy.recreosHoy} recreos
-            {d.recreo.activo ? '  ·  🟢 recreo en curso' : d.recreo.minutosParaProximo != null ? `  ·  próximo en ${d.recreo.minutosParaProximo} min` : ''}
-          </Text>
-          <Text style={styles.grande}>
-            {d.hoy.residuosHoy} residuos de {d.hoy.metaDiaria}
-          </Text>
-          <BarraProgreso valor={d.hoy.residuosHoy / Math.max(1, d.hoy.metaDiaria)} />
-        </Tarjeta>
+        <Aparecer indice={3}>
+          <TituloSeccion titulo="Progreso de hoy" icono={Target} />
+          <Tarjeta estilo={{ gap: espacio.sm, marginTop: espacio.sm }}>
+            <Texto variante="chico" color={colores.textoSuave}>
+              {d.hoy.recreosTranscurridos} de {d.hoy.recreosHoy} recreos
+            </Texto>
+            <Texto variante="h2">
+              <Texto variante="h2" color={colores.primario}>{d.hoy.residuosHoy}</Texto> de {d.hoy.metaDiaria} residuos
+            </Texto>
+            <BarraProgreso valor={d.hoy.residuosHoy / Math.max(1, d.hoy.metaDiaria)} etiqueta="Meta diaria" />
+          </Tarjeta>
+        </Aparecer>
 
-        <Tarjeta>
-          <Text>Racha semanal</Text>
-          <View style={styles.semana}>
-            {DIAS.map((dia, i) => (
-              <View key={dia} style={[styles.dia, d.semanaActual[i] && { backgroundColor: colores.verde }]}>
-                <Text style={{ fontSize: 12 }}>{dia}</Text>
+        <Aparecer indice={4}>
+          <TituloSeccion titulo="Racha semanal" icono={CalendarCheck} color={colores.secundario} />
+          <Tarjeta estilo={[styles.semana, { marginTop: espacio.sm }]}>
+            {DIAS.map((dia, i) => {
+              const hecho = d.semanaActual[i];
+              return (
+                <View key={dia} style={styles.diaCol} accessibilityLabel={`${dia}: ${hecho ? 'recicló' : 'sin reciclar'}`}>
+                  <View style={[styles.dia, hecho && styles.diaHecho]}>
+                    {hecho ? <Check size={20} color={colores.textoInverso} strokeWidth={3} /> : null}
+                  </View>
+                  <Texto variante="mini" color={hecho ? colores.primario : colores.textoSuave}>{dia}</Texto>
+                </View>
+              );
+            })}
+          </Tarjeta>
+        </Aparecer>
+
+        <Aparecer indice={5} estilo={styles.totales}>
+          <Estadistica icono={Recycle} titulo="Reciclajes" valor={d.estudiante.totalReciclajes}
+            color={colores.secundario} fondo={colores.secundarioSuave} />
+          <Estadistica
+            icono={Flame}
+            titulo="Racha"
+            valor={`${d.estudiante.rachaActual} días`}
+            color={colores.acentoOscuro}
+            fondo={colores.acentoSuave}
+            extra={
+              <View style={styles.vidas} accessibilityLabel={`${d.estudiante.vidasRacha} vidas de racha`}>
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Heart key={i} size={16} color="#E11D48" fill={i < d.estudiante.vidasRacha ? '#E11D48' : 'transparent'} />
+                ))}
               </View>
-            ))}
-          </View>
-        </Tarjeta>
-
-        <Text style={styles.totales}>totales</Text>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Tarjeta estilo={styles.total}>
-            <Text>Reciclajes</Text>
-            <Text style={styles.totalNum}>{d.estudiante.totalReciclajes}</Text>
-          </Tarjeta>
-          <Tarjeta estilo={styles.total}>
-            <Text>Racha</Text>
-            <Text style={styles.totalNum}>{d.estudiante.rachaActual} 🔥</Text>
-            <Text style={{ fontSize: 12, color: colores.textoSuave }}>{'❤️'.repeat(d.estudiante.vidasRacha) || 'sin vidas'}</Text>
-          </Tarjeta>
-        </View>
-        <ErrorTexto texto={error} />
+            }
+          />
+        </Aparecer>
+        <MensajeError texto={error} onReintentar={recargar} />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  contenido: { padding: 16, gap: 10, paddingBottom: 40 },
-  avatarZona: { alignItems: 'center', justifyContent: 'center', minHeight: 200 },
-  xp: { position: 'absolute', top: 0, right: 0, width: 58, height: 58, borderRadius: 29, backgroundColor: colores.gris, alignItems: 'center', justifyContent: 'center' },
-  xpNum: { fontWeight: '800', fontSize: 15 },
-  xpTxt: { fontSize: 10, color: colores.textoSuave },
-  filaNivel: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  nivel: { fontSize: 24, width: 90 },
-  etapa: { fontSize: 13, width: 90 },
-  botellas: { flexDirection: 'row', gap: 4, flex: 1 },
-  botella: { flex: 1, height: 22, borderRadius: 5, backgroundColor: '#EEE', borderWidth: 1, borderColor: colores.grisMedio },
-  pendiente: { backgroundColor: '#FFF4D6', padding: 12, borderRadius: 14, gap: 2 },
-  grande: { fontSize: 22, marginVertical: 8 },
-  semana: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10 },
-  dia: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#F4F4F4', alignItems: 'center', justifyContent: 'center' },
-  totales: { textAlign: 'center', color: colores.textoSuave },
-  total: { flex: 1, minHeight: 90 },
-  totalNum: { fontSize: 28, fontWeight: '700', marginTop: 6 },
+  contenido: { padding: espacio.lg, gap: espacio.lg, paddingBottom: espacio.xxxl },
+  heroe: { alignItems: 'center', gap: espacio.sm },
+  filaNivel: { flexDirection: 'row', alignItems: 'center', gap: espacio.md, alignSelf: 'stretch' },
+  segmentos: { flexDirection: 'row', gap: 4, flex: 1 },
+  segmento: { flex: 1, height: 18, borderRadius: 6, backgroundColor: colores.primarioSuave },
+  segmentoLleno: { backgroundColor: colores.primarioClaro },
+  recreo: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
+  recreoIcono: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  pendiente: {
+    flexDirection: 'row', alignItems: 'center', gap: espacio.md, padding: espacio.lg,
+    backgroundColor: colores.acentoSuave, borderRadius: radio.lg, borderWidth: 1.5, borderColor: '#FCD34D',
+  },
+  semana: { flexDirection: 'row', justifyContent: 'space-around' },
+  diaCol: { alignItems: 'center', gap: espacio.xs },
+  dia: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: colores.superficieAlt,
+    borderWidth: 2, borderColor: colores.borde, alignItems: 'center', justifyContent: 'center',
+  },
+  diaHecho: { backgroundColor: colores.primario, borderColor: colores.primario },
+  totales: { flexDirection: 'row', gap: espacio.md },
+  estadistica: { flex: 1, gap: 2 },
+  estadisticaIcono: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: espacio.xs },
+  vidas: { flexDirection: 'row', gap: 4, marginTop: 2 },
 });

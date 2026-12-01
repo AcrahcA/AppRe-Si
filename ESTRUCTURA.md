@@ -1,0 +1,222 @@
+# Estructura del proyecto Re Sí! 🗂️
+
+Este documento explica **cómo está organizada toda la carpeta**, **dónde vive cada código** y **cómo se conectan las partes**.
+Para ejecutar el proyecto mirá la [Guía de ejecución](GUIA_DE_EJECUCION.md); para los cambios, el [Historial](HISTORIAL.md).
+
+---
+
+## 1. Vista general
+
+```
+AppRe-Si/
+├── backend/          API REST en C# (.NET 10) — reglas de negocio y acceso a la base
+├── admin/            Panel web del administrador (React + Vite)
+├── mobile/           App de los alumnos (Expo / React Native)
+├── vision-yolo/      Servicio YOLO local opcional (Python / FastAPI)
+├── docs/             Recursos de diseño (logo del lobo marino en SVG)
+├── .env.example      Plantilla de variables del backend y de la base (copiar a .env)
+├── .nvmrc            Versión de Node.js del proyecto (26.13.1)
+├── .gitignore        Archivos que nunca se suben (.env, node_modules, bin/obj, __pycache__…)
+├── docker-compose.yml  PostgreSQL local (y la API con el perfil "full")
+├── README.md         Descripción técnica general
+├── GUIA_DE_EJECUCION.md  Paso a paso para levantar todo
+├── ESTRUCTURA.md     Este archivo
+└── HISTORIAL.md      Registro de todas las actualizaciones
+```
+
+### Cómo se comunican
+
+```
+ ┌───────────────┐      HTTPS + JWT       ┌──────────────────────┐     Npgsql      ┌──────────────────────┐
+ │ mobile (Expo) │ ─────────────────────► │                      │ ──────────────► │ PostgreSQL           │
+ └───────────────┘                        │  backend (ASP.NET)   │                 │ (local / Docker /    │
+ ┌───────────────┐      HTTPS + JWT       │  /api/...            │                 │  Supabase)           │
+ │ admin (Vite)  │ ─────────────────────► │                      │                 └──────────────────────┘
+ └───────────────┘                        │                      │  foto + API key ┌──────────────────────┐
+                                          │                      │ ──────────────► │ Modelo YOLO          │
+                                          └──────────────────────┘                 │ (Roboflow o          │
+                                                    │ push                          │  vision-yolo local)  │
+                                                    ▼                               └──────────────────────┘
+                                             Expo Push Service
+```
+
+- **Nadie más que el backend** habla con la base de datos y con la IA. La app y el panel sólo conocen la URL de la API.
+- Las claves (base, JWT, IA) viven **sólo** en el `.env` de la raíz.
+
+---
+
+## 2. `backend/` — API REST en C#
+
+```
+backend/
+├── ReSi.slnx                     Solución (API + pruebas)
+├── Dockerfile / .dockerignore    Imagen de producción de la API
+├── .config/dotnet-tools.json     Herramienta dotnet-ef (migraciones)
+├── ReSi.Api/
+│   ├── Program.cs                Arranque: lee .env, registra servicios, JWT, CORS, Swagger,
+│   │                             aplica migraciones y datos iniciales
+│   ├── appsettings*.json         Sólo logging (las claves NO van acá)
+│   ├── Controllers/              Endpoints HTTP (delgados: validan, llaman a servicios y responden)
+│   │   ├── AuthController.cs        registro y login (alumnos y admin)
+│   │   ├── PublicController.cs      escuelas/avatares para el registro + /api/health
+│   │   ├── EstudiantesController.cs /api/me, dashboard, token de push
+│   │   ├── RecreosController.cs     ¿hay recreo activo?
+│   │   ├── EntregasController.cs    fotos, historial y canje NFC/QR
+│   │   ├── AvataresController.cs    colección, invertir XP, activar, desbloquear
+│   │   ├── GruposController.cs      grupos, roles, miembros y chat
+│   │   └── AdminController.cs       todo el panel de administración
+│   ├── Services/                 Lógica de negocio (no depende de HTTP)
+│   │   ├── AppConfig.cs             lee las variables del .env (incluye SSL para Supabase)
+│   │   ├── TokenService.cs          genera los JWT
+│   │   ├── RecreoService.cs         calcula recreo activo / próximo según la hora del servidor
+│   │   ├── ProgresionService.cs     niveles y etapas de avatares (8 niveles)
+│   │   ├── RachaService.cs          racha diaria y vidas
+│   │   ├── CodigoTacho.cs           normaliza códigos NFC/QR (mayúsculas, sin ":" "-" ni espacios)
+│   │   ├── ArchivoService.cs        guarda fotos en disco (carpeta uploads)
+│   │   ├── PushService.cs           notificaciones push de Expo
+│   │   ├── Entregas/
+│   │   │   └── EntregaService.cs    ciclo de vida de una entrega: crear, validar IA, canjear, expirar
+│   │   └── Vision/                  integración con el modelo YOLO
+│   │       ├── IVisionService.cs        contrato + ResultadoVision
+│   │       ├── HttpVisionService.cs     llama a Roboflow / vision-yolo con la API key
+│   │       ├── RespuestaVisionParser.cs interpreta las respuestas (detección, clasificación, local)
+│   │       └── MockVisionService.cs     validador simulado si VISION_API_URL está vacío
+│   ├── Models/                   Entidades de la base (Escuela, Curso, Recreo, Tacho, Estudiante,
+│   │                             Avatar, EstudianteAvatar, Entrega, Grupo, GrupoMiembro, Mensaje)
+│   ├── Data/
+│   │   ├── AppDbContext.cs          mapeo EF Core (índices, enums como texto, relaciones)
+│   │   ├── Seeder.cs                avatares, admin inicial y escuela demo
+│   │   └── Migrations/              migraciones generadas (no editar a mano)
+│   └── Dtos/                     Objetos que entran/salen por la API + Mapper
+└── ReSi.Tests/                   Pruebas xUnit de las reglas puras (parser IA, NFC, progresión, racha)
+```
+
+**Regla de la arquitectura:** un controller **no** contiene lógica de negocio compleja; la delega en `Services/`.
+Así las reglas se pueden probar en `ReSi.Tests` sin levantar la API ni la base.
+
+---
+
+## 3. `admin/` — Panel web del administrador
+
+```
+admin/
+├── index.html                Página base (fuentes Fredoka + Nunito)
+├── vite.config.js            Servidor de desarrollo en el puerto 5173
+├── .env.example              VITE_API_URL
+├── public/lobo-marino.svg    Logo
+└── src/
+    ├── main.jsx              Punto de entrada (Router + estilos)
+    ├── App.jsx               Tabla de rutas (públicas y privadas)
+    ├── styles.css            Sistema de diseño: variables de color, botones, tablas, animaciones
+    ├── services/api.js       Cliente HTTP (token, errores) y constantes (turnos, días, estados)
+    ├── hooks/useApi.js       Cargar datos de la API + helper accion()
+    ├── components/
+    │   ├── Layout.jsx           barra lateral con íconos por sección + menú móvil
+    │   └── Ui.jsx               Cabecera, Boton, Badge, Modal, Stat, Estado, Vacio
+    └── pages/                Una página por sección
+        ├── Login.jsx            ingreso con el lobo animado
+        ├── Dashboard.jsx        estadísticas y gráficos de barras
+        ├── Escuelas.jsx / EscuelaDetalle.jsx  escuelas, cursos, recreos y tachos
+        ├── Tachos.jsx           tachos + QR imprimible
+        ├── Estudiantes.jsx      búsqueda, suspensión y reseteo de contraseña
+        ├── Entregas.jsx         auditoría con fotos y filtros
+        ├── Avatares.jsx         catálogo de avatares
+        └── Grupos.jsx           moderación
+```
+
+Para agregar una sección: crear `pages/Nueva.jsx`, sumarla a `RUTAS` en `App.jsx` y a `SECCIONES` en `components/Layout.jsx` (con su ícono de `lucide-react`).
+
+---
+
+## 4. `mobile/` — App de los alumnos (Expo)
+
+```
+mobile/
+├── app.json / eas.json       Configuración de Expo y de los builds (APK)
+├── metro.config.js           Permite empaquetar modelos 3D (.gltf / .bin)
+├── .env.example              EXPO_PUBLIC_API_URL
+├── assets/                   Ícono, splash y modelos 3D (assets/models/<modelo>/scene.gltf)
+├── app/                      PANTALLAS (expo-router: cada archivo es una ruta)
+│   ├── _layout.tsx              raíz: fuentes, sesión (AuthProvider) y navegación
+│   ├── index.tsx                redirige a bienvenida o a las pestañas
+│   ├── bienvenida.tsx           pantalla inicial con el lobo
+│   ├── login.tsx                inicio de sesión (lobo interactivo)
+│   ├── registro.tsx             registro en 3 pasos
+│   ├── perfil.tsx               datos del alumno y cerrar sesión
+│   ├── (tabs)/                  pestañas inferiores
+│   │   ├── _layout.tsx             usa la TabBar propia
+│   │   ├── index.tsx               Inicio (avatar, recreo, progreso, racha)
+│   │   ├── avatares.tsx            colección e inversión de XP
+│   │   ├── escanear.tsx            cámara (sólo en recreo) + análisis IA
+│   │   ├── historial.tsx           entregas con filtros
+│   │   └── grupos.tsx              grupos y creación
+│   ├── canje/[id].tsx           validación en el tacho por NFC o QR
+│   └── grupo/[id]/              chat (index.tsx) y ajustes/roles (ajustes.tsx)
+└── src/                      CÓDIGO REUTILIZABLE
+    ├── theme/                   tokens de diseño: colores, tipografía, espaciado, sombras, duraciones
+    ├── api/
+    │   ├── client.ts               cliente HTTP base (timeouts, errores, subida de fotos)
+    │   ├── servicios.ts            una función tipada por endpoint (authApi, entregasApi, gruposApi…)
+    │   └── types.ts                tipos de los datos de la API
+    ├── context/AuthContext.tsx  sesión del alumno (token en SecureStore)
+    ├── hooks/
+    │   ├── useCarga.ts             carga datos al enfocar la pantalla + "tirar para actualizar"
+    │   └── useMovimientoReducido.ts respeta la opción de accesibilidad "Reducir movimiento"
+    ├── lib/
+    │   ├── nfc.ts                  lectura de stickers NFC (texto, URI o ID del chip)
+    │   ├── push.ts                 registro de notificaciones push
+    │   └── entorno.ts              detecta Expo Go / web
+    ├── constantes/roles.ts      cómo se muestra cada rol de grupo
+    └── components/
+        ├── ui/                     KIT DE COMPONENTES BASE (usar siempre estos)
+        │   ├── Boton, Campo, Tarjeta, Chip/Insignia, BarraProgreso, Texto, TituloSeccion
+        │   ├── Presionable            efecto "squish" + vibración al tocar
+        │   ├── Aparecer               animación de entrada escalonada
+        │   └── Estados                Cargando, EstadoVacio, MensajeError
+        ├── Encabezado.tsx          barra superior con degradado + píldora de XP
+        ├── TabBar.tsx              barra inferior con íconos y botón central "Reciclar"
+        ├── LoboMarino.tsx          logo animado e interactivo
+        ├── AvatarArt.tsx           avatar 3D (grande) o ícono 2D (chico)
+        ├── Modelo3DViewer.tsx      visor glTF con Three.js (con caché)
+        ├── MarcoCamara.tsx         marco de cámara con esquinas y línea de escaneo
+        ├── Celebracion.tsx         modal de festejo con confeti
+        └── GrupoImagen.tsx         imagen de grupo (catálogo de íconos o foto)
+```
+
+**Reglas de la arquitectura móvil**
+1. Las pantallas (`app/`) **no** arman URLs: llaman a `src/api/servicios.ts`.
+2. Los colores, fuentes y espacios salen de `src/theme` (nada de `#hex` sueltos en pantallas).
+3. Los botones, campos y tarjetas salen de `src/components/ui` para que todo se vea igual.
+4. Íconos: siempre de `lucide-react-native` (no emojis como íconos).
+
+---
+
+## 5. `vision-yolo/` — Servicio YOLO local (opcional)
+
+```
+vision-yolo/
+├── main.py           API FastAPI: POST /detectar (campo "file") y GET /salud
+├── requirements.txt  Dependencias de Python
+├── yolo26n.pt        Pesos del modelo YOLO por defecto
+└── README.md         Cómo correrlo y conectarlo
+```
+
+En producción se usa el modelo entrenado publicado en Roboflow (`VISION_API_URL` + `VISION_API_KEY`).
+
+---
+
+## 6. Dónde tocar según lo que quieras cambiar
+
+| Quiero… | Archivo(s) |
+|---|---|
+| Cambiar colores / tipografías de la app | `mobile/src/theme/tokens.ts` |
+| Cambiar colores del panel | variables `:root` en `admin/src/styles.css` |
+| Cambiar cuánta XP da un canje o el tiempo de canje | `.env` → `XP_POR_CANJE`, `CANJE_EXPIRACION_MINUTOS` |
+| Cambiar la curva de niveles | `backend/ReSi.Api/Services/ProgresionService.cs` |
+| Aceptar más materiales / cambiar umbral de la IA | `backend/ReSi.Api/Services/Vision/RespuestaVisionParser.cs` |
+| Cambiar cómo se lee el NFC | `mobile/src/lib/nfc.ts` (app) y `Services/CodigoTacho.cs` (backend) |
+| Agregar un endpoint | `Controllers/` + lógica en `Services/` + función en `mobile/src/api/servicios.ts` |
+| Agregar una tabla/campo | `Models/` + `AppDbContext.cs` + nueva migración (`dotnet ef migrations add …`) |
+| Agregar una pantalla en la app | nuevo archivo en `mobile/app/` |
+| Agregar una pestaña inferior | `mobile/app/(tabs)/` + `PESTANAS` en `src/components/TabBar.tsx` |
+| Agregar un avatar 3D | `mobile/assets/models/` + `MODEL_ASSETS` en `Modelo3DViewer.tsx` |

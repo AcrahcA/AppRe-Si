@@ -1,27 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { api } from '../../../src/api/client';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChevronRight, MessageCircle, Send, Settings } from 'lucide-react-native';
+import { gruposApi } from '../../../src/api/servicios';
 import type { GrupoDetalle, Mensaje } from '../../../src/api/types';
+import Encabezado from '../../../src/components/Encabezado';
 import GrupoImagen from '../../../src/components/GrupoImagen';
-import Header from '../../../src/components/Header';
+import { EstadoVacio, Presionable, Texto } from '../../../src/components/ui';
 import { useAuth } from '../../../src/context/AuthContext';
-import { colores } from '../../../src/theme';
+import { colores, espacio, fuentes, radio, TOQUE_MINIMO } from '../../../src/theme';
+
+const COLORES_AUTOR = ['#0E7490', '#B45309', '#7C3AED', '#BE185D', '#15803D', '#8B5A2B'];
+const colorAutor = (id: number) => COLORES_AUTOR[id % COLORES_AUTOR.length];
 
 /** Chat interno del grupo (se actualiza cada 4 s; las notificaciones push llegan aunque la app esté cerrada). */
 export default function GrupoChat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { usuario } = useAuth();
+  const insets = useSafeAreaInsets();
   const [grupo, setGrupo] = useState<GrupoDetalle | null>(null);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const ultimo = useRef<number | null>(null);
   const lista = useRef<FlatList<Mensaje>>(null);
 
   const traerNuevos = useCallback(async () => {
     try {
-      const q = ultimo.current ? `?despuesDe=${ultimo.current}` : '';
-      const nuevos = await api<Mensaje[]>(`/grupos/${id}/mensajes${q}`);
+      const nuevos = await gruposApi.mensajes(id, ultimo.current);
       if (nuevos.length) {
         ultimo.current = nuevos[nuevos.length - 1].id;
         setMensajes((m) => [...m, ...nuevos.filter((n) => !m.some((x) => x.id === n.id))]);
@@ -33,7 +40,7 @@ export default function GrupoChat() {
 
   useFocusEffect(
     useCallback(() => {
-      api<GrupoDetalle>(`/grupos/${id}`).then(setGrupo).catch(() => router.back());
+      gruposApi.detalle(id).then(setGrupo).catch(() => router.back());
     }, [id]),
   );
 
@@ -45,48 +52,72 @@ export default function GrupoChat() {
 
   const enviar = async () => {
     const t = texto.trim();
-    if (!t) return;
+    if (!t || enviando) return;
     setTexto('');
+    setEnviando(true);
     try {
-      await api(`/grupos/${id}/mensajes`, { method: 'POST', body: { texto: t } });
+      await gruposApi.enviar(id, t);
       await traerNuevos();
     } catch {
       setTexto(t);
+    } finally {
+      setEnviando(false);
     }
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#fff' }}>
-      <Header titulo={grupo?.nombre ?? 'Grupo'} atras />
-      <Pressable style={styles.info} onPress={() => router.push(`/grupo/${id}/ajustes`)}>
+    <View style={{ flex: 1 }}>
+      <Encabezado titulo={grupo?.nombre ?? 'Grupo'} subtitulo={grupo ? `${grupo.miembros.length} integrantes` : undefined} atras
+        derecha={
+          <Presionable onPress={() => router.push(`/grupo/${id}/ajustes`)} style={styles.ajustes}
+            accessibilityRole="button" accessibilityLabel="Ajustes del grupo">
+            <Settings size={22} color={colores.textoInverso} />
+          </Presionable>
+        } />
+      <Presionable style={styles.info} onPress={() => router.push(`/grupo/${id}/ajustes`)} accessibilityRole="button"
+        accessibilityLabel="Ver integrantes y ajustes">
         <GrupoImagen imagen={grupo?.imagen ?? null} tamano={40} />
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1}>{grupo?.descripcion || 'Sin descripción'}</Text>
-          <Text style={styles.chico}>{grupo?.miembros.length ?? 0} integrantes · tocá para ver</Text>
-        </View>
-        <Text>⚙️</Text>
-      </Pressable>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+        <Texto variante="chico" color={colores.textoSuave} numberOfLines={1} style={{ flex: 1 }}>
+          {grupo?.descripcion || 'Sin descripción'}
+        </Texto>
+        <ChevronRight size={18} color={colores.textoSuave} />
+      </Presionable>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
         <FlatList
           ref={lista}
           data={mensajes}
           keyExtractor={(m) => String(m.id)}
-          contentContainerStyle={{ padding: 12, gap: 6 }}
+          contentContainerStyle={styles.lista}
           onContentSizeChange={() => lista.current?.scrollToEnd({ animated: true })}
+          ListEmptyComponent={<EstadoVacio icono={MessageCircle} titulo="¡Arranquen la charla!" texto="Mandá el primer mensaje al grupo." />}
           renderItem={({ item }) => {
             const mio = item.autorId === usuario?.id;
             return (
               <View style={[styles.burbuja, mio ? styles.mia : styles.otra]}>
-                {!mio && <Text style={styles.autor}>{item.autor}</Text>}
-                <Text>{item.texto}</Text>
-                <Text style={styles.hora}>{new Date(item.enviadoEn).toLocaleTimeString().slice(0, 5)}</Text>
+                {!mio && <Texto variante="mini" color={colorAutor(item.autorId)}>{item.autor}</Texto>}
+                <Texto variante="cuerpo" color={mio ? colores.textoInverso : colores.texto}>{item.texto}</Texto>
+                <Texto variante="mini" color={mio ? '#D1FAE5' : colores.textoSuave} style={{ alignSelf: 'flex-end' }}>
+                  {new Date(item.enviadoEn).toLocaleTimeString().slice(0, 5)}
+                </Texto>
               </View>
             );
           }}
         />
-        <View style={styles.entrada}>
-          <TextInput style={styles.input} value={texto} onChangeText={setTexto} placeholder="Escribí un mensaje…" multiline maxLength={1000} />
-          <Pressable style={styles.enviar} onPress={enviar}><Text style={{ fontSize: 18 }}>➤</Text></Pressable>
+        <View style={[styles.entrada, { paddingBottom: Math.max(insets.bottom, espacio.sm) }]}>
+          <TextInput
+            style={styles.input}
+            value={texto}
+            onChangeText={setTexto}
+            placeholder="Escribí un mensaje…"
+            placeholderTextColor="#94A3B8"
+            multiline
+            maxLength={1000}
+            accessibilityLabel="Mensaje"
+          />
+          <Presionable onPress={enviar} disabled={!texto.trim() || enviando} style={styles.enviar}
+            accessibilityRole="button" accessibilityLabel="Enviar mensaje">
+            <Send size={20} color={colores.textoInverso} />
+          </Presionable>
         </View>
       </KeyboardAvoidingView>
     </View>
@@ -94,14 +125,26 @@ export default function GrupoChat() {
 }
 
 const styles = StyleSheet.create({
-  info: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderBottomWidth: 1, borderColor: colores.gris },
-  chico: { fontSize: 12, color: colores.textoSuave },
-  burbuja: { maxWidth: '80%', padding: 10, borderRadius: 14 },
-  mia: { alignSelf: 'flex-end', backgroundColor: colores.verde },
-  otra: { alignSelf: 'flex-start', backgroundColor: colores.fondoSuave },
-  autor: { fontSize: 12, fontWeight: '700', color: colores.marronOscuro },
-  hora: { fontSize: 10, color: colores.textoSuave, alignSelf: 'flex-end' },
-  entrada: { flexDirection: 'row', padding: 8, gap: 8, borderTopWidth: 1, borderColor: colores.gris, alignItems: 'flex-end' },
-  input: { flex: 1, backgroundColor: colores.fondoSuave, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, maxHeight: 120 },
-  enviar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colores.verde, alignItems: 'center', justifyContent: 'center' },
+  ajustes: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)' },
+  info: {
+    flexDirection: 'row', alignItems: 'center', gap: espacio.md, paddingHorizontal: espacio.lg, paddingVertical: espacio.sm,
+    backgroundColor: colores.superficie, borderBottomWidth: 1, borderColor: colores.borde,
+  },
+  lista: { padding: espacio.lg, gap: espacio.sm, flexGrow: 1 },
+  burbuja: { maxWidth: '82%', paddingHorizontal: espacio.md, paddingVertical: espacio.sm, borderRadius: radio.lg, gap: 2 },
+  mia: { alignSelf: 'flex-end', backgroundColor: colores.primario, borderBottomRightRadius: 6 },
+  otra: { alignSelf: 'flex-start', backgroundColor: colores.superficie, borderBottomLeftRadius: 6, borderWidth: 1, borderColor: colores.borde },
+  entrada: {
+    flexDirection: 'row', paddingHorizontal: espacio.md, paddingTop: espacio.sm, gap: espacio.sm, alignItems: 'flex-end',
+    backgroundColor: colores.superficie, borderTopWidth: 1, borderColor: colores.borde,
+  },
+  input: {
+    flex: 1, minHeight: TOQUE_MINIMO, maxHeight: 120, backgroundColor: colores.superficieAlt, borderRadius: radio.lg,
+    paddingHorizontal: espacio.lg, paddingVertical: espacio.md, fontFamily: fuentes.cuerpo, fontSize: 16, color: colores.texto,
+    borderWidth: 1, borderColor: colores.borde,
+  },
+  enviar: {
+    width: TOQUE_MINIMO, height: TOQUE_MINIMO, borderRadius: TOQUE_MINIMO / 2, backgroundColor: colores.primario,
+    alignItems: 'center', justifyContent: 'center',
+  },
 });

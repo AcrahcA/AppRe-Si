@@ -1,0 +1,121 @@
+# Historial de actualizaciones de Re Sí! 📝
+
+Registro de **todos los cambios** del código, del más nuevo al más viejo.
+Cada vez que se haga un cambio importante, agregá una entrada arriba de todo con: fecha, versión, autor y qué cambió.
+
+Formato de cada entrada:
+- **Nuevo** → funcionalidades agregadas
+- **Mejorado** → cambios en algo que ya existía
+- **Corregido** → errores arreglados
+- **Seguridad** → cosas relacionadas a claves y datos
+- **Acción necesaria** → lo que cada integrante tiene que hacer después de `git pull`
+
+---
+
+## v2.0 — 2026-12-01 · Rediseño UI/UX, arquitectura, NFC y visión YOLO
+
+### Acción necesaria después de `git pull`
+1. Instalar las dependencias nuevas:
+   ```bash
+   cd mobile && npm install
+   ```
+   ```bash
+   cd admin && npm install
+   ```
+2. Reiniciar Expo limpiando caché: `npx expo start -c`.
+3. **Los archivos `.env` no cambiaron**: no hay variables nuevas.
+4. Para probar el NFC hay que generar un **APK nuevo** (`npm run build:apk`), porque cambió la configuración nativa de NFC en `app.json`.
+
+### Nuevo
+- **Sistema de diseño "Bosque, sol y mar"** (elegido con la skill *ui-ux-pro-max*): verde bosque `#15803D` (reciclaje),
+  ámbar `#F59E0B` (XP y premios), turquesa `#0E7490` (el mar del lobo marino) y marrón `#8B5A2B` (el lobo).
+  Fondo menta en lugar de blanco/gris. Tokens en `mobile/src/theme/tokens.ts`.
+- **Tipografías** Fredoka (títulos) + Nunito (texto), en la app y en el panel.
+- **Íconos Lucide** en toda la app y el panel, **un ícono por pestaña**: Inicio (casa), Avatares (huella),
+  Reciclar (escáner, botón central), Historial (reloj), Grupos (personas). Se quitaron los emojis usados como íconos.
+- **Kit de componentes** en `mobile/src/components/ui/`: Boton (degradado, ícono, carga), Campo (etiqueta visible,
+  ícono, mostrar/ocultar contraseña, error junto al campo), Tarjeta, Chip, Insignia, BarraProgreso animada, Texto,
+  TituloSeccion, Presionable (efecto "squish" + vibración), Aparecer (entrada escalonada), Cargando / EstadoVacio / MensajeError.
+- **Animaciones**: entrada escalonada de tarjetas, botón central "Reciclar" con halo que late, pestaña activa con
+  píldora animada, línea de escaneo mientras la IA analiza, ondas al leer NFC, confeti con íconos al subir de nivel.
+  Todas respetan la opción de accesibilidad **"Reducir movimiento"**.
+- **Encabezado con degradado** verde→turquesa y píldora de XP; **barra inferior** redondeada con etiquetas.
+- **Historial con filtros** (Todos / Por validar / Canjeados / Rechazados) y total de XP ganada.
+- **Inicio** con aviso de recreo en curso (con botón "Reciclar") o minutos para el próximo recreo.
+- **Panel admin rediseñado**: barra lateral con degradado e íconos por sección, tarjetas de estadísticas de colores,
+  gráficos de barras animados, insignias con íconos, buscador, estados vacíos, modales animados y menú para celular.
+- **Capa de servicios** en la app (`mobile/src/api/servicios.ts`): una función tipada por endpoint.
+- **Hooks** `useCarga` (carga + "tirar para actualizar") y `useMovimientoReducido`.
+- **Backend:** `EntregaService` (lógica de entregas fuera del controller), carpeta `Services/Vision/`,
+  `CodigoTacho` (normalización de códigos) y proyecto de **pruebas xUnit** `backend/ReSi.Tests` (8 pruebas).
+- **`/api/health`** ahora informa si la base de datos responde (`baseDeDatos: conectada / sin conexión`), útil con Supabase.
+- `vision-yolo/README.md` y `requirements.txt` para el servicio YOLO local.
+- Documentación nueva: [ESTRUCTURA.md](ESTRUCTURA.md) y este [HISTORIAL.md](HISTORIAL.md).
+
+### Corregido
+- **Lector NFC** (`mobile/src/lib/nfc.ts`):
+  - Sólo pedía tecnología NDEF: los stickers vacíos o con otro formato **nunca se detectaban** y la lectura quedaba
+    esperando para siempre. Ahora acepta NDEF, NfcA, NfcV, IsoDep y Mifare, y si el sticker está vacío usa el **ID del chip**.
+  - Los registros **URL** (los que graba NFC Tools como "URL") se decodificaban como texto y llegaba basura. Ahora se
+    decodifican bien (`resi://tacho/<token>` o `?t=<token>`).
+  - Se agregó **límite de 30 s**, mensajes claros, cancelación de lecturas colgadas y `start()` una sola vez.
+  - Detecta si el NFC está **apagado** y ofrece el botón **Activar NFC** (abre los ajustes); se actualiza solo al volver.
+  - iOS: se habilitó el permiso de lectura NDEF (`includeNdefEntitlement: true` en `app.json`; antes estaba en `false`).
+  - Backend: los códigos se comparan **normalizados** (mayúsculas, sin espacios, `:` ni `-`), así `04:a2:3b` = `04A23B`.
+  - Si el sticker no está vinculado, la app muestra el **"Código leído"** para cargarlo en el panel.
+- **Servicio YOLO local**: el backend envía la foto en el campo `file` pero `vision-yolo/main.py` esperaba `imagen`
+  y su respuesta (`valido`) no era entendida por el backend. Ahora acepta ambos campos y el backend entiende los tres formatos.
+- **Visor 3D**: cada avatar armaba de nuevo el modelo (varios MB) y había varios WebGL abiertos a la vez.
+  Ahora hay **caché** por modelo y los avatares chicos usan ícono 2D; el 3D se usa sólo en tamaños grandes.
+  El **hornero** (sin modelo propio) ya no muestra la mariposa: usa su ícono 2D hasta que tenga modelo.
+- Error de tipos de `react-native-webview` con React 19 en `Modelo3DViewer.tsx`.
+- Botones dentro de filas no se estiraban (`flex`), e ítems informativos aparecían semitransparentes.
+- La subida de fotos fallaba en la versión web (usa `FormData` en web y el uploader nativo en el celular).
+- Las peticiones a la API no tenían tiempo máximo: ahora cortan a los 20 s con un mensaje claro.
+
+### Mejorado (Supabase y robustez)
+- Reintentos automáticos de la conexión a PostgreSQL ante cortes de red (`EnableRetryOnFailure`), pensado para Supabase.
+- Si la base no responde al arrancar, la API explica en el log qué revisar (por ejemplo, proyecto de Supabase pausado).
+- Al arrancar, la API indica si usa el **modelo YOLO remoto** o el **validador simulado**.
+- Los logs de la IA ya no imprimen la URL completa (que incluye la API key).
+- El material detectado se traduce mejor (Plástico PET, Lata de aluminio, Cartón, Papel, Vidrio).
+
+### Seguridad
+- ⚠️ `backend/ReSi.Api/appsettings.Development.json` tenía una **API key real de Roboflow** subida al repositorio
+  (commit del 30/11). Se quitó la sección `Roboflow` de ambos `appsettings` (el código nunca la leía: la clave se toma
+  del `.env`). **Como quedó en el historial de git, hay que regenerar esa API key en Roboflow** y ponerla sólo en el `.env`.
+
+### Eliminado
+- `vision-yolo/__pycache__/` (archivos generados por Python), `vision-yolo/python` (archivo vacío) y el
+  `package-lock.json` vacío de la raíz. Se agregaron `__pycache__/`, `*.pyc` y `.venv/` al `.gitignore`.
+
+---
+
+## v1.2 — 2026-11-30 · Conexión con IA entrenada y modelos 3D *(AcrahcA)*
+
+### Nuevo
+- Conexión del backend con un modelo YOLO entrenado en **Roboflow** (`HttpVisionService` con `api_key` y `confidence`).
+- Servicio local `vision-yolo/` (FastAPI + Ultralytics) con el modelo `yolo26n.pt`.
+- **Avatares en 3D** (`Modelo3DViewer.tsx`) con los modelos `tomatera_cg` y `butterfly` en formato glTF.
+- Subida de fotos con el uploader nativo de Expo (`expo-file-system`).
+- Fotos de la cámara más livianas (calidad 0.45, sin procesamiento).
+
+---
+
+## v1.1 — 2026-11-22 · Supabase y guía de ejecución
+
+### Nuevo
+- Soporte para **Supabase**: variables `POSTGRES_SSL_MODE` y `POSTGRES_MAX_POOL`; la cadena de conexión se arma de forma segura.
+- [GUIA_DE_EJECUCION.md](GUIA_DE_EJECUCION.md): paso a paso completo (instalación, `.env`, base, API, panel, app, APK, NFC).
+
+---
+
+## v1.0 — 2026-11-22 · Estructura inicial
+
+### Nuevo
+- **Backend** ASP.NET Core (.NET 10) + EF Core + PostgreSQL: autenticación JWT, recreos por turno, entregas con IA,
+  canje NFC/QR, banco de XP, 8 niveles de avatar, racha con vidas, grupos con roles y chat con push.
+- **Panel admin** (React + Vite): escuelas, cursos, recreos, tachos con QR imprimible, estudiantes, entregas, avatares y grupos.
+- **App móvil** (Expo SDK 58): bienvenida, login con el **lobo marino animado**, registro en 3 pasos, inicio,
+  avatares, cámara por recreo, canje, historial, grupos y chat.
+- `docker-compose.yml`, `.env.example` por proyecto y `README.md`.

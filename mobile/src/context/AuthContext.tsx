@@ -1,7 +1,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { api, setApiToken, setOnUnauthorized } from '../api/client';
+import { setApiToken, setOnUnauthorized } from '../api/client';
+import { authApi, yoApi } from '../api/servicios';
 import type { AuthResponse, Estudiante } from '../api/types';
 import { registrarPush } from '../lib/push';
 
@@ -44,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (t) {
         setApiToken(t);
         try {
-          setUsuario(await api<Estudiante>('/me'));
+          setUsuario(await yoApi.perfil());
           registrarPush();
         } catch {
           await cerrarSesion();
@@ -64,11 +65,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthCtx = {
     cargando,
     usuario,
-    iniciarSesion: async (username, password) =>
-      guardar(await api<AuthResponse>('/auth/login', { method: 'POST', body: { username, password } })),
-    registrarse: async (datos) => guardar(await api<AuthResponse>('/auth/register', { method: 'POST', body: datos })),
+    iniciarSesion: async (username, password) => guardar(await authApi.login(username.trim(), password)),
+    registrarse: async (datos) => guardar(await authApi.registro(datos)),
     cerrarSesion,
-    refrescarUsuario: async () => setUsuario(await api<Estudiante>('/me')),
+    refrescarUsuario: async () => setUsuario(await yoApi.perfil()),
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

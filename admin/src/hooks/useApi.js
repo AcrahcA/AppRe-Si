@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api } from '../services/api.js';
 
 /** Carga datos de la API y expone recargar(). */
 export function useApi(path) {

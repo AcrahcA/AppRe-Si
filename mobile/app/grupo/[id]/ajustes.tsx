@@ -1,16 +1,18 @@
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { api, subirArchivo } from '../../../src/api/client';
+import { ImagePlus, LogOut, Save, Shield, UserPlus, Users } from 'lucide-react-native';
+import { gruposApi } from '../../../src/api/servicios';
 import type { GrupoDetalle, Miembro } from '../../../src/api/types';
+import Encabezado from '../../../src/components/Encabezado';
 import GrupoImagen, { CATALOGO } from '../../../src/components/GrupoImagen';
-import Header from '../../../src/components/Header';
-import { Boton, Campo, ErrorTexto } from '../../../src/components/Ui';
+import {
+  Aparecer, Boton, Campo, Cargando, Insignia, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
+} from '../../../src/components/ui';
+import { ROLES } from '../../../src/constantes/roles';
 import { useAuth } from '../../../src/context/AuthContext';
-import { colores } from '../../../src/theme';
-
-const ROL = { Creador: '👑 Creador', Administrador: '🛡️ Admin', Miembro: 'Integrante' };
+import { colores, espacio, radio } from '../../../src/theme';
 
 /**
  * Ajustes del grupo con jerarquía:
@@ -26,10 +28,11 @@ export default function AjustesGrupo() {
   const [descripcion, setDescripcion] = useState('');
   const [nuevo, setNuevo] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
-      const d = await api<GrupoDetalle>(`/grupos/${id}`);
+      const d = await gruposApi.detalle(id);
       setG(d);
       setNombre(d.nombre);
       setDescripcion(d.descripcion);
@@ -40,34 +43,43 @@ export default function AjustesGrupo() {
 
   useFocusEffect(useCallback(() => { cargar(); }, [cargar]));
 
-  if (!g) return <Header titulo="Grupo" atras />;
+  if (!g)
+    return (
+      <View style={{ flex: 1 }}>
+        <Encabezado titulo="Ajustes del grupo" atras />
+        <Cargando />
+      </View>
+    );
 
   const soyAdmin = g.miRol !== 'Miembro';
   const puedeEditar = soyAdmin || g.miembrosPuedenEditar;
 
   const ejecutar = async (fn: () => Promise<unknown>) => {
     setError(null);
+    setGuardando(true);
     try {
       await fn();
       await cargar();
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setGuardando(false);
     }
   };
 
   const subirFoto = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 });
     if (r.canceled) return;
-    ejecutar(() => subirArchivo(`/grupos/${id}/imagen`, 'imagen', r.assets[0].uri));
+    ejecutar(() => gruposApi.subirImagen(id, r.assets[0].uri));
   };
 
   const opcionesMiembro = (m: Miembro) => {
     if (!soyAdmin || m.rol === 'Creador' || m.estudianteId === usuario?.id) return;
     Alert.alert(m.nombreCompleto, `@${m.username}`, [
       m.rol === 'Miembro'
-        ? { text: 'Nombrar administrador', onPress: () => ejecutar(() => api(`/grupos/${id}/miembros/${m.estudianteId}/rol`, { method: 'PUT', body: { rol: 'Administrador' } })) }
-        : { text: 'Quitar administrador', onPress: () => ejecutar(() => api(`/grupos/${id}/miembros/${m.estudianteId}/rol`, { method: 'PUT', body: { rol: 'Miembro' } })) },
-      { text: 'Expulsar del grupo', style: 'destructive', onPress: () => ejecutar(() => api(`/grupos/${id}/miembros/${m.estudianteId}`, { method: 'DELETE' })) },
+        ? { text: 'Nombrar administrador', onPress: () => ejecutar(() => gruposApi.cambiarRol(id, m.estudianteId, 'Administrador')) }
+        : { text: 'Quitar administrador', onPress: () => ejecutar(() => gruposApi.cambiarRol(id, m.estudianteId, 'Miembro')) },
+      { text: 'Expulsar del grupo', style: 'destructive', onPress: () => ejecutar(() => gruposApi.quitar(id, m.estudianteId)) },
       { text: 'Cancelar', style: 'cancel' },
     ]);
   };
@@ -80,7 +92,7 @@ export default function AjustesGrupo() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await api(`/grupos/${id}/miembros/${usuario?.id}`, { method: 'DELETE' });
+            await gruposApi.quitar(id, usuario!.id);
             router.replace('/(tabs)/grupos');
           } catch (e: any) {
             setError(e.message);
@@ -89,80 +101,109 @@ export default function AjustesGrupo() {
       },
     ]);
 
+  const rolPropio = ROLES[g.miRol];
+
   return (
-    <View style={{ flex: 1, backgroundColor: '#fff' }}>
-      <Header titulo="Ajustes del grupo" atras />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
-        <View style={{ alignItems: 'center', gap: 6 }}>
-          <GrupoImagen imagen={g.imagen} tamano={90} />
-          <Text style={styles.chico}>Tu rol: {ROL[g.miRol]}</Text>
-        </View>
+    <View style={{ flex: 1 }}>
+      <Encabezado titulo="Ajustes del grupo" subtitulo={g.nombre} atras />
+      <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+        <Aparecer estilo={{ alignItems: 'center', gap: espacio.sm }}>
+          <GrupoImagen imagen={g.imagen} tamano={96} />
+          <Insignia texto={`Tu rol: ${rolPropio.texto}`} icono={rolPropio.icono} color={rolPropio.color} fondo={rolPropio.fondo} />
+        </Aparecer>
 
-        {puedeEditar ? (
-          <>
-            <Campo etiqueta="Nombre" value={nombre} onChangeText={setNombre} />
-            <Campo etiqueta="Descripción" value={descripcion} onChangeText={setDescripcion} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {Object.keys(CATALOGO).map((k) => (
-                <Pressable key={k} onPress={() => ejecutar(() => api(`/grupos/${id}`, { method: 'PUT', body: { imagen: `catalogo:${k}` } }))}>
-                  <GrupoImagen imagen={`catalogo:${k}`} tamano={40} />
-                </Pressable>
-              ))}
-            </View>
-            <Boton titulo="Subir foto desde el celular" variante="secundario" onPress={subirFoto} />
-            <Boton titulo="Guardar cambios" onPress={() => ejecutar(() => api(`/grupos/${id}`, { method: 'PUT', body: { nombre, descripcion } }))} />
-          </>
-        ) : (
-          <>
-            <Text style={{ fontSize: 22, textAlign: 'center' }}>{g.nombre}</Text>
-            <Text style={{ textAlign: 'center' }}>{g.descripcion}</Text>
-          </>
-        )}
-
-        {soyAdmin && (
-          <View style={styles.fila}>
-            <Text style={{ flex: 1 }}>Integrantes pueden editar nombre y foto</Text>
-            <Switch
-              value={g.miembrosPuedenEditar}
-              onValueChange={(v) => ejecutar(() => api(`/grupos/${id}/permisos`, { method: 'PUT', body: { miembrosPuedenEditar: v } }))}
-            />
-          </View>
-        )}
+        <Tarjeta estilo={{ gap: espacio.md }}>
+          {puedeEditar ? (
+            <>
+              <Campo etiqueta="Nombre" value={nombre} onChangeText={setNombre} />
+              <Campo etiqueta="Descripción" value={descripcion} onChangeText={setDescripcion} />
+              <Texto variante="chico" color={colores.textoSuave}>Imagen</Texto>
+              <View style={styles.catalogo}>
+                {Object.entries(CATALOGO).map(([k, c]) => (
+                  <Presionable key={k} accessibilityRole="button" accessibilityLabel={`Usar imagen ${c.nombre}`}
+                    onPress={() => ejecutar(() => gruposApi.editar(id, { imagen: `catalogo:${k}` }))}
+                    style={[styles.opcionImagen, g.imagen === `catalogo:${k}` && { borderColor: colores.primario }]}>
+                    <GrupoImagen imagen={`catalogo:${k}`} tamano={44} />
+                  </Presionable>
+                ))}
+              </View>
+              <Boton titulo="Subir foto del celular" icono={ImagePlus} variante="fantasma" onPress={subirFoto} anchoCompleto />
+              <Boton titulo="Guardar cambios" icono={Save} cargando={guardando} anchoCompleto
+                onPress={() => ejecutar(() => gruposApi.editar(id, { nombre, descripcion }))} />
+            </>
+          ) : (
+            <>
+              <Texto variante="h2" centrado>{g.nombre}</Texto>
+              <Texto variante="cuerpo" color={colores.textoSuave} centrado>{g.descripcion || 'Sin descripción'}</Texto>
+            </>
+          )}
+        </Tarjeta>
 
         {soyAdmin && (
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-            <View style={{ flex: 1 }}>
-              <Campo etiqueta="Agregar integrante (usuario)" value={nuevo} onChangeText={setNuevo} autoCapitalize="none" />
+          <Tarjeta estilo={{ gap: espacio.md }}>
+            <TituloSeccion titulo="Administración" icono={Shield} color={colores.secundario} />
+            <View style={styles.permiso}>
+              <Texto variante="chico" style={{ flex: 1 }}>Los integrantes pueden editar nombre y foto</Texto>
+              <Switch
+                value={g.miembrosPuedenEditar}
+                onValueChange={(v) => ejecutar(() => gruposApi.permisos(id, v))}
+                trackColor={{ true: colores.primarioClaro, false: colores.bordeFuerte }}
+                thumbColor={colores.superficie}
+                accessibilityLabel="Permitir que los integrantes editen el grupo"
+              />
             </View>
-            <Boton
-              titulo="+"
-              estilo={{ minWidth: 0, width: 52 }}
-              onPress={() => ejecutar(async () => { await api(`/grupos/${id}/miembros`, { method: 'POST', body: { username: nuevo } }); setNuevo(''); })}
-            />
-          </View>
+            <View style={styles.agregar}>
+              <View style={{ flex: 1 }}>
+                <Campo etiqueta="Agregar integrante (usuario)" icono={UserPlus} value={nuevo} onChangeText={setNuevo}
+                  autoCapitalize="none" autoCorrect={false} />
+              </View>
+              <Boton titulo="Sumar" tamano="chico" estilo={{ minHeight: 48 }} deshabilitado={!nuevo.trim()}
+                onPress={() => ejecutar(async () => { await gruposApi.agregar(id, nuevo.trim()); setNuevo(''); })} />
+            </View>
+          </Tarjeta>
         )}
 
-        <ErrorTexto texto={error} />
+        <MensajeError texto={error} />
 
-        <Text style={{ fontSize: 18, marginTop: 8 }}>Integrantes ({g.miembros.length})</Text>
-        {g.miembros.map((m) => (
-          <Pressable key={m.estudianteId} style={styles.fila} onPress={() => opcionesMiembro(m)}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '600' }}>{m.nombreCompleto}{m.estudianteId === usuario?.id ? ' (vos)' : ''}</Text>
-              <Text style={styles.chico}>@{m.username}</Text>
-            </View>
-            <Text style={styles.chico}>{ROL[m.rol]}</Text>
-          </Pressable>
-        ))}
-        {soyAdmin && <Text style={styles.chico}>Tocá un integrante para cambiar su rol o expulsarlo.</Text>}
+        <TituloSeccion titulo={`Integrantes (${g.miembros.length})`} icono={Users} />
+        {g.miembros.map((m, i) => {
+          const rol = ROLES[m.rol];
+          const gestionable = soyAdmin && m.rol !== 'Creador' && m.estudianteId !== usuario?.id;
+          return (
+            <Aparecer key={m.estudianteId} indice={i}>
+              <Presionable style={styles.miembro} atenuar={false} disabled={!gestionable} vibrar={gestionable} onPress={() => opcionesMiembro(m)}
+                accessibilityRole={gestionable ? 'button' : undefined} accessibilityLabel={`${m.nombreCompleto}, ${rol.texto}`}>
+                <View style={styles.inicial}>
+                  <Texto variante="h3" color={colores.primarioOscuro}>{m.nombreCompleto[0]?.toUpperCase()}</Texto>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Texto variante="cuerpoFuerte">{m.nombreCompleto}{m.estudianteId === usuario?.id ? ' (vos)' : ''}</Texto>
+                  <Texto variante="mini" color={colores.textoSuave}>@{m.username}</Texto>
+                </View>
+                <Insignia texto={rol.texto} icono={rol.icono} color={rol.color} fondo={rol.fondo} />
+              </Presionable>
+            </Aparecer>
+          );
+        })}
+        {soyAdmin && (
+          <Texto variante="mini" color={colores.textoSuave} centrado>Tocá un integrante para cambiar su rol o expulsarlo.</Texto>
+        )}
 
-        {g.miRol !== 'Creador' && <Boton titulo="Salir del grupo" variante="peligro" onPress={salir} />}
+        {g.miRol !== 'Creador' && <Boton titulo="Salir del grupo" icono={LogOut} variante="peligro" onPress={salir} anchoCompleto />}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  chico: { fontSize: 12, color: colores.textoSuave },
-  fila: { flexDirection: 'row', alignItems: 'center', backgroundColor: colores.fondoSuave, padding: 12, borderRadius: 14, gap: 10 },
+  contenido: { padding: espacio.lg, gap: espacio.md, paddingBottom: espacio.xxxl },
+  catalogo: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.sm },
+  opcionImagen: { borderWidth: 3, borderColor: 'transparent', borderRadius: 28, padding: 2 },
+  permiso: { flexDirection: 'row', alignItems: 'center', gap: espacio.md, minHeight: 48 },
+  agregar: { flexDirection: 'row', alignItems: 'flex-end', gap: espacio.sm },
+  miembro: {
+    flexDirection: 'row', alignItems: 'center', gap: espacio.md, padding: espacio.md, minHeight: 64,
+    backgroundColor: colores.superficie, borderRadius: radio.lg, borderWidth: 1, borderColor: colores.borde,
+  },
+  inicial: { width: 40, height: 40, borderRadius: 20, backgroundColor: colores.primarioSuave, alignItems: 'center', justifyContent: 'center' },
 });

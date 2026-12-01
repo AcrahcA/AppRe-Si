@@ -1,8 +1,9 @@
+import { Ban, CircleCheck, CirclePause, Info, Printer, QrCode, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { api } from '../api.js';
-import { accion, useApi } from '../components/useApi.js';
-import { Badge, Cabecera, Estado, Modal } from '../components/Ui.jsx';
+import { api } from '../services/api.js';
+import { accion, useApi } from '../hooks/useApi.js';
+import { Badge, Boton, Cabecera, Estado, Modal, Vacio } from '../components/Ui.jsx';
 
 /** Muestra el QR imprimible para pegar en el tacho físico. */
 export function TachoQr({ tacho, onClose }) {
@@ -16,7 +17,7 @@ export function TachoQr({ tacho, onClose }) {
         <code>{tacho.qrCodigo}</code>
         <p className="muted">Token NFC para grabar en el sticker: <code>{tacho.nfcToken}</code></p>
       </div>
-      <button className="btn primary no-print" onClick={() => window.print()}>Imprimir</button>
+      <Boton variante="primary" icono={Printer} className="btn primary no-print" onClick={() => window.print()}>Imprimir</Boton>
     </Modal>
   );
 }
@@ -34,8 +35,8 @@ export default function Tachos() {
 
   return (
     <>
-      <Cabecera titulo="Tachos inteligentes" />
-      <p className="muted">Para crear tachos entrá a la escuela correspondiente.</p>
+      <Cabecera titulo="Tachos inteligentes" icono={Trash2} subtitulo="Validación presencial por NFC o código QR" />
+      <p className="muted" style={{ marginBottom: 12 }}><Info size={16} style={{ verticalAlign: -3 }} /> Para crear tachos entrá a la escuela correspondiente.</p>
       <Estado cargando={cargando && !data} error={error} />
       <div className="card">
         <table>
@@ -48,16 +49,17 @@ export default function Tachos() {
                 <td><code>{t.nfcToken}</code></td>
                 <td><code>{t.qrCodigo}</code></td>
                 <td className="num">{t.canjes}</td>
-                <td>{t.activo ? <Badge tipo="ok">Activo</Badge> : <Badge>Inactivo</Badge>}</td>
+                <td>{t.activo ? <Badge tipo="ok" icono={CircleCheck}>Activo</Badge> : <Badge icono={CirclePause}>Inactivo</Badge>}</td>
                 <td className="acciones">
-                  <button className="btn small" onClick={() => setQr(t)}>QR</button>
-                  <button className="btn small" onClick={() => regenerar(t)}>Regenerar</button>
-                  <button className="btn small danger" onClick={() => baja(t)}>Baja</button>
+                  <Boton small icono={QrCode} onClick={() => setQr(t)}>QR</Boton>
+                  <Boton small icono={RefreshCw} onClick={() => regenerar(t)}>Regenerar</Boton>
+                  <Boton small variante="danger" icono={Ban} onClick={() => baja(t)}>Baja</Boton>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {data?.length === 0 && <Vacio icono={Trash2} texto="No hay tachos todavía." />}
       </div>
       {qr && <TachoQr tacho={qr} onClose={() => setQr(null)} />}
     </>

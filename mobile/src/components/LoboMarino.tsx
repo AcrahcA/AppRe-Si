@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse, G, Line, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 
 /**
  * Logo de Re Sí: lobo marino 2D marroncito e interactivo.
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
   burbuja: {
     position: 'absolute',
     zIndex: 2,
-    backgroundColor: '#fff',
+    backgroundColor: colores.superficie,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 14,
@@ -239,5 +239,5 @@ const styles = StyleSheet.create({
     borderColor: colores.marron,
     maxWidth: 180,
   },
-  burbujaTexto: { color: colores.marronOscuro, fontWeight: '700' },
+  burbujaTexto: { color: colores.marronOscuro, fontFamily: fuentes.cuerpoExtra, fontSize: 14 },
 });

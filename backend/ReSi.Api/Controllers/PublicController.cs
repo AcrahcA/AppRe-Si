@@ -21,6 +21,14 @@ public class PublicController(AppDbContext db) : ControllerBase
     public async Task<List<AvatarDto>> Avatares() =>
         (await db.Avatares.Where(a => a.Activo).OrderBy(a => a.Id).ToListAsync()).Select(a => a.ToDto()).ToList();
 
+    /// <summary>Estado de la API y de la conexión a la base (útil para detectar un Supabase pausado).</summary>
     [HttpGet("/api/health")]
-    public object Health() => new { ok = true, hora = DateTime.UtcNow };
+    public async Task<IActionResult> Health(CancellationToken ct)
+    {
+        bool baseOk;
+        try { baseOk = await db.Database.CanConnectAsync(ct); }
+        catch { baseOk = false; }
+        var cuerpo = new { ok = baseOk, baseDeDatos = baseOk ? "conectada" : "sin conexión", hora = DateTime.UtcNow };
+        return baseOk ? Ok(cuerpo) : StatusCode(StatusCodes.Status503ServiceUnavailable, cuerpo);
+    }
 }

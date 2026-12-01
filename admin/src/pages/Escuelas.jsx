@@ -1,8 +1,9 @@
+import { CircleCheck, CirclePause, Pencil, Plus, Save, School, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api.js';
-import { accion, useApi } from '../components/useApi.js';
-import { Badge, Cabecera, Estado, Modal } from '../components/Ui.jsx';
+import { api } from '../services/api.js';
+import { accion, useApi } from '../hooks/useApi.js';
+import { Badge, Boton, Cabecera, Estado, Modal, Vacio } from '../components/Ui.jsx';
 
 export default function Escuelas() {
   const { data, error, cargando, recargar } = useApi('/admin/escuelas');
@@ -27,10 +28,10 @@ export default function Escuelas() {
 
   return (
     <>
-      <Cabecera titulo="Escuelas">
-        <button className="btn primary" onClick={() => setForm({ nombre: '', direccion: '', activa: true })}>
-          + Nueva escuela
-        </button>
+      <Cabecera titulo="Escuelas" icono={School} subtitulo="Instituciones adheridas, sus cursos, recreos y tachos">
+        <Boton variante="primary" icono={Plus} onClick={() => setForm({ nombre: '', direccion: '', activa: true })}>
+          Nueva escuela
+        </Boton>
       </Cabecera>
       <Estado cargando={cargando && !data} error={error} />
       <div className="card">
@@ -46,15 +47,16 @@ export default function Escuelas() {
                 <td className="num">{e.cursos}</td>
                 <td className="num">{e.recreos}</td>
                 <td className="num">{e.tachos}</td>
-                <td>{e.activa ? <Badge tipo="ok">Activa</Badge> : <Badge>Inactiva</Badge>}</td>
+                <td>{e.activa ? <Badge tipo="ok" icono={CircleCheck}>Activa</Badge> : <Badge icono={CirclePause}>Inactiva</Badge>}</td>
                 <td className="acciones">
-                  <button className="btn small" onClick={() => setForm(e)}>Editar</button>
-                  <button className="btn small danger" onClick={() => borrar(e.id)}>Borrar</button>
+                  <Boton small icono={Pencil} onClick={() => setForm(e)}>Editar</Boton>
+                  <Boton small variante="danger" icono={Trash2} onClick={() => borrar(e.id)}>Borrar</Boton>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {data?.length === 0 && <Vacio icono={School} texto="Todavía no hay escuelas. Creá la primera." />}
       </div>
       {form && (
         <Modal titulo={form.id ? 'Editar escuela' : 'Nueva escuela'} onClose={() => setForm(null)}>
@@ -64,7 +66,7 @@ export default function Escuelas() {
             <label className="check">
               <input type="checkbox" checked={form.activa} onChange={(e) => setForm({ ...form, activa: e.target.checked })} /> Activa
             </label>
-            <button className="btn primary">Guardar</button>
+            <Boton variante="primary" icono={Save}>Guardar</Boton>
           </form>
         </Modal>
       )}

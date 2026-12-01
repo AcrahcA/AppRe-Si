@@ -1,11 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ComponentType, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system/legacy';
 import { WebView } from 'react-native-webview';
+import { colores } from '../theme';
+
+// Los tipos de react-native-webview 14 no coinciden con React 19: se tipa el componente a mano.
+const VistaWeb = WebView as unknown as ComponentType<any>;
+
+/** Avatares que tienen modelo 3D propio. El resto se dibuja en 2D (ver AvatarArt). */
+export type ClaveModelo = 'tomate' | 'mariposa';
+export const tieneModelo3D = (clave: string): clave is ClaveModelo => clave === 'tomate' || clave === 'mariposa';
 
 interface Props {
-  clave: 'tomate' | 'mariposa';
+  clave: ClaveModelo;
   etapa: number;
   tamano: number;
   onPressModelo?: () => void;
@@ -17,7 +25,7 @@ interface ModelBundle {
   textures: Record<string, number>;
 }
 
-const MODEL_ASSETS: Record<'tomate' | 'mariposa', ModelBundle> = {
+const MODEL_ASSETS: Record<ClaveModelo, ModelBundle> = {
   tomate: {
     gltf: require('../../assets/models/tomatera_cg/scene.gltf'),
     bin: require('../../assets/models/tomatera_cg/scene.bin'),
@@ -53,7 +61,25 @@ async function descargarAssetBase64(mod: number): Promise<string> {
   });
 }
 
-async function construirGltfEmbebido(clave: 'tomate' | 'mariposa'): Promise<string> {
+/**
+ * Caché en memoria: el glTF embebido (varios MB en base64) se arma UNA sola vez por modelo,
+ * aunque haya varios avatares en pantalla o se vuelva a entrar a la pestaña.
+ */
+const cacheModelos = new Map<ClaveModelo, Promise<string>>();
+
+function obtenerGltfEmbebido(clave: ClaveModelo): Promise<string> {
+  let p = cacheModelos.get(clave);
+  if (!p) {
+    p = construirGltfEmbebido(clave).catch((e) => {
+      cacheModelos.delete(clave); // permitir reintentar si falló
+      throw e;
+    });
+    cacheModelos.set(clave, p);
+  }
+  return p;
+}
+
+async function construirGltfEmbebido(clave: ClaveModelo): Promise<string> {
   const bundle = MODEL_ASSETS[clave];
 
   const gltfAsset = Asset.fromModule(bundle.gltf);
@@ -89,7 +115,7 @@ async function construirGltfEmbebido(clave: 'tomate' | 'mariposa'): Promise<stri
 }
 
 export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: Props) {
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<any>(null);
   const [gltfPayload, setGltfPayload] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -100,7 +126,7 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
 
     (async () => {
       try {
-        const embebido = await construirGltfEmbebido(clave);
+        const embebido = await obtenerGltfEmbebido(clave);
         if (activo) setGltfPayload(embebido);
       } catch (e: any) {
         console.warn('[Modelo3DViewer]', clave, e);
@@ -279,14 +305,14 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
   if (!gltfPayload) {
     return (
       <View style={[styles.box, styles.center, { width: tamano, height: tamano }]}>
-        <Text style={styles.errTxt}>Cargando...</Text>
+        <ActivityIndicator color={colores.primario} />
       </View>
     );
   }
 
   return (
     <View style={[styles.box, { width: tamano, height: tamano }]}>
-      <WebView
+      <VistaWeb
         ref={webRef}
         originWhitelist={['*']}
         source={{ html }}
@@ -294,7 +320,7 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
         javaScriptEnabled
         domStorageEnabled
         scrollEnabled={false}
-        onMessage={(ev) => {
+        onMessage={(ev: any) => {
           try {
             const data = JSON.parse(ev.nativeEvent.data);
             if (data.type === 'tap') onPressModelo?.();
@@ -313,5 +339,5 @@ const styles = StyleSheet.create({
   box: { overflow: 'hidden', backgroundColor: 'transparent' },
   center: { alignItems: 'center', justifyContent: 'center' },
   webview: { flex: 1, backgroundColor: 'transparent' },
-  errTxt: { fontSize: 10, color: '#222', textAlign: 'center', fontWeight: '600' },
+  errTxt: { fontSize: 10, color: colores.textoSuave, textAlign: 'center', fontWeight: '600' },
 });

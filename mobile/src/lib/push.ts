@@ -1,9 +1,9 @@
 import { Platform } from 'react-native';
-import Constants, { ExecutionEnvironment } from 'expo-constants';
+import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import { api } from '../api/client';
+import { yoApi } from '../api/servicios';
 
-export const esExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+import { esExpoGo } from './entorno';
 
 /**
  * Registra el token de notificaciones push en el backend.
@@ -34,7 +34,7 @@ export async function registrarPush() {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
     if (!projectId) return;
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
-    await api('/me/push-token', { method: 'PUT', body: { token: data } });
+    await yoApi.pushToken(data);
   } catch (e) {
     console.warn('No se pudo registrar push', e);
   }

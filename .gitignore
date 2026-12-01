@@ -22,3 +22,9 @@ obj/
 # Varios
 .DS_Store
 *.log
+
+# Python (vision-yolo)
+__pycache__/
+*.pyc
+.venv/
+venv/

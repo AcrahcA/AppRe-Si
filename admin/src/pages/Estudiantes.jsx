@@ -1,7 +1,8 @@
+import { Ban, CircleCheck, Flame, Heart, KeyRound, Search, Users, Zap } from 'lucide-react';
 import { useState } from 'react';
-import { api, TURNOS } from '../api.js';
-import { accion, useApi } from '../components/useApi.js';
-import { Badge, Cabecera, Estado } from '../components/Ui.jsx';
+import { api, TURNOS } from '../services/api.js';
+import { accion, useApi } from '../hooks/useApi.js';
+import { Badge, Boton, Cabecera, Estado, Vacio } from '../components/Ui.jsx';
 
 export default function Estudiantes() {
   const [buscar, setBuscar] = useState('');
@@ -15,10 +16,10 @@ export default function Estudiantes() {
 
   return (
     <>
-      <Cabecera titulo="Estudiantes">
+      <Cabecera titulo="Estudiantes" icono={Users} subtitulo="Alumnos registrados en la app">
         <form className="row" onSubmit={(e) => { e.preventDefault(); setFiltro(buscar); }}>
-          <input placeholder="Buscar por nombre o usuario" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
-          <button className="btn">Buscar</button>
+          <div className="buscar"><Search size={18} /><input placeholder="Buscar por nombre o usuario" aria-label="Buscar estudiante" value={buscar} onChange={(e) => setBuscar(e.target.value)} /></div>
+          <Boton icono={Search}>Buscar</Boton>
         </form>
       </Cabecera>
       <Estado cargando={cargando && !data} error={error} />
@@ -33,20 +34,21 @@ export default function Estudiantes() {
                 <td>{e.escuela}</td>
                 <td>{e.curso}</td>
                 <td>{TURNOS[e.turno]}</td>
-                <td className="num">{e.xpBanco}</td>
+                <td className="num"><Badge tipo="warn" icono={Zap}>{e.xpBanco}</Badge></td>
                 <td className="num">{e.totalReciclajes}</td>
-                <td className="num">{e.rachaActual} 🔥 / {e.vidasRacha} ❤️</td>
-                <td>{e.activo ? <Badge tipo="ok">Activo</Badge> : <Badge tipo="bad">Suspendido</Badge>}</td>
+                <td className="num"><Badge tipo="warn" icono={Flame}>{e.rachaActual}</Badge> <Badge tipo="bad" icono={Heart}>{e.vidasRacha}</Badge></td>
+                <td>{e.activo ? <Badge tipo="ok" icono={CircleCheck}>Activo</Badge> : <Badge tipo="bad" icono={Ban}>Suspendido</Badge>}</td>
                 <td className="acciones">
-                  <button className="btn small" onClick={() => resetear(e)}>Contraseña</button>
-                  <button className="btn small" onClick={() => accion(() => api(`/admin/estudiantes/${e.id}/activo?valor=${!e.activo}`, { method: 'PUT' }), recargar)}>
+                  <Boton small icono={KeyRound} onClick={() => resetear(e)}>Contraseña</Boton>
+                  <Boton small variante={e.activo ? 'danger' : ''} icono={e.activo ? Ban : CircleCheck} onClick={() => accion(() => api(`/admin/estudiantes/${e.id}/activo?valor=${!e.activo}`, { method: 'PUT' }), recargar)}>
                     {e.activo ? 'Suspender' : 'Reactivar'}
-                  </button>
+                  </Boton>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {data?.length === 0 && <Vacio icono={Users} texto="No se encontraron estudiantes." />}
       </div>
     </>
   );
