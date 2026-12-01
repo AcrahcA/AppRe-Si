@@ -23,6 +23,8 @@ Formato de cada entrada:
 - Se mantiene el caché del modelo (se arma una sola vez). Sólo en la versión web, donde el visor 3D no funciona,
   se muestra un ícono de respaldo.
 - Se quitó el último emoji que quedaba (en una frase del lobo marino).
+- Los modelos 3D ahora también se ven en la **versión web** (`npx expo start --web`): el visor usa un iframe en el
+  navegador y `fetch` para leer los modelos. En el celular sigue funcionando igual (WebView).
 
 ---
 

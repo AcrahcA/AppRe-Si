@@ -1,5 +1,4 @@
-import { Platform, View } from 'react-native';
-import { Bird, Bug, Sprout } from 'lucide-react-native';
+import { View } from 'react-native';
 import Modelo3DViewer, { type ClaveModelo } from './Modelo3DViewer';
 
 /** Colores de fondo y de detalle de cada avatar (derivados de la paleta de marca). */
@@ -22,8 +21,6 @@ function modeloDe(clave: string): ClaveModelo {
   return clave === 'tomate' ? 'tomate' : 'mariposa';
 }
 
-/** Ícono de respaldo SÓLO para la versión web, donde el visor 3D (WebView) no funciona. */
-const RESPALDO_WEB = { tomate: Sprout, mariposa: Bug, hornero: Bird } as const;
 
 /**
  * Avatar del alumno dibujado SIEMPRE con su modelo 3D interactivo (se puede girar y tocar).
@@ -42,8 +39,7 @@ export default function AvatarArt({
   fondo?: boolean;
   onPressModelo?: () => void;
 }) {
-  const { color, tinta } = COLORES[clave] ?? GENERICO;
-  const Respaldo = RESPALDO_WEB[clave as keyof typeof RESPALDO_WEB] ?? Sprout;
+  const { color } = COLORES[clave] ?? GENERICO;
 
   return (
     <View
@@ -58,11 +54,7 @@ export default function AvatarArt({
         overflow: 'hidden',
       }}
     >
-      {Platform.OS === 'web' ? (
-        <Respaldo size={tamano * 0.5} color={tinta} strokeWidth={1.8} />
-      ) : (
-        <Modelo3DViewer clave={modeloDe(clave)} etapa={etapa} tamano={tamano} onPressModelo={onPressModelo} />
-      )}
+      <Modelo3DViewer clave={modeloDe(clave)} etapa={etapa} tamano={tamano} onPressModelo={onPressModelo} />
     </View>
   );
 }

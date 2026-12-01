@@ -424,7 +424,7 @@ El panel admin todavía usa la paleta anterior (`admin/src/styles.css`).
 se puede girar y tocar) en todas las pantallas: inicio, avatares, registro y celebración.
 - `tomate` → `assets/models/tomatera_cg/` · `mariposa` y `hornero` (sin modelo propio todavía) → `assets/models/butterfly/`.
 - El modelo se arma una sola vez gracias al caché de `Modelo3DViewer.tsx`.
-- Sólo en la **versión web** (donde el WebView no funciona) se muestra un ícono de respaldo.
+- También funciona en la **versión web**: ahí el visor se muestra dentro de un iframe.
 
 Para sumar un modelo nuevo: agregá la carpeta en `assets/models/`, registrala en `MODEL_ASSETS` (`Modelo3DViewer.tsx`)
 y mapeá la clave en `modeloDe()` (`AvatarArt.tsx`).

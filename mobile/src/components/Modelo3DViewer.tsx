@@ -1,5 +1,5 @@
 import { ComponentType, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system/legacy';
 import { WebView } from 'react-native-webview';
@@ -51,11 +51,27 @@ function mimeDesdeRuta(uri: string): string {
   return 'application/octet-stream';
 }
 
+const esWeb = Platform.OS === 'web';
+
+/** En web no existe expo-file-system: se lee el asset con fetch. */
+async function leerTexto(uri: string): Promise<string> {
+  if (esWeb) return (await fetch(uri)).text();
+  return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
+}
+
+async function leerBase64Web(uri: string): Promise<string> {
+  const bytes = new Uint8Array(await (await fetch(uri)).arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 async function descargarAssetBase64(mod: number): Promise<string> {
   const asset = Asset.fromModule(mod);
   await asset.downloadAsync();
   const uri = asset.localUri || asset.uri;
   if (!uri) throw new Error('Asset sin URI local');
+  if (esWeb) return leerBase64Web(uri);
   return FileSystem.readAsStringAsync(uri, {
     encoding: FileSystem.EncodingType.Base64,
   });
@@ -87,9 +103,7 @@ async function construirGltfEmbebido(clave: ClaveModelo): Promise<string> {
   const gltfUri = gltfAsset.localUri || gltfAsset.uri;
   if (!gltfUri) throw new Error('No se encontró scene.gltf');
 
-  const gltfTexto = await FileSystem.readAsStringAsync(gltfUri, {
-    encoding: FileSystem.EncodingType.UTF8,
-  });
+  const gltfTexto = await leerTexto(gltfUri);
   const gltfJson = JSON.parse(gltfTexto);
 
   if (Array.isArray(gltfJson.buffers) && gltfJson.buffers.length > 0) {
@@ -306,6 +320,16 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
     return (
       <View style={[styles.box, styles.center, { width: tamano, height: tamano }]}>
         <ActivityIndicator color={colores.primario} />
+      </View>
+    );
+  }
+
+  // En la versión web se usa un iframe (react-native-webview no funciona en el navegador)
+  if (esWeb) {
+    return (
+      <View style={[styles.box, { width: tamano, height: tamano }]}>
+        {/* @ts-ignore: elemento HTML nativo, sólo existe en web */}
+        <iframe title={`Modelo 3D ${clave}`} srcDoc={html} style={{ border: 0, width: '100%', height: '100%', background: 'transparent' }} />
       </View>
     );
   }
