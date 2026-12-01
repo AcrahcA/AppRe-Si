@@ -135,7 +135,9 @@ mobile/
 ├── app.json / eas.json       Configuración de Expo y de los builds (APK)
 ├── metro.config.js           Permite empaquetar modelos 3D (.gltf / .bin)
 ├── .env.example              EXPO_PUBLIC_API_URL
-├── assets/                   Ícono, splash y modelos 3D (assets/models/<modelo>/scene.gltf)
+├── assets/                   Ícono, splash y modelos 3D (assets/models/<modelo>/scene.gltf + license.txt)
+├── herramientas/
+│   └── optimizar_modelos.py  Optimiza modelos glTF (texturas, datos sin uso, materiales, orientación)
 ├── app/                      PANTALLAS (expo-router: cada archivo es una ruta)
 │   ├── _layout.tsx              raíz: fuentes, sesión (AuthProvider) y navegación
 │   ├── index.tsx                redirige a bienvenida o a las pestañas
@@ -158,7 +160,9 @@ mobile/
     │   ├── client.ts               cliente HTTP base (timeouts, errores, subida de fotos)
     │   ├── servicios.ts            una función tipada por endpoint (authApi, entregasApi, gruposApi…)
     │   └── types.ts                tipos de los datos de la API
-    ├── context/AuthContext.tsx  sesión del alumno (token en SecureStore)
+    ├── context/
+    │   ├── AuthContext.tsx         sesión del alumno (token en SecureStore)
+    │   └── PreferenciasContext.tsx preferencias visuales (forma del avatar), guardadas en el celular
     ├── hooks/
     │   ├── useCarga.ts             carga datos al enfocar la pantalla + "tirar para actualizar"
     │   └── useMovimientoReducido.ts respeta la opción de accesibilidad "Reducir movimiento"
@@ -166,7 +170,9 @@ mobile/
     │   ├── nfc.ts                  lectura de stickers NFC (texto, URI o ID del chip)
     │   ├── push.ts                 registro de notificaciones push
     │   └── entorno.ts              detecta Expo Go / web
-    ├── constantes/roles.ts      cómo se muestra cada rol de grupo
+    ├── constantes/
+    │   ├── roles.ts             cómo se muestra cada rol de grupo
+    │   └── creditos.ts          créditos de los modelos 3D (los exige la licencia CC BY)
     └── components/
         ├── ui/                     KIT DE COMPONENTES BASE (usar siempre estos)
         │   ├── Boton, Campo, Tarjeta, Chip/Insignia, BarraProgreso, Texto, TituloSeccion
@@ -175,7 +181,8 @@ mobile/
         │   ├── ContadorAnimado        números que cuentan hasta su valor (XP, racha…)
         │   ├── Esqueleto              placeholders con brillo mientras carga
         │   └── Estados                Cargando, EstadoVacio, MensajeError
-        ├── Encabezado.tsx          barra superior turquesa oscuro + píldora de XP
+        ├── Encabezado.tsx          parte superior sin barra: botón de perfil/volver + píldora de XP
+        ├── SelectorForma.tsx       elegir ver el avatar en círculo, cuadrado o rectángulo
         ├── FondoOrganico.tsx       hojas flotantes decorativas (bienvenida / login)
         ├── SegmentosNivel.tsx      los 8 niveles que se llenan uno por uno
         ├── TabBar.tsx              barra inferior con íconos y botón central "Reciclar"

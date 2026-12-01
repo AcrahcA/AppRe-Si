@@ -8,6 +8,8 @@ import { yoApi } from '../../src/api/servicios';
 import AvatarArt from '../../src/components/AvatarArt';
 import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
 import SegmentosNivel from '../../src/components/SegmentosNivel';
+import SelectorForma from '../../src/components/SelectorForma';
+import { usePreferencias } from '../../src/context/PreferenciasContext';
 import {
   Aparecer, BarraProgreso, Boton, ContadorAnimado, EsqueletoPantalla, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../../src/components/ui';
@@ -57,6 +59,7 @@ function DiaRacha({ dia, hecho, indice }: { dia: string; hecho: boolean; indice:
 /** Pantalla de inicio (diseño 2): avatar, nivel, recreo, progreso diario, racha y totales. */
 export default function Inicio() {
   const { datos: d, error, cargando, refrescando, recargar } = useCarga(yoApi.dashboard);
+  const { formaAvatar } = usePreferencias();
 
   if (!d)
     return (
@@ -70,13 +73,10 @@ export default function Inicio() {
   const progresoEtapa = av
     ? ((av.nivel - 1) % 2 + (av.xpParaSiguiente ? av.xpEnNivel / av.xpParaSiguiente : 1)) / 2
     : 0;
-  const nombre = d.estudiante.nombreCompleto.split(' ')[0];
 
   return (
     <View style={{ flex: 1 }}>
       <Encabezado
-        titulo={`¡Hola, ${nombre}!`}
-        subtitulo={`${d.estudiante.escuela} · ${d.estudiante.curso}`}
         derecha={<PildoraXp xp={d.estudiante.xpBanco} onPress={() => router.navigate('/(tabs)/avatares')} />}
       />
       <ScrollView
@@ -85,15 +85,28 @@ export default function Inicio() {
       >
         {av && (
           <Aparecer>
-            <Presionable onPress={() => router.navigate('/(tabs)/avatares')} style={styles.heroe} escala={0.98}
-              accessibilityRole="button" accessibilityLabel={`${av.avatar.nombre}, nivel ${av.nivel}. Ver avatares`}>
-              <View style={styles.heroeArte}>
-                <AvatarArt clave={av.avatar.clave} etapa={av.etapa} tamano={170} />
+            <View style={styles.heroe}>
+              <View style={styles.heroeCabecera}>
+                <Texto variante="mini" color="#B8D9D5" style={styles.heroeEtiqueta}>TU AVATAR · GIRALO CON EL DEDO</Texto>
+                <SelectorForma sobreOscuro />
               </View>
-              <View style={styles.heroeTitulo}>
-                <Texto variante="h1" color={colores.acento}>{av.avatar.nombre}</Texto>
-                <ChevronRight size={22} color={colores.acento} />
+              {/* El modelo 3D NO va dentro de un botón: así se puede arrastrar y tocar */}
+              <View style={[styles.marco, formaAvatar === 'circulo' ? styles.marcoCirculo : styles.marcoRect,
+                formaAvatar === 'rectangulo' && { alignSelf: 'stretch' }]}>
+                <AvatarArt
+                  clave={av.avatar.clave}
+                  etapa={av.etapa}
+                  forma={formaAvatar}
+                  tamano={formaAvatar === 'circulo' ? 220 : formaAvatar === 'cuadrado' ? 250 : 270}
+                />
               </View>
+              <Presionable onPress={() => router.navigate('/(tabs)/avatares')} style={styles.heroeTitulo}
+                accessibilityRole="button" accessibilityLabel={`${av.avatar.nombre}, nivel ${av.nivel}. Ver mis avatares`}>
+                <View style={styles.fila}>
+                  <Texto variante="h1" color={colores.acento}>{av.avatar.nombre}</Texto>
+                  <ChevronRight size={22} color={colores.acento} />
+                </View>
+              </Presionable>
               <View style={styles.filaNivel}>
                 <Texto variante="h3" color={colores.textoInverso}>Nivel {av.nivel}</Texto>
                 <SegmentosNivel nivel={av.nivel} sobreOscuro />
@@ -105,7 +118,7 @@ export default function Inicio() {
                 <BarraProgreso valor={av.completo ? 1 : progresoEtapa} alto={10} fondo="rgba(255,255,255,0.14)"
                   etiqueta="Progreso de la etapa" />
               </View>
-            </Presionable>
+            </View>
           </Aparecer>
         )}
 
@@ -211,8 +224,13 @@ const styles = StyleSheet.create({
     alignItems: 'center', gap: espacio.sm, padding: espacio.xl, borderRadius: radio.xl,
     backgroundColor: colores.primario, ...sombras.media,
   },
-  heroeArte: { padding: 6, borderRadius: 999, backgroundColor: colores.fondo, borderWidth: 4, borderColor: colores.acento },
-  heroeTitulo: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  heroeCabecera: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: espacio.sm },
+  heroeEtiqueta: { flex: 1, letterSpacing: 1 },
+  marco: { backgroundColor: colores.fondo, borderWidth: 4, borderColor: colores.acento, overflow: 'hidden', alignItems: 'center' },
+  marcoCirculo: { borderRadius: 999 },
+  marcoRect: { borderRadius: radio.lg + 4 },
+  heroeTitulo: { minHeight: 48, justifyContent: 'center' },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   filaNivel: { flexDirection: 'row', alignItems: 'center', gap: espacio.md, alignSelf: 'stretch' },
   recreo: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
   recreoIcono: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

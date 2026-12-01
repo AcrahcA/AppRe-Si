@@ -1,6 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { almacen } from '../lib/almacen';
 import { setApiToken, setOnUnauthorized } from '../api/client';
 import { authApi, yoApi } from '../api/servicios';
 import type { AuthResponse, Estudiante } from '../api/types';
@@ -8,12 +7,7 @@ import { registrarPush } from '../lib/push';
 
 const KEY = 'resi_token';
 
-// SecureStore no existe en web: se usa localStorage como respaldo
-const store = {
-  get: (k: string) => (Platform.OS === 'web' ? Promise.resolve(globalThis.localStorage?.getItem(k) ?? null) : SecureStore.getItemAsync(k)),
-  set: (k: string, v: string) => (Platform.OS === 'web' ? Promise.resolve(globalThis.localStorage?.setItem(k, v)) : SecureStore.setItemAsync(k, v)),
-  del: (k: string) => (Platform.OS === 'web' ? Promise.resolve(globalThis.localStorage?.removeItem(k)) : SecureStore.deleteItemAsync(k)),
-};
+const store = { get: almacen.leer, set: almacen.guardar, del: almacen.borrar };
 
 interface AuthCtx {
   cargando: boolean;

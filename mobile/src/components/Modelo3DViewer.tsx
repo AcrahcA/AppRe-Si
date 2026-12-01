@@ -15,7 +15,12 @@ export const tieneModelo3D = (clave: string): clave is ClaveModelo => clave === 
 interface Props {
   clave: ClaveModelo;
   etapa: number;
+  /** Ancho del visor (y alto, si no se indica `alto`). */
   tamano: number;
+  /** Alto del visor para formas rectangulares. */
+  alto?: number;
+  /** Aire alrededor del modelo (1 = justo). En marcos circulares conviene más, porque se recortan las esquinas. */
+  margen?: number;
   onPressModelo?: () => void;
 }
 
@@ -128,7 +133,8 @@ async function construirGltfEmbebido(clave: ClaveModelo): Promise<string> {
   return JSON.stringify(gltfJson);
 }
 
-export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: Props) {
+export default function Modelo3DViewer({ clave, etapa, tamano, alto, margen = 1.06, onPressModelo }: Props) {
+  const altoFinal = alto ?? tamano;
   const webRef = useRef<any>(null);
   const [gltfPayload, setGltfPayload] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -155,7 +161,8 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
 
   const escalaEtapa = useMemo(() => {
     const clamped = Math.max(1, Math.min(4, etapa));
-    return 0.85 + (clamped - 1) * 0.12;
+    // Crece con la etapa, pero en la etapa 4 el modelo sigue entrando completo en el encuadre
+    return 0.88 + (clamped - 1) * 0.04;
   }, [etapa]);
 
   const html = useMemo(() => {
@@ -200,7 +207,10 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
   const height = window.innerHeight || 160;
 
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.01, 100);
-  camera.position.set(0, 0.35, 3.0);
+  // Dirección de la cámara: de frente y apenas desde arriba. La distancia se calcula al cargar el modelo.
+  const DIRECCION = new THREE.Vector3(0, 0.35, 3.0).normalize();
+  camera.position.copy(DIRECCION).multiplyScalar(3.0);
+  camera.lookAt(0, 0, 0);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -245,6 +255,35 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
       obj.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
       pivot.add(obj);
 
+      // ENCUADRE AUTOMÁTICO como cilindro: el modelo gira sobre su eje vertical, así que se mide
+      // su radio horizontal (r) y su media altura (h) reales, y la cámara se aleja lo justo para que el
+      // modelo de la etapa 4 entre completo en cualquier ángulo de giro y en cualquier forma de marco.
+      pivot.updateMatrixWorld(true);
+      let r = 0, h = 0;
+      const v = new THREE.Vector3();
+      obj.traverse(function (n) {
+        const pos = n.isMesh && n.geometry && n.geometry.attributes.position;
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(n.matrixWorld);
+          r = Math.max(r, Math.hypot(v.x, v.z));
+          h = Math.max(h, Math.abs(v.y));
+        }
+      });
+      const k = 0.999 / ${escalaEtapa}; // medidas de la etapa 4
+      r = (r || 1) * k; h = (h || 1) * k;
+      const fovV = THREE.MathUtils.degToRad(camera.fov);
+      const fovH = 2 * Math.atan(Math.tan(fovV / 2) * camera.aspect);
+      const distancia = Math.max(
+        h / Math.tan(fovV / 2) + r, // alto: el borde más cercano del cilindro se ve más grande
+        r / Math.sin(fovH / 2)       // ancho: silueta del cilindro
+      ) * ${margen};
+      camera.position.copy(DIRECCION).multiplyScalar(distancia);
+      camera.near = distancia / 100;
+      camera.far = distancia * 4;
+      camera.updateProjectionMatrix();
+      camera.lookAt(0, 0, 0);
+
       if (gltf.animations && gltf.animations.length > 0) {
         mixer = new THREE.AnimationMixer(obj);
         gltf.animations.forEach(function (clip) { mixer.clipAction(clip).play(); });
@@ -257,7 +296,11 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
     }
   );
 
-  let dragging = false, moved = false, prevX = 0, prevY = 0, velY = 0.01;
+  let dragging = false, moved = false, prevX = 0, prevY = 0, velY = 0;
+  // Vaivén suave alrededor de la mejor pose en lugar de girar sin parar:
+  // así la mariposa nunca queda de canto y la tomatera no muestra sus hojas planas de costado.
+  const VAIVEN = 0.35;
+  let tiempo = 0;
   const dom = renderer.domElement;
 
   dom.addEventListener('pointerdown', function (e) {
@@ -289,13 +332,24 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
     const dt = clock.getDelta();
     if (mixer) mixer.update(dt);
     if (!dragging) {
-      pivot.rotation.y += velY;
-      velY *= 0.96;
-      if (Math.abs(velY) < 0.004) velY = 0.004;
+      tiempo += dt;
+      if (Math.abs(velY) > 0.002) {
+        // inercia después de arrastrar
+        pivot.rotation.y += velY;
+        velY *= 0.92;
+      } else {
+        // vuelve despacio a la mejor pose y se balancea
+        velY = 0;
+        const objetivo = Math.sin(tiempo * 0.8) * VAIVEN;
+        const actual = pivot.rotation.y;
+        const dif = Math.atan2(Math.sin(objetivo - actual), Math.cos(objetivo - actual));
+        pivot.rotation.y = actual + dif * 0.04;
+        pivot.rotation.x += (0 - pivot.rotation.x) * 0.04;
+      }
     }
     if (pulse > 0) {
       pulse = Math.max(0, pulse - dt * 2.5);
-      pivot.scale.setScalar(1 + Math.sin(pulse * Math.PI) * 0.2);
+      pivot.scale.setScalar(1 + Math.sin(pulse * Math.PI) * 0.08);
     } else {
       pivot.scale.setScalar(1);
     }
@@ -306,11 +360,11 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
 </script>
 </body>
 </html>`;
-  }, [gltfPayload, escalaEtapa]);
+  }, [gltfPayload, escalaEtapa, margen]);
 
   if (errorMsg) {
     return (
-      <View style={[styles.box, styles.center, { width: tamano, height: tamano }]}>
+      <View style={[styles.box, styles.center, { width: tamano, height: altoFinal }]}>
         <Text style={styles.errTxt} numberOfLines={3}>{errorMsg}</Text>
       </View>
     );
@@ -318,7 +372,7 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
 
   if (!gltfPayload) {
     return (
-      <View style={[styles.box, styles.center, { width: tamano, height: tamano }]}>
+      <View style={[styles.box, styles.center, { width: tamano, height: altoFinal }]}>
         <ActivityIndicator color={colores.primario} />
       </View>
     );
@@ -327,7 +381,7 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
   // En la versión web se usa un iframe (react-native-webview no funciona en el navegador)
   if (esWeb) {
     return (
-      <View style={[styles.box, { width: tamano, height: tamano }]}>
+      <View style={[styles.box, { width: tamano, height: altoFinal }]}>
         {/* @ts-ignore: elemento HTML nativo, sólo existe en web */}
         <iframe title={`Modelo 3D ${clave}`} srcDoc={html} style={{ border: 0, width: '100%', height: '100%', background: 'transparent' }} />
       </View>
@@ -335,7 +389,7 @@ export default function Modelo3DViewer({ clave, etapa, tamano, onPressModelo }: 
   }
 
   return (
-    <View style={[styles.box, { width: tamano, height: tamano }]}>
+    <View style={[styles.box, { width: tamano, height: altoFinal }]}>
       <VistaWeb
         ref={webRef}
         originWhitelist={['*']}

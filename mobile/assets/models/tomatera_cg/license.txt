@@ -9,3 +9,8 @@ Model License:
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Tomatera Cg" (https://sketchfab.com/3d-models/tomatera-cg-5c50f9f9e9e24fe3b0c65c459cd452bd) by Gnomotario (https://sketchfab.com/Gnomon_Mayor) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Modificaciones (ReSí!, diciembre 2026):
+Este modelo fue modificado para la app ReSí!: texturas optimizadas (1024 px), datos sin uso eliminados
+y, en la mariposa, material sin metalizado, emisión moderada y orientación de presentación.
+Los cambios se generan con mobile/herramientas/optimizar_modelos.py.

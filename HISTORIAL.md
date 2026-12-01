@@ -12,6 +12,53 @@ Formato de cada entrada:
 
 ---
 
+## v2.4 — 2026-12-01 · Avatares centrados, forma elegible y encabezado sin barra
+
+### Nuevo
+- **Forma del avatar a elección**: en Inicio y en Avatares hay una botonera para ver el modelo 3D en
+  **círculo**, **cuadrado** o **rectángulo completo** (todo el ancho). La elección se guarda en el celular
+  (`src/context/PreferenciasContext.tsx`, `src/components/SelectorForma.tsx`).
+- En **Inicio** el avatar ya no está dentro de un botón: se puede **girar con el dedo y tocar** igual que en
+  Avatares. Para ir a la colección se toca el nombre del avatar.
+
+### Mejorado
+- **Encuadre automático del visor 3D**: mide el alto y el radio reales del modelo y aleja la cámara lo justo para
+  que entre **completo y centrado** en cualquier ángulo de giro y en cualquier forma de marco. Arregla la
+  **mariposa** de las tarjetas chicas, que salía cortada y descentrada.
+- **Encabezado sin barra verde**: arriba sólo quedan el botón de **perfil** y la píldora de **XP**
+  (o el botón de volver). En las demás pantallas el título va como texto sobre el fondo claro.
+- En "Por desbloquear" el botón "BLOQUEADO" se cambió por un candado, así el nombre del avatar no se corta.
+
+### Corregido
+- En modo rectángulo el visor no aparecía porque no se llegaba a medir el ancho al cambiar de forma.
+
+---
+
+## v2.3 — 2026-12-01 · Modelos 3D optimizados y mejorados
+
+### Mejorado
+- **Tomatera: 2,26 MB → 0,49 MB (−78 %)**, con el mismo aspecto. Texturas de 2048 a 1024 px (el modelo se muestra
+  a menos de 200 px), *alpha bleeding* en las hojas para que no aparezcan halos blancos al reducir, PNG con paleta
+  de 256 colores y se quitaron coordenadas UV que ningún material usaba. Como el visor embebe el modelo en cada
+  avatar, ahora carga más rápido y usa mucha menos memoria.
+- **Mariposa**: se veía "plana" porque el material brillaba solo (emisión al 100 %) e ignoraba la luz; ahora tiene
+  emisión moderada y sin metalizado, así se ve el volumen de las alas. Se quitó la lámpara que sobraba de la
+  exportación y se le dio una pose de 3/4 con las alas abiertas.
+- **Visor 3D**: la cámara ahora apunta al centro del modelo (antes la tomatera quedaba cortada abajo) y en lugar
+  de girar sin parar hace un vaivén suave alrededor de la mejor pose (la mariposa ya no queda de canto).
+  Arrastrar y tocar siguen funcionando.
+
+### Corregido
+- La mariposa original tenía **4 errores** según el validador oficial de glTF (Khronos) en su animación.
+  Ahora los dos modelos pasan el validador **sin errores ni avisos**.
+
+### Nuevo
+- `mobile/herramientas/optimizar_modelos.py`: script que aplica estas optimizaciones (sirve para modelos nuevos).
+- **Créditos de los modelos 3D** en la pantalla Perfil y en el README, y nota de modificaciones en cada
+  `license.txt`, como exige la licencia CC BY 4.0 de Sketchfab.
+
+---
+
 ## v2.2 — 2026-12-01 · Vuelven los modelos 3D en todos los avatares
 
 ### Corregido

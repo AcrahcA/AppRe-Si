@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { View } from 'react-native';
+import type { FormaAvatar } from '../context/PreferenciasContext';
+import { radio } from '../theme';
 import Modelo3DViewer, { type ClaveModelo } from './Modelo3DViewer';
 
 /** Colores de fondo y de detalle de cada avatar (derivados de la paleta de marca). */
@@ -24,37 +27,58 @@ function modeloDe(clave: string): ClaveModelo {
 
 /**
  * Avatar del alumno dibujado SIEMPRE con su modelo 3D interactivo (se puede girar y tocar).
- * El glTF se arma una sola vez por modelo gracias al caché de Modelo3DViewer.
+ * El visor encuadra el modelo solo, así entra completo y centrado en cualquier forma:
+ * - circulo: tamano × tamano, redondo.
+ * - cuadrado: tamano × tamano, esquinas redondeadas.
+ * - rectangulo: ocupa todo el ancho disponible y `tamano` de alto.
  */
 export default function AvatarArt({
   clave,
   etapa,
   tamano = 160,
   fondo = true,
+  forma = 'circulo',
   onPressModelo,
 }: {
   clave: string;
   etapa: number;
   tamano?: number;
   fondo?: boolean;
+  forma?: FormaAvatar;
   onPressModelo?: () => void;
 }) {
   const { color } = COLORES[clave] ?? GENERICO;
+  const [ancho, setAncho] = useState(0);
+  const rect = forma === 'rectangulo';
+  const anchoFinal = rect ? ancho : tamano;
 
   return (
     <View
-      accessibilityLabel={`Avatar ${clave}, etapa ${etapa}`}
+      accessibilityLabel={`Avatar ${clave}, etapa ${etapa}. Arrastralo para girarlo.`}
+      // se mide siempre: si se mide sólo en rectángulo, al cambiar de forma el evento puede no llegar
+      onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}
       style={{
-        width: tamano,
+        width: rect ? '100%' : tamano,
         height: tamano,
-        borderRadius: tamano / 2,
+        borderRadius: forma === 'circulo' ? tamano / 2 : radio.lg,
         backgroundColor: fondo ? color + '55' : 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
       }}
     >
-      <Modelo3DViewer clave={modeloDe(clave)} etapa={etapa} tamano={tamano} onPressModelo={onPressModelo} />
+      {anchoFinal > 0 && (
+        <Modelo3DViewer
+          // al cambiar de forma o tamaño se vuelve a crear el visor para recalcular el encuadre
+          key={`${forma}-${anchoFinal}x${tamano}`}
+          clave={modeloDe(clave)}
+          etapa={etapa}
+          tamano={anchoFinal}
+          alto={tamano}
+          margen={forma === 'circulo' ? 1.1 : 1.04}
+          onPressModelo={onPressModelo}
+        />
+      )}
     </View>
   );
 }

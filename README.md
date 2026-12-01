@@ -425,10 +425,35 @@ se puede girar y tocar) en todas las pantallas: inicio, avatares, registro y cel
 - `tomate` → `assets/models/tomatera_cg/` · `mariposa` y `hornero` (sin modelo propio todavía) → `assets/models/butterfly/`.
 - El modelo se arma una sola vez gracias al caché de `Modelo3DViewer.tsx`.
 - También funciona en la **versión web**: ahí el visor se muestra dentro de un iframe.
+- El visor apunta la cámara al centro del modelo y hace un **vaivén suave** alrededor de la mejor pose
+  (no gira sin parar, así la mariposa nunca queda de canto). Se puede arrastrar para girarlo y tocar para que "salte".
 
-Para sumar un modelo nuevo: agregá la carpeta en `assets/models/`, registrala en `MODEL_ASSETS` (`Modelo3DViewer.tsx`)
-y mapeá la clave en `modeloDe()` (`AvatarArt.tsx`).
+**Modelos optimizados** (`mobile/herramientas/optimizar_modelos.py`):
+
+| Modelo | Antes | Después | Cambios |
+|---|---|---|---|
+| Tomatera | 2,26 MB | 0,49 MB | Texturas 2048→1024 px con *alpha bleeding* (sin halos), PNG con paleta, UV sin uso eliminadas |
+| Mariposa | 0,20 MB | 0,20 MB | Sin emisión al 100 % ni metalizado (ahora tiene volumen), sin lámpara sobrante, pose de 3/4, animación corregida (tenía 4 errores del validador glTF) |
+
+Los dos pasan el validador oficial de Khronos sin errores. Para optimizar un modelo nuevo descargado de Sketchfab:
+
+```bash
+python3 mobile/herramientas/optimizar_modelos.py <carpeta_con_los_originales> <carpeta_de_salida>
+```
+
+(requiere `pip install pillow numpy`; el script tiene una sección por modelo que se puede copiar para uno nuevo).
+
+Para sumar un modelo nuevo: agregá la carpeta en `assets/models/`, registrala en `MODEL_ASSETS` (`Modelo3DViewer.tsx`),
+mapeá la clave en `modeloDe()` (`AvatarArt.tsx`) y agregá sus créditos en `src/constantes/creditos.ts`.
 La `clave` de cada avatar se edita en el panel admin.
+
+### Créditos de los modelos 3D (CC BY 4.0)
+
+La licencia exige nombrar a los autores e indicar que los modelos se modificaron. Los créditos se muestran en la
+pantalla **Perfil** de la app y están en cada `license.txt`:
+
+- "[Tomatera Cg](https://sketchfab.com/3d-models/tomatera-cg-5c50f9f9e9e24fe3b0c65c459cd452bd)" de Gnomotario — CC BY 4.0, modificado.
+- "[Butterfly](https://sketchfab.com/3d-models/butterfly-9e17d5737d564d2e92338c80c8324b78)" de Erina eka syaharani — CC BY 4.0, modificado.
 
 ### El logo (lobo marino)
 

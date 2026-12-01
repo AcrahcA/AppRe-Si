@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRight, MessageCircle, Send, Settings } from 'lucide-react-native';
 import { gruposApi } from '../../../src/api/servicios';
 import type { GrupoDetalle, Mensaje } from '../../../src/api/types';
-import Encabezado from '../../../src/components/Encabezado';
+import Encabezado, { BotonEncabezado } from '../../../src/components/Encabezado';
 import GrupoImagen from '../../../src/components/GrupoImagen';
 import { EstadoVacio, Presionable, Texto } from '../../../src/components/ui';
 import { useAuth } from '../../../src/context/AuthContext';
@@ -70,10 +70,9 @@ export default function GrupoChat() {
     <View style={{ flex: 1 }}>
       <Encabezado titulo={grupo?.nombre ?? 'Grupo'} subtitulo={grupo ? `${grupo.miembros.length} integrantes` : undefined} atras
         derecha={
-          <Presionable onPress={() => router.push(`/grupo/${id}/ajustes`)} style={styles.ajustes}
-            accessibilityRole="button" accessibilityLabel="Ajustes del grupo">
-            <Settings size={22} color={colores.textoInverso} />
-          </Presionable>
+          <BotonEncabezado onPress={() => router.push(`/grupo/${id}/ajustes`)} etiqueta="Ajustes del grupo">
+            <Settings size={22} color={colores.primario} />
+          </BotonEncabezado>
         } />
       <Presionable style={styles.info} onPress={() => router.push(`/grupo/${id}/ajustes`)} accessibilityRole="button"
         accessibilityLabel="Ver integrantes y ajustes">
@@ -126,7 +125,6 @@ export default function GrupoChat() {
 }
 
 const styles = StyleSheet.create({
-  ajustes: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)' },
   info: {
     flexDirection: 'row', alignItems: 'center', gap: espacio.md, paddingHorizontal: espacio.lg, paddingVertical: espacio.sm,
     backgroundColor: colores.superficie, borderBottomWidth: 1, borderColor: colores.borde,

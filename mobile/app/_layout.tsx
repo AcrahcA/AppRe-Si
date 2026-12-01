@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Buenard_400Regular, Buenard_600SemiBold, Buenard_700Bold } from '@expo-google-fonts/buenard';
 import { Arimo_400Regular, Arimo_500Medium, Arimo_600SemiBold, Arimo_700Bold } from '@expo-google-fonts/arimo';
 import { AuthProvider } from '../src/context/AuthContext';
+import { PreferenciasProvider } from '../src/context/PreferenciasContext';
 import { colores } from '../src/theme';
 
 export default function RootLayout() {
@@ -20,7 +21,8 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StatusBar style="light" />
+        <PreferenciasProvider>
+        <StatusBar style="dark" />
         <Stack
           screenOptions={{
             headerShown: false,
@@ -31,6 +33,7 @@ export default function RootLayout() {
           <Stack.Screen name="bienvenida" options={{ animation: 'fade' }} />
           <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
         </Stack>
+        </PreferenciasProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

@@ -6,6 +6,8 @@ import type { Avatar, AvatarColeccion } from '../../src/api/types';
 import AvatarArt, { colorAvatar, tintaAvatar } from '../../src/components/AvatarArt';
 import Celebracion from '../../src/components/Celebracion';
 import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
+import SelectorForma from '../../src/components/SelectorForma';
+import { usePreferencias } from '../../src/context/PreferenciasContext';
 import {
   Aparecer, BarraProgreso, Boton, EsqueletoPantalla, Insignia, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../../src/components/ui';
@@ -19,17 +21,26 @@ function TarjetaAbierta({ av, xpBanco, ocupado, onInvertir, onActivar }: {
   onInvertir: (xp: number) => void; onActivar: () => void;
 }) {
   const tinta = tintaAvatar(av.avatar.clave);
+  const { formaAvatar } = usePreferencias();
   const progreso = av.completo ? 1 : (av.etapa - 1 + ((av.nivel - 1) % 2 + av.xpEnNivel / Math.max(1, av.xpParaSiguiente)) / 2) / 4;
   return (
     <Tarjeta estilo={[styles.abierta, { borderColor: tinta }]}>
-      <View style={[styles.franja, { backgroundColor: colorAvatar(av.avatar.clave) }]} />
       <View style={styles.cabeceraAbierta}>
         <View style={{ flex: 1, gap: espacio.xs }}>
           <Insignia texto={`Clase: ${av.avatar.clase}`} color={colores.textoInverso} fondo={tinta} />
           <Texto variante="h1" color={tinta}>{av.avatar.nombre}</Texto>
           {av.esActivo && <Insignia texto="En tu inicio" icono={Star} color={colores.acentoOscuro} fondo={colores.acentoSuave} />}
         </View>
-        <AvatarArt clave={av.avatar.clave} etapa={av.etapa} tamano={130} />
+        <SelectorForma />
+      </View>
+      {/* Modelo 3D grande y centrado, con la forma que eligió el alumno */}
+      <View style={[styles.arte, formaAvatar === 'rectangulo' && { alignSelf: 'stretch' }]}>
+        <AvatarArt
+          clave={av.avatar.clave}
+          etapa={av.etapa}
+          forma={formaAvatar}
+          tamano={formaAvatar === 'circulo' ? 210 : formaAvatar === 'cuadrado' ? 230 : 240}
+        />
       </View>
 
       <View style={styles.filaNivel}>
@@ -128,8 +139,7 @@ export default function Avatares() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Encabezado titulo="Elegí tu personaje" subtitulo="Invertí tu XP para hacerlos evolucionar"
-        derecha={<PildoraXp xp={datos?.xpBanco ?? '–'} />} />
+      <Encabezado derecha={<PildoraXp xp={datos?.xpBanco ?? '–'} />} />
       {!datos ? (
         cargando ? <EsqueletoPantalla tarjetas={3} /> : <View style={{ padding: espacio.lg }}><MensajeError texto={error} onReintentar={recargar} /></View>
       ) : (
@@ -137,6 +147,10 @@ export default function Avatares() {
           contentContainerStyle={styles.contenido}
           refreshControl={<RefreshControl refreshing={refrescando} onRefresh={recargar} colors={[colores.primario]} />}
         >
+          <View>
+            <Texto variante="h1" accessibilityRole="header">Elegí tu personaje</Texto>
+            <Texto variante="chico" color={colores.textoSuave}>Invertí tu XP para hacerlos evolucionar</Texto>
+          </View>
           {datos.coleccion.map((av, i) => (
             <Aparecer key={av.id} indice={i}>
               {seleccionado === av.id ? (
@@ -167,11 +181,17 @@ export default function Avatares() {
                     <AvatarArt clave={a.clave} etapa={4} tamano={76} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Texto variante="h3" color={colores.textoSuave}>{a.nombre}</Texto>
+                    <Texto variante="h3" color={colores.textoSuave} numberOfLines={1}>{a.nombre}</Texto>
                     <Texto variante="mini" color={colores.textoSuave}>{a.costoDesbloqueo} XP para desbloquear</Texto>
                   </View>
-                  <Boton titulo={alcanza ? 'Desbloquear' : 'Bloqueado'} icono={alcanza ? Unlock : Lock} tamano="chico"
-                    variante={alcanza ? 'acento' : 'contorno'} deshabilitado={!alcanza} onPress={() => desbloquear(a)} />
+                  {alcanza ? (
+                    <Boton titulo="Abrir" icono={Unlock} tamano="chico" variante="acento" onPress={() => desbloquear(a)}
+                      etiquetaAccesible={`Desbloquear ${a.nombre} por ${a.costoDesbloqueo} XP`} />
+                  ) : (
+                    <View style={styles.candado} accessibilityLabel={`${a.nombre} bloqueado`}>
+                      <Lock size={20} color={colores.textoSuave} />
+                    </View>
+                  )}
                 </View>
               </Aparecer>
             );
@@ -187,7 +207,11 @@ export default function Avatares() {
 const styles = StyleSheet.create({
   contenido: { padding: espacio.lg, gap: espacio.md, paddingBottom: espacio.xxxl },
   abierta: { gap: espacio.sm, borderWidth: 2, overflow: 'hidden' },
-  franja: { position: 'absolute', top: 0, right: 0, width: 180, height: 180, borderBottomLeftRadius: 180, opacity: 0.35 },
+  arte: { alignSelf: 'center', marginVertical: espacio.xs },
+  candado: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: colores.borde, backgroundColor: colores.superficie,
+  },
   cabeceraAbierta: { flexDirection: 'row', alignItems: 'center', gap: espacio.sm },
   filaNivel: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
   nivel: { paddingHorizontal: espacio.lg, paddingVertical: espacio.xs, borderRadius: radio.md },
