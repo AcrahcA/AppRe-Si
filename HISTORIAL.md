@@ -12,6 +12,32 @@ Formato de cada entrada:
 
 ---
 
+## v2.5 — 2026-12-01 · Limpieza de claves del historial de GitHub
+
+### Seguridad
+- Se **reescribió el historial de git** con `git filter-repo` para borrar la API key de Roboflow que se había
+  subido el 30/11 en `backend/ReSi.Api/appsettings.Development.json`. En ese commit ahora dice
+  `CLAVE_ELIMINADA_POR_SEGURIDAD`. Se revisó todo el historial: no hay otras claves (lo demás son textos de ejemplo).
+- También se quitó de los mensajes de commit el enlace a la sesión de Claude Code.
+- Los archivos actuales del proyecto **no cambiaron** (el árbol de archivos es idéntico); sólo cambiaron los
+  identificadores de los commits.
+
+### Acción necesaria (MUY IMPORTANTE)
+1. **Regenerar la API key de Roboflow** (en Roboflow → Settings → API Keys) y poner la nueva sólo en el `.env`.
+   El repo es público y la clave estuvo visible desde el 30/11: hay que darla por comprometida.
+2. **Todos los que tengan el proyecto clonado** tienen que actualizar así (NO hacer `git pull` ni `git push`
+   con la copia vieja, porque volvería a subir la clave):
+   ```bash
+   git fetch origin
+   git reset --hard origin/claude/charming-euler-lasiaj
+   ```
+   (antes guardar aparte cualquier cambio sin subir), o directamente volver a clonar el repositorio.
+3. GitHub todavía puede mostrar el commit viejo `9d329d9` si alguien entra con su identificador exacto.
+   Para que lo borre del todo, pedirlo a GitHub Support ("Remove sensitive data / cached views") indicando el
+   repositorio `AcrahcA/AppRe-Si` y el commit `9d329d9a778be27913f47dcecae5addcb9fbc26d`.
+
+---
+
 ## v2.4 — 2026-12-01 · Avatares centrados, forma elegible y encabezado sin barra
 
 ### Nuevo
