@@ -12,7 +12,9 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": {}
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://appre-si.onrender.com"
+      }
     },
     "production": {
       "android": { "buildType": "app-bundle" }
