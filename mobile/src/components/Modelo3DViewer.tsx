@@ -36,14 +36,12 @@ interface Props {
 
 interface ModelBundle {
   gltf: number;
-  bin: number;
   textures: Record<string, number>;
 }
 
 const MODEL_ASSETS: Record<ClaveGltf, ModelBundle> = {
   tomate: {
     gltf: require('../../assets/models/tomatera_cg/scene.gltf'),
-    bin: require('../../assets/models/tomatera_cg/scene.bin'),
     textures: {
       'tomate_baseColor.jpeg': require('../../assets/models/tomatera_cg/textures/tomate_baseColor.jpeg'),
       'tomatera_baseColor.png': require('../../assets/models/tomatera_cg/textures/tomatera_baseColor.png'),
@@ -51,7 +49,6 @@ const MODEL_ASSETS: Record<ClaveGltf, ModelBundle> = {
   },
   mariposa: {
     gltf: require('../../assets/models/butterfly/scene.gltf'),
-    bin: require('../../assets/models/butterfly/scene.bin'),
     textures: {
       'mat1_baseColor.jpeg': require('../../assets/models/butterfly/textures/mat1_baseColor.jpeg'),
     },
@@ -92,6 +89,23 @@ async function descargarAssetBase64(mod: number): Promise<string> {
   });
 }
 
+async function leerBinDesdeGltfUri(gltfUri: string, gltfJson: any): Promise<string> {
+  const nombreBin =
+    typeof gltfJson?.buffers?.[0]?.uri === 'string' && !gltfJson.buffers[0].uri.startsWith('data:')
+      ? gltfJson.buffers[0].uri.split('/').pop() || 'scene.bin'
+      : 'scene.bin';
+
+  const binUri = gltfUri.replace(/[^/?#]+(\?[^#]*)?$/, `${nombreBin}$1`);
+
+  if (esWeb || binUri.startsWith('http://') || binUri.startsWith('https://')) {
+    return leerBase64Web(binUri);
+  }
+
+  return FileSystem.readAsStringAsync(binUri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+}
+
 /**
  * Caché en memoria: el glTF embebido (varios MB en base64) se arma UNA sola vez por modelo,
  * aunque haya varios avatares en pantalla o se vuelva a entrar a la pestaña.
@@ -122,7 +136,7 @@ async function construirGltfEmbebido(clave: ClaveGltf): Promise<string> {
   const gltfJson = JSON.parse(gltfTexto);
 
   if (Array.isArray(gltfJson.buffers) && gltfJson.buffers.length > 0) {
-    const binB64 = await descargarAssetBase64(bundle.bin);
+    const binB64 = await leerBinDesdeGltfUri(gltfUri, gltfJson);
     gltfJson.buffers[0].uri = `data:application/octet-stream;base64,${binB64}`;
   }
 

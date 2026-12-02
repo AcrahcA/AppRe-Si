@@ -1,17 +1,12 @@
 {
   "expo": {
     "name": "Re Sí!",
-    "slug": "re-si",
+    "slug": "appre-si",
     "scheme": "resi",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#E9F5E1"
-    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.resi.app",
@@ -41,6 +36,14 @@
       "expo-secure-store",
       "expo-font",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#E9F5E1"
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Re Sí usa la cámara para fotografiar los residuos y escanear el QR del tacho.",
@@ -68,8 +71,14 @@
     },
     "extra": {
       "eas": {
-        "projectId": ""
+        "projectId": "0fbf4395-ded9-411e-b2e0-cc77c0febacc"
+      },
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
       }
-    }
+    },
+    "owner": "mundoariel"
   }
 }
