@@ -12,6 +12,20 @@ Formato de cada entrada:
 
 ---
 
+## v3.1.2 — 2026-12-03 · Causa real del formulario que saltaba de campo en campo
+
+### Corregido
+- **El foco saltaba solo al campo siguiente** (login: de Usuario a Contraseña y se cerraba el teclado; registro: daba
+  vueltas por todos los campos). Se vio en un video en Expo Go (Android).
+  Causa: al enfocar un `Campo` se le agregaba sombra (`shadowColor` + `elevation`). En la nueva arquitectura de
+  React Native (Fabric) eso convierte la caja en otro tipo de vista nativa ("stacking context") y el `TextInput` se
+  vuelve a montar dentro de ella. Android le quita el foco y se lo pasa al campo siguiente, que hace lo mismo → bucle.
+  Solución: el foco ahora sólo cambia colores (borde y fondo) y la caja es siempre una vista propia (`collapsable={false}`).
+  **Regla para el equipo:** nunca agregar/quitar sombra, `elevation`, `opacity`, `transform` o `zIndex` en el contenedor
+  de un `TextInput` según el foco.
+
+---
+
 ## v3.1.1 — 2026-12-03 · Arreglo definitivo del teclado en login y registro
 
 ### Acción necesaria después de `git pull`

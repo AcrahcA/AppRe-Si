@@ -18,7 +18,14 @@ export const Campo = forwardRef<TextInputInstance, TextInputProps & { etiqueta: 
     return (
       <View style={styles.contenedor}>
         <Texto variante="chico" color={colores.textoSuave}>{etiqueta}</Texto>
-        <View style={[styles.caja, { borderColor: borde }, foco && styles.cajaFoco]}>
+        {/*
+          IMPORTANTE (Android, nueva arquitectura): el estilo de foco SOLO cambia colores.
+          Antes se agregaba sombra/elevation al enfocar: eso convierte la caja en otro tipo de vista nativa y
+          React Native vuelve a montar el TextInput adentro. Android le saca el foco y se lo da al campo siguiente,
+          que hace lo mismo... y el formulario "saltaba" solo de campo en campo.
+          collapsable={false} deja la caja siempre como vista propia, sin importar el estilo.
+        */}
+        <View collapsable={false} style={[styles.caja, { borderColor: borde, backgroundColor: foco ? colores.superficieAlt : colores.superficie }]}>
           {Icono && <Icono size={iconos.sm} color={foco ? colores.secundario : colores.textoSuave} />}
           <TextInput
             ref={ref}
@@ -64,6 +71,5 @@ const useStyles = crearEstilos((colores) => ({
     flexDirection: 'row', alignItems: 'center', gap: espacio.sm, minHeight: TOQUE_MINIMO,
     backgroundColor: colores.superficie, borderRadius: radio.md, borderWidth: 1.5, paddingHorizontal: espacio.md,
   },
-  cajaFoco: { backgroundColor: colores.superficie, shadowColor: colores.secundario, shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 0 }, elevation: 2 },
   input: { flex: 1, fontFamily: fuentes.cuerpo, fontSize: 16, color: colores.texto, paddingVertical: espacio.sm },
 }));

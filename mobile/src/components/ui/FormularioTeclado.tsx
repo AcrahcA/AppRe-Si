@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard, KeyboardEvent, Platform, ScrollView, ScrollViewInstance, ScrollViewProps, StyleProp, TextInput, View, ViewStyle,
 } from 'react-native';
@@ -71,8 +71,10 @@ export function FormularioTeclado({
     if (esAndroid && topeTeclado.current != null) setTimeout(asegurarVisible, 50);
   }, [esAndroid, asegurarVisible]);
 
+  const contexto = useMemo(() => ({ campoEnfocado }), [campoEnfocado]);
+
   return (
-    <ContextoFormulario.Provider value={{ campoEnfocado }}>
+    <ContextoFormulario.Provider value={contexto}>
       <ScrollView
         ref={scroll}
         keyboardShouldPersistTaps="handled"
