@@ -35,8 +35,8 @@ export default function Login() {
   return (
     <div className="login-page">
       <form className="login-card" onSubmit={entrar}>
-        <button type="button" className={`login-logo ${saltando ? 'saltar' : ''}`} onClick={saltar} aria-label="Lobo marino de Re Sí">
-          <img src="/lobo-marino.svg" alt="" />
+        <button type="button" className={`login-logo ${saltando ? 'saltar' : ''}`} onClick={saltar} aria-label="Logo de ReSí!">
+          <img src="/logo.svg" alt="" />
         </button>
         <div>
           <h1>Re Sí!</h1>

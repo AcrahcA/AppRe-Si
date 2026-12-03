@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, memo } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Ellipse, G, Line, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
@@ -22,7 +22,7 @@ interface Props {
 const FRASES = ['¡Arf arf!', '¡Separá tus residuos!', '¡Re sí!', '¡Hola!', '¡Botellas al tacho!', '¿Me das un pescadito?'];
 const N = 200; // tamaño del viewBox
 
-export default function LoboMarino({ tamano = 180, mirar = 0.5, tapado = false, mensaje }: Props) {
+function LoboMarino({ tamano = 180, mirar = 0.5, tapado = false, mensaje }: Props) {
   const colores = useColores();
   const styles = useStyles();
   const k = tamano / N;
@@ -243,3 +243,6 @@ const useStyles = crearEstilos((colores) => ({
   },
   burbujaTexto: { color: colores.marronOscuro, fontFamily: fuentes.cuerpoExtra, fontSize: 14 },
 }));
+
+/** Memorizado: no se vuelve a dibujar mientras se escribe en otros campos si sus props no cambian. */
+export default memo(LoboMarino);

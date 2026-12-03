@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,11 +9,12 @@ import {
 import { publicoApi } from '../src/api/servicios';
 import type { Avatar, EscuelaPublica, Turno } from '../src/api/types';
 import AvatarArt, { colorAvatar } from '../src/components/AvatarArt';
-import LoboMarino from '../src/components/LoboMarino';
+import Logo from '../src/components/marca/Logo';
 import {
   Aparecer, BarraProgreso, Boton, Campo, Chip, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
+import { AVISO_SERVIDOR_LENTO, useServidorLento } from '../src/hooks/useServidorLento';
 import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
 
 const PASOS = ['Tus datos', 'Tu escuela', 'Tu personaje'];
@@ -30,6 +31,7 @@ export default function Registro() {
   const [error, setError] = useState<string | null>(null);
   const [errores, setErrores] = useState<Errores>({});
   const [cargando, setCargando] = useState(false);
+  const lento = useServidorLento(cargando);
   const [f, setF] = useState({
     nombreCompleto: '', username: '', password: '', password2: '',
     escuelaId: 0, cursoId: 0, turno: 'Manana' as Turno, avatarId: 0,
@@ -64,6 +66,7 @@ export default function Registro() {
   };
 
   const finalizar = async () => {
+    if (cargando) return; // evita el doble envío
     if (!f.avatarId) return setError('Elegí tu personaje');
     setCargando(true);
     setError(null);
@@ -81,13 +84,19 @@ export default function Registro() {
   return (
     <LinearGradient colors={[colores.fondo, colores.superficieAlt]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView
+          contentContainerStyle={styles.contenido}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
+          automaticallyAdjustKeyboardInsets
+        >
           <View style={styles.cabecera}>
             <View style={{ flex: 1 }}>
               <Texto variante="h1" color={colores.primario} accessibilityRole="header">Crear cuenta</Texto>
               <Texto variante="chico" color={colores.textoSuave}>Paso {paso} de 3 · {PASOS[paso - 1]}</Texto>
             </View>
-            <LoboMarino tamano={80} />
+            <Logo tamano={72} />
           </View>
           <BarraProgreso valor={paso / 3} alto={8} etiqueta={`Paso ${paso} de 3`} />
 
@@ -171,12 +180,17 @@ export default function Registro() {
                 </>
               )}
               <MensajeError texto={error} />
+              {lento && (
+                <Texto variante="chico" color={colores.textoSuave} centrado accessibilityLiveRegion="polite">
+                  {AVISO_SERVIDOR_LENTO}
+                </Texto>
+              )}
             </Tarjeta>
           </Aparecer>
 
           <View style={styles.acciones}>
             {paso > 1 && (
-              <Boton titulo="Atrás" icono={ArrowLeft} variante="contorno" onPress={() => setPaso(paso - 1)} estilo={{ flex: 1 }} />
+              <Boton titulo="Atrás" icono={ArrowLeft} variante="contorno" onPress={() => setPaso(paso - 1)} deshabilitado={cargando} estilo={{ flex: 1 }} />
             )}
             {paso < 3 ? (
               <Boton titulo="Siguiente" icono={ArrowRight} onPress={siguiente} estilo={{ flex: 1 }} />
@@ -186,6 +200,7 @@ export default function Registro() {
           </View>
           <Boton titulo="Ya tengo cuenta" variante="enlace" onPress={() => router.replace('/login')} />
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </LinearGradient>
   );

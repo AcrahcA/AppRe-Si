@@ -7,7 +7,7 @@ export const ESCENA_JS = String.raw`/*
  * Escena 3D de los avatares de ReSí! (corre DENTRO del WebView / iframe, con Three.js r128).
  *
  * Recibe la configuración en window.RESI:
- *   { modelo: 'tomate' | 'mariposa' | 'hornero', gltf: objeto glTF embebido o null,
+ *   { modelo: 'tomate' | 'mariposa' | 'hornero', gltf: el modelo .glb en base64 (o null para el hornero),
  *     escala: número (crece con la etapa), margen: aire alrededor del modelo,
  *     controles: mostrar barra de zoom y botón de reinicio, circulo: el marco es circular,
  *     reducido: el usuario pidió reducir el movimiento }
@@ -530,8 +530,12 @@ export const ESCENA_JS = String.raw`/*
     armar(crearHornero(), null);
   } else {
     if (!T.GLTFLoader) { error('No cargó GLTFLoader'); return; }
+    // el .glb llega en base64: se decodifica a ArrayBuffer (GLTFLoader.parse acepta binario .glb)
+    var crudo = atob(C.gltf);
+    var bytes = new Uint8Array(crudo.length);
+    for (var i = 0; i < crudo.length; i++) bytes[i] = crudo.charCodeAt(i);
     new T.GLTFLoader().parse(
-      C.gltf,
+      bytes.buffer,
       '',
       function (gltf) { armar(gltf.scene, gltf.animations); },
       function (e) { error((e && e.message) || e || 'Error leyendo el modelo'); }

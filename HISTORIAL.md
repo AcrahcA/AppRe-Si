@@ -12,6 +12,44 @@ Formato de cada entrada:
 
 ---
 
+## v3.1 — 2026-12-03 · Logo nuevo, conexión con Render, teclado en Android y modelos 3D en el APK
+
+### Acción necesaria después de `git pull`
+1. En `mobile/`: `npx expo start -c` (cambió `metro.config.js` y los modelos 3D ahora son `.glb`).
+2. Generar un APK nuevo (`npm run build:apk`): cambian el ícono, la pantalla de inicio y `softwareKeyboardLayoutMode`.
+3. Redesplegar la API en Render (ahora escucha en la variable `PORT` y lee la IP real del alumno).
+4. Los `.env` no cambiaron.
+
+### Nuevo
+- **Logo nuevo** (flechas de reciclaje con el pájaro y la mariposa), vectorizado y **sin fondo**.
+  Principal = colores originales. Variantes: `marca`, `negativo` (fondos oscuros), `turquesa`, `verde`, `blanco`, `negro`
+  en `docs/logos/` (SVG + PNG 1024 px, vista previa en `muestras.png`).
+- Componente `src/components/marca/Logo.tsx` (elige solo la variante principal o negativa según el modo claro/oscuro).
+  Se usa en bienvenida, login y registro. Ícono, ícono adaptativo y splash del APK regenerados (fondo verde claro `#E9F5E1`).
+  En el panel admin: favicon, barra lateral y login. El lobo marino sigue como **mascota** interactiva.
+- `despertarServidor()`: la app "despierta" el servidor de Render apenas se abre (bienvenida/login).
+- Aviso "El servidor se está despertando, puede tardar hasta 1 minuto" si el login/registro tarda más de 6 s.
+
+### Corregido
+- **Teclado en Android (login/registro)**: el scroll y el foco "saltaban" solos. Causas: `KeyboardAvoidingView` desactivado
+  en Android + RN 0.88 edge-to-edge sin `softwareKeyboardLayoutMode`, y el contenido centrado verticalmente que se
+  re-centraba cada vez que el teclado cambiaba el alto. Ahora: `"softwareKeyboardLayoutMode": "pan"`, contenido alineado
+  arriba, `KeyboardAvoidingView` sólo en iOS, `automaticallyAdjustKeyboardInsets`, y el lobo marino memoizado
+  (no se vuelve a dibujar con cada tecla).
+- **Conexión con la API**: si faltaba `EXPO_PUBLIC_API_URL` se usaba `http://localhost:5080` (en el celular eso es el propio
+  celular). Ahora el respaldo es `https://appre-si.onrender.com`, y `eas.json` define la URL en los 3 perfiles (antes sólo `preview`).
+- **Arranque en frío de Render (30–50 s)**: el tiempo máximo era 20 s → ahora 65 s; reintentos automáticos ante 502/503/504
+  (Render todavía arrancando) y ante errores de red en consultas GET (los POST no se reintentan para no duplicar acciones).
+  Mensajes de error reales (sin conexión, demasiado lento, 429, 5xx con su código).
+- Login y registro **bloquean el doble envío** (también el botón "Atrás" mientras se crea la cuenta).
+- **Modelos 3D en el APK**: `scene.gltf`/`scene.bin` de dos modelos se copiaban a `res/raw/` con el mismo nombre
+  (falla `:app:packageReleaseResources`) y leer `scene.bin` "al lado" del gltf no funciona en el APK. Ahora cada modelo
+  es **un solo `.glb`** con nombre único (`assets/models/tomatera.glb`, `mariposa.glb`) con texturas adentro;
+  se generan con `mobile/herramientas/empaquetar_glb.py`. Licencias en `assets/models/licencias/`.
+- **API en Render**: escucha en `PORT` (variable que pone Render; en local sigue `API_PORT`/5080) y usa
+  `X-Forwarded-For` para ver la IP real (antes todos los alumnos compartían el límite de intentos del proxy).
+  Límite de login: 30/min por IP (toda una escuela sale por la misma IP).
+
 ## v3.0 — 2026-12-01 · Modo oscuro, avatares interactivos (maceta, hornero) y escaneo seguro
 
 ### Acción necesaria después de `git pull`

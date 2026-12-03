@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInputInstance, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -7,8 +7,11 @@ import { AtSign, KeyRound, LogIn } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
 import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
+import Logo from '../src/components/marca/Logo';
 import { Aparecer, Boton, Campo, MensajeError, Tarjeta, Texto } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
+import { despertarServidor } from '../src/api/client';
+import { AVISO_SERVIDOR_LENTO, useServidorLento } from '../src/hooks/useServidorLento';
 import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
 
 /** Iniciar sesión con el lobo marino interactivo (sigue lo que escribís y se tapa los ojos con la contraseña). */
@@ -23,8 +26,15 @@ export default function Login() {
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const refPassword = useRef<TextInputInstance>(null);
+  const lento = useServidorLento(cargando);
+
+  // se despierta el servidor apenas se abre la pantalla, mientras el alumno escribe
+  useEffect(() => {
+    despertarServidor();
+  }, []);
 
   const entrar = async () => {
+    if (cargando) return; // evita el doble envío
     if (!username.trim() || !password) {
       setError('Completá tu usuario y tu contraseña');
       return;
@@ -48,8 +58,16 @@ export default function Login() {
       <FondoOrganico opacidad={0.16} />
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={styles.contenido} keyboardShouldPersistTaps="handled">
-            <Texto variante="display" color={colores.acento} accessibilityRole="header">ReSí!</Texto>
+          <ScrollView
+            contentContainerStyle={styles.contenido}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="none"
+            automaticallyAdjustKeyboardInsets
+          >
+            <View style={styles.filaMarca}>
+              <Logo tamano={56} sobreOscuro />
+              <Texto variante="display" color={colores.acento} accessibilityRole="header">ReSí!</Texto>
+            </View>
             <View style={styles.lobo}>
               <LoboMarino tamano={170} mirar={Math.min(1, username.length / 14)} tapado={enPassword} mensaje={mensaje} />
               <Texto variante="mini" color="#B8D9D5">Tocá o arrastrá al lobo marino</Texto>
@@ -88,6 +106,11 @@ export default function Login() {
                   onSubmitEditing={entrar}
                 />
                 <MensajeError texto={error} />
+                {lento && (
+                  <Texto variante="chico" color={colores.textoSuave} centrado accessibilityLiveRegion="polite">
+                    {AVISO_SERVIDOR_LENTO}
+                  </Texto>
+                )}
                 <Boton titulo="Iniciar sesión" icono={LogIn} onPress={entrar} cargando={cargando} anchoCompleto />
               </Tarjeta>
             </Aparecer>
@@ -100,7 +123,9 @@ export default function Login() {
 }
 
 const useStyles = crearEstilos((colores) => ({
-  contenido: { padding: espacio.xl, gap: espacio.md, flexGrow: 1, justifyContent: 'center' },
+  // Sin justifyContent:'center': al abrirse el teclado el contenido no se recentra (evita que el formulario "salte")
+  contenido: { padding: espacio.xl, paddingTop: espacio.xxl, gap: espacio.md, flexGrow: 1 },
+  filaMarca: { flexDirection: 'row', alignItems: 'center', gap: espacio.md },
   lobo: { alignItems: 'center', marginTop: -espacio.md },
   tarjeta: { gap: espacio.md, borderRadius: radio.xl, padding: espacio.xl, borderTopWidth: 6, borderTopColor: colores.acento },
 }));

@@ -24,7 +24,8 @@
         "android.permission.CAMERA",
         "android.permission.NFC",
         "android.permission.POST_NOTIFICATIONS"
-      ]
+      ],
+      "softwareKeyboardLayoutMode": "pan"
     },
     "web": {
       "bundler": "metro",

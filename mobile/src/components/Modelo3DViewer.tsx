@@ -12,7 +12,7 @@ const VistaWeb = WebView as unknown as ComponentType<any>;
 
 /**
  * Modelos 3D disponibles (ver el mapeo clave → modelo en AvatarArt).
- * 'tomate' y 'mariposa' son archivos glTF; 'hornero' se construye por código dentro de la escena
+ * 'tomate' y 'mariposa' son archivos .glb; 'hornero' se construye por código dentro de la escena
  * (pájaro + casita de barro), así que no necesita archivo.
  */
 export type ClaveModelo = 'tomate' | 'mariposa' | 'hornero';
@@ -34,42 +34,18 @@ interface Props {
   onPressModelo?: () => void;
 }
 
-interface ModelBundle {
-  gltf: number;
-  textures: Record<string, number>;
-}
-
-const MODEL_ASSETS: Record<ClaveGltf, ModelBundle> = {
-  tomate: {
-    gltf: require('../../assets/models/tomatera_cg/scene.gltf'),
-    textures: {
-      'tomate_baseColor.jpeg': require('../../assets/models/tomatera_cg/textures/tomate_baseColor.jpeg'),
-      'tomatera_baseColor.png': require('../../assets/models/tomatera_cg/textures/tomatera_baseColor.png'),
-    },
-  },
-  mariposa: {
-    gltf: require('../../assets/models/butterfly/scene.gltf'),
-    textures: {
-      'mat1_baseColor.jpeg': require('../../assets/models/butterfly/textures/mat1_baseColor.jpeg'),
-    },
-  },
+/**
+ * Cada modelo es UN archivo .glb (geometría + texturas juntas) con nombre único.
+ * Así el APK no falla en :app:packageReleaseResources (antes "scene.gltf"/"scene.bin" de dos modelos
+ * terminaban con el mismo nombre en res/raw/) y no hay que buscar archivos "hermanos" en tiempo de ejecución,
+ * cosa que en el APK no existe. Se generan con herramientas/empaquetar_glb.py.
+ */
+const MODEL_ASSETS: Record<ClaveGltf, number> = {
+  tomate: require('../../assets/models/tomatera.glb'),
+  mariposa: require('../../assets/models/mariposa.glb'),
 };
 
-function mimeDesdeRuta(uri: string): string {
-  const lower = uri.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  return 'application/octet-stream';
-}
-
 const esWeb = Platform.OS === 'web';
-
-/** En web no existe expo-file-system: se lee el asset con fetch. */
-async function leerTexto(uri: string): Promise<string> {
-  if (esWeb) return (await fetch(uri)).text();
-  return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
-}
 
 async function leerBase64Web(uri: string): Promise<string> {
   const bytes = new Uint8Array(await (await fetch(uri)).arrayBuffer());
@@ -78,44 +54,16 @@ async function leerBase64Web(uri: string): Promise<string> {
   return btoa(bin);
 }
 
-async function descargarAssetBase64(mod: number): Promise<string> {
-  const asset = Asset.fromModule(mod);
-  await asset.downloadAsync();
-  const uri = asset.localUri || asset.uri;
-  if (!uri) throw new Error('Asset sin URI local');
-  if (esWeb) return leerBase64Web(uri);
-  return FileSystem.readAsStringAsync(uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
-}
-
-async function leerBinDesdeGltfUri(gltfUri: string, gltfJson: any): Promise<string> {
-  const nombreBin =
-    typeof gltfJson?.buffers?.[0]?.uri === 'string' && !gltfJson.buffers[0].uri.startsWith('data:')
-      ? gltfJson.buffers[0].uri.split('/').pop() || 'scene.bin'
-      : 'scene.bin';
-
-  const binUri = gltfUri.replace(/[^/?#]+(\?[^#]*)?$/, `${nombreBin}$1`);
-
-  if (esWeb || binUri.startsWith('http://') || binUri.startsWith('https://')) {
-    return leerBase64Web(binUri);
-  }
-
-  return FileSystem.readAsStringAsync(binUri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
-}
-
 /**
- * Caché en memoria: el glTF embebido (varios MB en base64) se arma UNA sola vez por modelo,
+ * Caché en memoria: el .glb se lee UNA sola vez por modelo,
  * aunque haya varios avatares en pantalla o se vuelva a entrar a la pestaña.
  */
 const cacheModelos = new Map<ClaveGltf, Promise<string>>();
 
-function obtenerGltfEmbebido(clave: ClaveGltf): Promise<string> {
+function obtenerModeloBase64(clave: ClaveGltf): Promise<string> {
   let p = cacheModelos.get(clave);
   if (!p) {
-    p = construirGltfEmbebido(clave).catch((e) => {
+    p = leerModelo(clave).catch((e) => {
       cacheModelos.delete(clave); // permitir reintentar si falló
       throw e;
     });
@@ -124,37 +72,14 @@ function obtenerGltfEmbebido(clave: ClaveGltf): Promise<string> {
   return p;
 }
 
-async function construirGltfEmbebido(clave: ClaveGltf): Promise<string> {
-  const bundle = MODEL_ASSETS[clave];
-
-  const gltfAsset = Asset.fromModule(bundle.gltf);
-  await gltfAsset.downloadAsync();
-  const gltfUri = gltfAsset.localUri || gltfAsset.uri;
-  if (!gltfUri) throw new Error('No se encontró scene.gltf');
-
-  const gltfTexto = await leerTexto(gltfUri);
-  const gltfJson = JSON.parse(gltfTexto);
-
-  if (Array.isArray(gltfJson.buffers) && gltfJson.buffers.length > 0) {
-    const binB64 = await leerBinDesdeGltfUri(gltfUri, gltfJson);
-    gltfJson.buffers[0].uri = `data:application/octet-stream;base64,${binB64}`;
-  }
-
-  if (Array.isArray(gltfJson.images)) {
-    for (const img of gltfJson.images) {
-      if (typeof img?.uri !== 'string' || img.uri.startsWith('data:')) continue;
-      const nombreArchivo = img.uri.split('/').pop() || img.uri;
-      const texMod = bundle.textures[img.uri] ?? bundle.textures[nombreArchivo];
-      if (texMod) {
-        const texB64 = await descargarAssetBase64(texMod);
-        img.uri = `data:${mimeDesdeRuta(nombreArchivo)};base64,${texB64}`;
-      } else {
-        delete img.uri;
-      }
-    }
-  }
-
-  return JSON.stringify(gltfJson);
+async function leerModelo(clave: ClaveGltf): Promise<string> {
+  const asset = Asset.fromModule(MODEL_ASSETS[clave]);
+  // en el APK copia el recurso de res/raw a un archivo local; en Expo Go lo descarga de Metro
+  await asset.downloadAsync();
+  const uri = asset.localUri || asset.uri;
+  if (!uri) throw new Error('No se encontró el modelo 3D');
+  if (esWeb || /^https?:/.test(uri)) return leerBase64Web(uri);
+  return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
 }
 
 export default function Modelo3DViewer({
@@ -177,7 +102,7 @@ export default function Modelo3DViewer({
     (async () => {
       try {
         // el hornero se arma por código: no hay archivo que preparar
-        const embebido = clave === 'hornero' ? 'null' : await obtenerGltfEmbebido(clave);
+        const embebido = clave === 'hornero' ? 'null' : await obtenerModeloBase64(clave);
         if (activo) setGltfPayload(embebido);
       } catch (e: any) {
         console.warn('[Modelo3DViewer]', clave, e);

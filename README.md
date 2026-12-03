@@ -16,7 +16,7 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 | Base de datos | PostgreSQL 17 (local, Docker o **Supabase**) | `docker-compose.yml` |
 | Visión artificial | Modelo **YOLO ya entrenado** (Roboflow, por API key) · servicio YOLO local opcional | [`vision-yolo/`](vision-yolo) |
 
-<p align="center"><img src="docs/lobo-marino.svg" width="140" alt="Logo lobo marino"></p>
+<p align="center"><img src="docs/logos/logo-principal.svg" width="150" alt="Logo de ReSí!"></p>
 
 ---
 
@@ -52,7 +52,7 @@ AppRe-Si/
 ├── admin/          ← panel web del administrador (React + Vite)
 ├── mobile/         ← app de los alumnos (Expo / React Native)
 ├── vision-yolo/    ← servicio YOLO local opcional (Python / FastAPI)
-├── docs/           ← logo en vector
+├── docs/           ← logos (docs/logos: principal + variantes de color), mascota y PDF del servidor
 ├── .env.example    ← variables del backend y de la base
 └── docker-compose.yml
 ```
@@ -429,8 +429,8 @@ en todas las pantallas: inicio, avatares, registro y celebración. El código de
 
 | Avatar | Modelo | Al tocarlo |
 |---|---|---|
-| Tomate | `assets/models/tomatera_cg/` + **maceta de barro** generada por código | 3 toques seguidos: se **sacude** y suelta hojitas y tomatitos (a la 3ª sacudida se le caen todos) |
-| Mariposa | `assets/models/butterfly/` | Se **asusta** y vuela rápido en zigzag; después vuelve a su lugar |
+| Tomate | `assets/models/tomatera.glb` + **maceta de barro** generada por código | 3 toques seguidos: se **sacude** y suelta hojitas y tomatitos (a la 3ª sacudida se le caen todos) |
+| Mariposa | `assets/models/mariposa.glb` | Se **asusta** y vuela rápido en zigzag; después vuelve a su lugar |
 | Hornero | **Construido por código**: pájaro hornero (rojizo, pecho claro, garganta blanca) sobre su **casita de barro** en un poste | **Vuela** alrededor de la casita y aterriza. En reposo respira, mira, picotea, da saltitos y mueve la cola |
 
 Controles en las vistas grandes:
@@ -463,12 +463,28 @@ La `clave` de cada avatar se edita en el panel admin.
 ### Créditos de los modelos 3D (CC BY 4.0)
 
 La licencia exige nombrar a los autores e indicar que los modelos se modificaron. Los créditos se muestran en la
-pantalla **Perfil** de la app y están en cada `license.txt`:
+pantalla **Perfil** de la app y están en `mobile/assets/models/licencias/`.
+Cada modelo es un único `.glb` (geometría + texturas) para que el APK compile sin recursos duplicados
+(se arma con `mobile/herramientas/empaquetar_glb.py`):
 
 - "[Tomatera Cg](https://sketchfab.com/3d-models/tomatera-cg-5c50f9f9e9e24fe3b0c65c459cd452bd)" de Gnomotario — CC BY 4.0, modificado.
 - "[Butterfly](https://sketchfab.com/3d-models/butterfly-9e17d5737d564d2e92338c80c8324b78)" de Erina eka syaharani — CC BY 4.0, modificado.
 
-### El logo (lobo marino)
+### El logo
+
+El logo oficial son las **flechas de reciclaje con el pájaro y la mariposa**, sin fondo, en `docs/logos/`:
+
+| Variante | Uso |
+|---|---|
+| `logo-principal` | **Logo principal** (colores originales) sobre fondos claros |
+| `logo-negativo` | Sobre fondos oscuros (turquesa oscuro, modo oscuro) |
+| `logo-marca` | Con los colores del manual de marca |
+| `logo-turquesa`, `logo-verde` | Monocromos de color |
+| `logo-blanco`, `logo-negro` | Para estampar / imprimir en un solo color |
+
+En la app: `mobile/src/components/marca/Logo.tsx`. En el panel: `admin/public/logo.svg`.
+
+### La mascota (lobo marino)
 
 `mobile/src/components/LoboMarino.tsx`: lobo marino 2D marroncito dibujado con `react-native-svg`.
 - **Tocalo** → salta, aplaude con la aleta, vibra y dice una frase.
@@ -482,6 +498,7 @@ pantalla **Perfil** de la app y están en cada `license.txt`:
 
 | Problema | Solución |
 |---|---|
+| La app tarda en entrar la primera vez / "El servidor se está despertando" | Normal en Render gratis: el servidor se duerme tras 15 min sin uso y tarda 30–50 s en arrancar. La app espera hasta 65 s y reintenta sola. |
 | La app dice "No se pudo conectar con el servidor" | `EXPO_PUBLIC_API_URL` debe usar la IP de la PC (no `localhost`), la API debe estar corriendo y el puerto 5080 abierto en el firewall. Reiniciá con `npx expo start -c`. |
 | Expo Go dice que el proyecto es de otra versión de SDK | Actualizá Expo Go o alineá dependencias con `npx expo install --fix`. |
 | `Falta la variable de entorno ...` al iniciar la API | Falta el `.env` en la raíz o la variable indicada. |

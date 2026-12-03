@@ -13,7 +13,7 @@ AppRe-Si/
 ├── admin/            Panel web del administrador (React + Vite)
 ├── mobile/           App de los alumnos (Expo / React Native)
 ├── vision-yolo/      Servicio YOLO local opcional (Python / FastAPI)
-├── docs/             Recursos de diseño (logo del lobo marino en SVG)
+├── docs/             Recursos de diseño: logos/ (logo principal + variantes, SVG y PNG), lobo-marino.svg (mascota)
 ├── .env.example      Plantilla de variables del backend y de la base (copiar a .env)
 ├── .nvmrc            Versión de Node.js del proyecto (26.13.1)
 ├── .gitignore        Archivos que nunca se suben (.env, node_modules, bin/obj, __pycache__…)
@@ -103,7 +103,7 @@ admin/
 ├── index.html                Página base (fuentes Fredoka + Nunito)
 ├── vite.config.js            Servidor de desarrollo en el puerto 5173
 ├── .env.example              VITE_API_URL
-├── public/lobo-marino.svg    Logo
+├── public/logo.svg           Logo (favicon, barra lateral, login) · lobo-marino.svg: mascota
 └── src/
     ├── main.jsx              Punto de entrada (Router + estilos)
     ├── App.jsx               Tabla de rutas (públicas y privadas)
@@ -135,9 +135,10 @@ mobile/
 ├── app.json / eas.json       Configuración de Expo y de los builds (APK)
 ├── metro.config.js           Permite empaquetar modelos 3D (.gltf / .bin)
 ├── .env.example              EXPO_PUBLIC_API_URL
-├── assets/                   Ícono, splash y modelos 3D (assets/models/<modelo>/scene.gltf + license.txt)
+├── assets/                   Ícono, splash y modelos 3D (assets/models/<modelo>.glb + licencias/)
 ├── herramientas/
-│   └── optimizar_modelos.py  Optimiza modelos glTF (texturas, datos sin uso, materiales, orientación)
+│   ├── optimizar_modelos.py  Optimiza modelos glTF (texturas, datos sin uso, materiales, orientación)
+│   └── empaquetar_glb.py     Junta gltf + bin + texturas en un solo .glb (necesario para el APK)
 ├── app/                      PANTALLAS (expo-router: cada archivo es una ruta)
 │   ├── _layout.tsx              raíz: fuentes, sesión (AuthProvider) y navegación
 │   ├── index.tsx                redirige a bienvenida o a las pestañas
@@ -167,6 +168,7 @@ mobile/
     │   └── PreferenciasContext.tsx preferencias visuales (forma del avatar), guardadas en el celular
     ├── hooks/
     │   ├── useCarga.ts             carga datos al enfocar la pantalla + "tirar para actualizar"
+    │   ├── useServidorLento.ts     avisa cuando el servidor (Render) tarda en despertar
     │   └── useMovimientoReducido.ts respeta la opción de accesibilidad "Reducir movimiento"
     ├── lib/
     │   ├── nfc.ts                  lectura de stickers NFC (texto, URI o ID del chip)
@@ -190,7 +192,8 @@ mobile/
         ├── FondoOrganico.tsx       hojas flotantes decorativas (bienvenida / login)
         ├── SegmentosNivel.tsx      los 8 niveles que se llenan uno por uno
         ├── TabBar.tsx              barra inferior con íconos y botón central "Reciclar"
-        ├── LoboMarino.tsx          logo animado e interactivo
+        ├── LoboMarino.tsx          mascota animada e interactiva
+        ├── marca/Logo.tsx          logo oficial (variante principal / negativa según el tema)
         ├── AvatarArt.tsx           avatar con su modelo 3D (en todas las pantallas)
         ├── Modelo3DViewer.tsx      monta el visor 3D (WebView / iframe) y le pasa la configuración
         ├── escena3d/escena3d.ts    escena 3D: maceta, hornero, zoom, sacudida, vuelos (corre dentro del visor)

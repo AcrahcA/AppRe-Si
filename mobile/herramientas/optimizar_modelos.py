@@ -2,6 +2,9 @@
 Optimiza los modelos 3D de ReSí! (glTF de Sketchfab, licencia CC-BY-4.0).
 
 Uso: python3 optimizar_modelos.py <originales> <salida> [suave|sin_brillo] [paleta si|no] [rx] [ry]
+Después empaquetá cada carpeta en un .glb único (es lo que usa la app):
+  python3 empaquetar_glb.py <salida>/tomatera_cg ../assets/models/tomatera.glb
+  python3 empaquetar_glb.py <salida>/butterfly ../assets/models/mariposa.glb
 
 Tomatera:
   - Texturas 2048 -> 1024 px (el visor las muestra a ~170 px: no se pierde calidad visible).

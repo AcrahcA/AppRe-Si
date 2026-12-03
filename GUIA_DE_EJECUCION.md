@@ -500,6 +500,15 @@ Hay que cargar la URL de la API ahí. Tiene que ser una dirección a la que el c
 eas env:create --name EXPO_PUBLIC_API_URL --value http://192.168.0.15:5080 --environment preview --visibility plaintext
 ```
 
+> `mobile/eas.json` ya trae `EXPO_PUBLIC_API_URL=https://appre-si.onrender.com` en los perfiles
+> `development`, `preview` y `production`. Si la app no encuentra la variable, también usa esa dirección
+> (nunca `localhost`, que en el celular es el propio celular).
+>
+> **Render (plan gratuito):** el servidor se duerme tras ~15 min sin uso y tarda 30–50 s en despertar. La app lo
+> despierta al abrirse, espera hasta 65 s y muestra "El servidor se está despertando…". La API toma el puerto de la
+> variable `PORT` que pone Render. Ojo: el disco de Render gratis se borra en cada despliegue, así que las fotos
+> subidas (`uploads/`) no son permanentes ahí.
+
 ### 10.3 Compilar
 
 ```bash

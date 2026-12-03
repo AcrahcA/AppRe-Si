@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { despertarServidor } from '../src/api/client';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -6,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, Recycle, Sprout, type LucideIcon } from 'lucide-react-native';
 import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
+import Logo from '../src/components/marca/Logo';
 import { Aparecer, Boton, Texto } from '../src/components/ui';
 import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
 
@@ -19,13 +22,20 @@ const PASOS: { icono: LucideIcon; texto: string }[] = [
 export default function Bienvenida() {
   const colores = useColores();
   const styles = useStyles();
+  // Render duerme el servidor sin uso: se lo despierta mientras el alumno lee la bienvenida
+  useEffect(() => {
+    despertarServidor();
+  }, []);
   return (
     <LinearGradient colors={degradados.fondoOscuro} style={{ flex: 1 }}>
       <StatusBar style="light" />
       <FondoOrganico />
       <SafeAreaView style={styles.pantalla}>
         <Aparecer>
-          <Texto variante="display" color={colores.acento} accessibilityRole="header" style={styles.marca}>ReSí!</Texto>
+          <View style={styles.filaMarca}>
+            <Logo tamano={76} sobreOscuro />
+            <Texto variante="display" color={colores.acento} accessibilityRole="header" style={styles.marca}>ReSí!</Texto>
+          </View>
           <Texto variante="h3" color={colores.marcaTexto} style={{ fontFamily: 'Buenard_400Regular' }}>
             Te damos la bienvenida
           </Texto>
@@ -60,6 +70,7 @@ export default function Bienvenida() {
 const useStyles = crearEstilos((colores) => ({
   pantalla: { flex: 1, paddingHorizontal: espacio.xl, paddingTop: espacio.xxl },
   marca: { fontSize: 64, lineHeight: 70 },
+  filaMarca: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 230 },
   circulo: {
     position: 'absolute', width: 236, height: 236, borderRadius: 118,

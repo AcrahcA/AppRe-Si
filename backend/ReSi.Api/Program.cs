@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,8 @@ DotNetEnv.Env.NoClobber().TraversePath().Load();
 var cfg = AppConfig.FromEnvironment();
 var builder = WebApplication.CreateBuilder(args);
 
-var puerto = Environment.GetEnvironmentVariable("API_PORT") ?? "5080";
+// Render (y otros PaaS) indican el puerto en la variable PORT; en local se usa API_PORT o 5080.
+var puerto = Environment.GetEnvironmentVariable("PORT") ?? Environment.GetEnvironmentVariable("API_PORT") ?? "5080";
 builder.WebHost.UseUrls($"http://0.0.0.0:{puerto}");
 
 builder.Services.AddSingleton(cfg);
@@ -59,7 +61,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddAuthorization();
 
 // LÍMITES DE FRECUENCIA (seguridad y costos):
-// - "acceso": login/registro, 10 intentos por minuto por IP (frena ataques de fuerza bruta).
+// - "acceso": login/registro, 30 intentos por minuto por IP (frena ataques de fuerza bruta;
+//   no es más bajo porque todo un curso sale a internet por la misma IP de la escuela).
 // - "escaneo": fotos a la IA, 6 por minuto por alumno (cada análisis tiene costo).
 // - "general": resto de la API, 120 por minuto por usuario o IP.
 builder.Services.AddRateLimiter(o =>
@@ -75,7 +78,7 @@ builder.Services.AddRateLimiter(o =>
         h.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } id ? $"u:{id}" : $"ip:{h.Connection.RemoteIpAddress}";
 
     o.AddPolicy("acceso", h => RateLimitPartition.GetFixedWindowLimiter($"ip:{h.Connection.RemoteIpAddress}",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("escaneo", h => RateLimitPartition.GetTokenBucketLimiter(Clave(h),
         _ => new TokenBucketRateLimiterOptions
         {
@@ -83,6 +86,16 @@ builder.Services.AddRateLimiter(o =>
         }));
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(h => RateLimitPartition.GetFixedWindowLimiter(
         Clave(h), _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+});
+
+// Detrás del proxy de Render la IP real del alumno llega en X-Forwarded-For.
+// Sin esto todos los pedidos parecen venir de la misma IP y los límites de arriba bloquearían a todos juntos.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1; // se toma sólo la IP que agregó el proxy de Render (no se puede falsificar desde el cliente)
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
 });
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
@@ -106,6 +119,7 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 var app = builder.Build();
+app.UseForwardedHeaders();
 
 // Aplica migraciones y datos iniciales al arrancar
 using (var scope = app.Services.CreateScope())

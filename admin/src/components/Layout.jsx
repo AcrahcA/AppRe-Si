@@ -28,7 +28,7 @@ export default function Layout({ children }) {
     <div className="layout">
       <aside className={`sidebar ${abierto ? 'abierto' : ''}`}>
         <div className="brand">
-          <img src="/lobo-marino.svg" alt="" className="brand-logo" />
+          <img src="/logo.svg" alt="ReSí!" className="brand-logo" />
           <div>
             <strong>Re Sí!</strong>
             <small>Administración</small>
