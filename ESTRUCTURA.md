@@ -184,6 +184,7 @@ mobile/
         │   ├── Boton, Campo, Tarjeta, Chip/Insignia, BarraProgreso, Texto, TituloSeccion
         │   ├── Presionable            efecto "squish" + vibración al tocar
         │   ├── Aparecer               animación de entrada escalonada
+        │   ├── FormularioTeclado      scroll de formularios que no salta con el teclado (login, registro)
         │   ├── ContadorAnimado        números que cuentan hasta su valor (XP, racha…)
         │   ├── Esqueleto              placeholders con brillo mientras carga
         │   └── Estados                Cargando, EstadoVacio, MensajeError

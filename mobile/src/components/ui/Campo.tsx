@@ -3,12 +3,14 @@ import { Pressable, StyleSheet, TextInput, TextInputInstance, TextInputProps, Vi
 import { Eye, EyeOff, type LucideIcon } from 'lucide-react-native';
 import { crearEstilos, espacio, fuentes, iconos, radio, TOQUE_MINIMO, useColores } from '../../theme';
 import { Texto } from './Texto';
+import { useFormularioTeclado } from './FormularioTeclado';
 
 /** Campo de texto con etiqueta visible, ícono, borde de foco y mensaje de error junto al campo. */
 export const Campo = forwardRef<TextInputInstance, TextInputProps & { etiqueta: string; icono?: LucideIcon; error?: string | null; ayuda?: string }>(
   function Campo({ etiqueta, icono: Icono, error, ayuda, secureTextEntry, onFocus, onBlur, style, ...props }, ref) {
   const colores = useColores();
   const styles = useStyles();
+    const formulario = useFormularioTeclado();
     const [foco, setFoco] = useState(false);
     const [oculto, setOculto] = useState(true);
     const borde = error ? colores.peligro : foco ? colores.secundario : colores.borde;
@@ -25,6 +27,7 @@ export const Campo = forwardRef<TextInputInstance, TextInputProps & { etiqueta: 
             secureTextEntry={secureTextEntry && oculto}
             onFocus={(e) => {
               setFoco(true);
+              formulario?.campoEnfocado();
               onFocus?.(e);
             }}
             onBlur={(e) => {

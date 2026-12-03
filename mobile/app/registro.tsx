@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import type { Avatar, EscuelaPublica, Turno } from '../src/api/types';
 import AvatarArt, { colorAvatar } from '../src/components/AvatarArt';
 import Logo from '../src/components/marca/Logo';
 import {
-  Aparecer, BarraProgreso, Boton, Campo, Chip, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
+  Aparecer, BarraProgreso, Boton, Campo, FormularioTeclado, Chip, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
 import { AVISO_SERVIDOR_LENTO, useServidorLento } from '../src/hooks/useServidorLento';
@@ -84,13 +84,7 @@ export default function Registro() {
   return (
     <LinearGradient colors={[colores.fondo, colores.superficieAlt]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={styles.contenido}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="none"
-          automaticallyAdjustKeyboardInsets
-        >
+        <FormularioTeclado contentContainerStyle={styles.contenido}>
           <View style={styles.cabecera}>
             <View style={{ flex: 1 }}>
               <Texto variante="h1" color={colores.primario} accessibilityRole="header">Crear cuenta</Texto>
@@ -199,8 +193,7 @@ export default function Registro() {
             )}
           </View>
           <Boton titulo="Ya tengo cuenta" variante="enlace" onPress={() => router.replace('/login')} />
-        </ScrollView>
-        </KeyboardAvoidingView>
+        </FormularioTeclado>
       </SafeAreaView>
     </LinearGradient>
   );

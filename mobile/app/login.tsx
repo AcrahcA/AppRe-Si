@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInputInstance, View } from 'react-native';
+import { StyleSheet, TextInputInstance, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
 import Logo from '../src/components/marca/Logo';
-import { Aparecer, Boton, Campo, MensajeError, Tarjeta, Texto } from '../src/components/ui';
+import { Aparecer, Boton, Campo, FormularioTeclado, MensajeError, Tarjeta, Texto } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
 import { despertarServidor } from '../src/api/client';
 import { AVISO_SERVIDOR_LENTO, useServidorLento } from '../src/hooks/useServidorLento';
@@ -57,13 +57,7 @@ export default function Login() {
       <StatusBar style="light" />
       <FondoOrganico opacidad={0.16} />
       <SafeAreaView style={{ flex: 1 }}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <ScrollView
-            contentContainerStyle={styles.contenido}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
-            automaticallyAdjustKeyboardInsets
-          >
+          <FormularioTeclado contentContainerStyle={styles.contenido}>
             <View style={styles.filaMarca}>
               <Logo tamano={56} sobreOscuro />
               <Texto variante="display" color={colores.acento} accessibilityRole="header">ReSí!</Texto>
@@ -115,8 +109,7 @@ export default function Login() {
               </Tarjeta>
             </Aparecer>
             <Boton titulo="¿No tenés cuenta? Registrate" variante="contornoClaro" onPress={() => router.replace('/registro')} />
-          </ScrollView>
-        </KeyboardAvoidingView>
+          </FormularioTeclado>
       </SafeAreaView>
     </LinearGradient>
   );

@@ -12,6 +12,21 @@ Formato de cada entrada:
 
 ---
 
+## v3.1.1 — 2026-12-03 · Arreglo definitivo del teclado en login y registro
+
+### Acción necesaria después de `git pull`
+1. Generar un APK nuevo (`npm run build:apk`): cambió `softwareKeyboardLayoutMode` en `app.json`.
+
+### Corregido
+- **La pantalla "se volvía loca" al pasar de un campo a otro** (login y registro, Android). Causa: con la app dibujada
+  detrás de las barras del sistema (edge-to-edge), el modo `"pan"` corría la ventana entera en cada campo enfocado y la
+  devolvía a su lugar al cambiar de campo. En iOS se corregía dos veces (`KeyboardAvoidingView` + insets automáticos).
+- Nuevo `FormularioTeclado` (`src/components/ui/FormularioTeclado.tsx`): la ventana queda quieta (`"resize"`),
+  se agrega abajo un espacio del alto del teclado y **sólo si el campo enfocado queda tapado** se desplaza lo justo
+  para verlo. Si el campo ya se ve, no se mueve nada. En iOS lo resuelve el sistema. `Campo` avisa solo cuando se enfoca.
+
+---
+
 ## v3.1 — 2026-12-03 · Logo nuevo, conexión con Render, teclado en Android y modelos 3D en el APK
 
 ### Acción necesaria después de `git pull`

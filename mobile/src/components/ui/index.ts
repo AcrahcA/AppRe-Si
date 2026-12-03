@@ -11,3 +11,4 @@ export * from './TituloSeccion';
 export * from './ContadorAnimado';
 export * from './Esqueleto';
 export * from './MenuDesplegable';
+export * from './FormularioTeclado';

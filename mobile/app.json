@@ -25,7 +25,7 @@
         "android.permission.NFC",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "softwareKeyboardLayoutMode": "pan"
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "bundler": "metro",
