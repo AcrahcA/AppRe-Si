@@ -121,18 +121,15 @@ export default function Modelo3DViewer({
     return 0.88 + (clamped - 1) * 0.04;
   }, [etapa]);
 
+  const config = useMemo(
+    () => ({ modelo: clave, escala: escalaEtapa, margen, controles, circulo, reducido }),
+    [clave, escalaEtapa, margen, controles, circulo, reducido],
+  );
+
   const html = useMemo(() => {
-    if (!gltfPayload) return '';
+    if (!gltfPayload || esWeb) return '';
     // JSON seguro para incrustar dentro de <script> (evita que un "</" cierre la etiqueta)
     const seguro = (v: unknown) => JSON.stringify(v).replace(/<\//g, '<\\/');
-    const config = {
-      modelo: clave,
-      escala: escalaEtapa,
-      margen,
-      controles,
-      circulo,
-      reducido,
-    };
     // La configuración y el glTF van como JSON; el código de la escena está en escena3d/escena3d.ts
     return `<!DOCTYPE html>
 <html>
@@ -154,20 +151,37 @@ export default function Modelo3DViewer({
 <script>${ESCENA_JS}</script>
 </body>
 </html>`;
-  }, [gltfPayload, clave, escalaEtapa, margen, controles, circulo, reducido]);
+  }, [gltfPayload, clave, config]);
 
-  // En web, el iframe avisa los toques con postMessage
+  /**
+   * WEB / PWA: la escena corre en una página aparte (public/escena3d) dentro de un iframe con sandbox,
+   * que sólo carga archivos del propio sitio. Así la app puede usar una política de seguridad (CSP) estricta.
+   * Al avisar "listo" se le manda la configuración y el modelo; después avisa toques y errores.
+   */
+  const enviarConfig = () => {
+    if (!gltfPayload) return;
+    const resi = { ...config, gltf: clave === 'hornero' ? null : gltfPayload };
+    iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ type: 'config', resi }), '*');
+  };
+  const enviarConfigRef = useRef(enviarConfig);
+  enviarConfigRef.current = enviarConfig;
+  const onPressRef = useRef(onPressModelo);
+  onPressRef.current = onPressModelo;
+
   useEffect(() => {
-    if (!esWeb || !onPressModelo) return;
+    if (!esWeb) return;
     const escuchar = (ev: MessageEvent) => {
-      if (ev.source !== iframeRef.current?.contentWindow) return;
+      if (!iframeRef.current || ev.source !== iframeRef.current.contentWindow) return;
       try {
-        if (JSON.parse(ev.data).type === 'tap') onPressModelo();
+        const data = JSON.parse(ev.data);
+        if (data.type === 'listo') enviarConfigRef.current();
+        else if (data.type === 'tap') onPressRef.current?.();
+        else if (data.type === 'error') setErrorMsg(data.message || 'Error 3D');
       } catch {}
     };
     window.addEventListener('message', escuchar);
     return () => window.removeEventListener('message', escuchar);
-  }, [onPressModelo]);
+  }, []);
 
   if (errorMsg) {
     return (
@@ -190,7 +204,14 @@ export default function Modelo3DViewer({
     return (
       <View style={[styles.box, { width: tamano, height: altoFinal }]}>
         {/* @ts-ignore: elemento HTML nativo, sólo existe en web */}
-        <iframe ref={iframeRef} title={`Modelo 3D ${clave}`} srcDoc={html} style={{ border: 0, width: '100%', height: '100%', background: 'transparent' }} />
+        <iframe
+          ref={iframeRef}
+          title={`Modelo 3D ${clave}`}
+          src={`${process.env.EXPO_BASE_URL ?? ''}/escena3d/index.html`}
+          sandbox="allow-scripts"
+          onLoad={enviarConfig}
+          style={{ border: 0, width: '100%', height: '100%', background: 'transparent' }}
+        />
       </View>
     );
   }

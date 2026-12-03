@@ -1,34 +1,75 @@
-// Cliente de la API REST. La URL se toma de VITE_API_URL (archivo .env)
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5080').replace(/\/$/, '');
+/**
+ * Cliente de la API REST.
+ * El panel y la API se sirven desde el mismo sitio (el hosting reenvía /api y /uploads a la API),
+ * así la sesión del admin viaja en una cookie HttpOnly + Secure + SameSite=Strict que JavaScript
+ * no puede leer (protege contra robo de sesión por XSS). Nada se guarda en localStorage.
+ * En desarrollo, Vite hace el mismo reenvío (ver vite.config.js).
+ */
+const CSRF = { 'X-ReSi-Csrf': '1' }; // la API rechaza cambios con cookie que no traigan esta cabecera
 
-const TOKEN_KEY = 'resi_admin_token';
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
-export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+export const RUTA_LOGIN = '/admin/login';
 
-export async function api(path, { method = 'GET', body } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${API_URL}/api${path}`, {
+export async function api(path, { method = 'GET', body, redirigir = true } = {}) {
+  const res = await fetch(`/api${path}`, {
     method,
-    headers,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...CSRF },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 401) {
-    setToken(null);
-    window.location.href = '/login';
-    throw new Error('Sesión expirada');
+  if (res.status === 401 && redirigir) {
+    olvidarSesion();
+    if (window.location.pathname !== RUTA_LOGIN) window.location.assign(RUTA_LOGIN);
+    throw new Error('Tu sesión terminó. Volvé a iniciar sesión.');
   }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
   if (!res.ok) {
-    const msg = data?.mensaje || (data?.errors && Object.values(data.errors).flat().join(' ')) || data?.title || `Error ${res.status}`;
+    const msg = data?.mensaje || (data?.errors && Object.values(data.errors).flat().join(' ')) || data?.title
+      || (res.status === 429 ? 'Demasiados intentos. Esperá un minuto y probá de nuevo.' : `Error ${res.status}`);
     throw new Error(msg);
   }
   return data;
 }
 
-export const fotoUrl = (path) => (path ? `${API_URL}${path}` : null);
+/* ---------- Sesión del admin (la cookie la maneja el navegador; acá sólo sabemos si hay sesión) ---------- */
+let sesionActual; // undefined = sin verificar, null = sin sesión, objeto = admin
+
+export async function verificarSesion() {
+  if (sesionActual !== undefined) return sesionActual;
+  try {
+    sesionActual = await api('/auth/admin/sesion', { redirigir: false });
+  } catch {
+    sesionActual = null;
+  }
+  return sesionActual;
+}
+
+export async function iniciarSesion(username, password) {
+  const r = await api('/auth/admin/login', { method: 'POST', body: { username, password }, redirigir: false });
+  sesionActual = r.usuario ?? r.user ?? { username };
+  return sesionActual;
+}
+
+export async function cerrarSesion() {
+  try {
+    await api('/auth/admin/logout', { method: 'POST', redirigir: false });
+  } finally {
+    olvidarSesion();
+  }
+}
+
+function olvidarSesion() {
+  sesionActual = null;
+}
+
+/** Las fotos las sirve la API en /uploads/… (mismo sitio gracias al reenvío). */
+export const fotoUrl = (path) => (path && path.startsWith('/uploads/') ? path : null);
 
 export const TURNOS = { Manana: 'Mañana', Tarde: 'Tarde' };
 export const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];

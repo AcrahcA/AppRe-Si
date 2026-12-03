@@ -9,9 +9,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:sitio": "vite build && node scripts/unir-pwa.mjs",
+    "servir": "node scripts/servir.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource-variable/figtree": "^5.3.0",
+    "@fontsource/buenard": "^5.3.0",
+    "@fontsource/fredoka": "^5.3.0",
+    "@fontsource/nunito": "^5.3.0",
     "lucide-react": "^1.84.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

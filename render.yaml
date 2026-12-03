@@ -1,0 +1,91 @@
+# Sitio web de ReSí! en Render (Blueprint): página de inicio (/), panel de administración (/admin)
+# y la app instalable / PWA (/app), todo en un solo sitio estático y gratuito.
+#
+# La API (appre-si.onrender.com) sigue siendo el servicio que ya existe: este archivo NO la toca.
+# El sitio reenvía /api y /uploads a la API, así el panel usa una cookie de sesión del mismo sitio
+# (HttpOnly + Secure + SameSite=Strict) y nadie tiene que guardar tokens en el navegador.
+#
+# Después de crear el sitio, agregá su dirección (por ej. https://resi-web.onrender.com) a la variable
+# CORS_ORIGINS de la API en Render, separada por comas. Ver GUIA_DE_EJECUCION.md, sección "Sitio web".
+#
+# Las cabeceras de seguridad son las mismas que usa el servidor de prueba (admin/scripts/cabeceras.mjs).
+# Si cambiás una, cambiala en los dos lugares.
+services:
+  - type: web
+    runtime: static
+    name: resi-web
+    buildCommand: >-
+      cd mobile && npm ci && npm run export:web &&
+      cd ../admin && npm ci && npm run build:sitio
+    staticPublishPath: ./admin/dist
+    pullRequestPreviewsEnabled: false
+    envVars:
+      - key: EXPO_PUBLIC_API_URL
+        value: https://appre-si.onrender.com
+    headers:
+      # --- para todo el sitio ---
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=63072000; includeSubDomains
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Cross-Origin-Opener-Policy
+        value: same-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
+      # --- inicio y panel: sólo scripts propios, sin terceros, no se puede meter en un iframe ---
+      - path: /
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+      - path: /
+        name: X-Frame-Options
+        value: DENY
+      - path: /admin*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+      - path: /admin*
+        name: X-Frame-Options
+        value: DENY
+      - path: /admin*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+      - path: /admin*
+        name: Cache-Control
+        value: no-cache
+      # --- la app (PWA): su CSP completa va dentro de su index.html; acá, que otro sitio no la meta en un iframe ---
+      - path: /app/*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'self'"
+      - path: /app/*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /app/sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /app/_expo/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      # la API (otro servicio de Render), servida como si fuera del mismo sitio
+      - type: rewrite
+        source: /api/*
+        destination: https://appre-si.onrender.com/api/*
+      - type: rewrite
+        source: /uploads/*
+        destination: https://appre-si.onrender.com/uploads/*
+      # navegación dentro de la app y del panel (aplicaciones de una sola página)
+      - type: rewrite
+        source: /app/*
+        destination: /app/index.html
+      - type: rewrite
+        source: /*
+        destination: /index.html

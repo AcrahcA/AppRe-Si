@@ -19,7 +19,7 @@ const AYUDA_NFC: Record<Exclude<EstadoNfc, 'listo'>, string> = {
   apagado: 'El NFC del celular está apagado. Activalo para validar acercando el celular.',
   'no-soportado': 'Este celular no tiene NFC. Usá el código QR del tacho.',
   'expo-go': 'En Expo Go el NFC no funciona (necesita el APK). Usá el código QR.',
-  web: 'El NFC no está disponible en la web. Usá el código QR.',
+  web: 'Este navegador no puede leer NFC (sólo Chrome en Android lo permite). Usá el código QR del tacho.',
 };
 
 /** Ondas animadas que invitan a acercar el celular al sticker. */

@@ -29,7 +29,13 @@
     },
     "web": {
       "bundler": "metro",
-      "favicon": "./assets/icon.png"
+      "favicon": "./assets/icon.png",
+      "name": "ReSí! · Separá residuos en tu escuela",
+      "shortName": "ReSí!",
+      "lang": "es-AR",
+      "description": "Escaneá tus residuos en el recreo, validalos en el tacho verde y hacé crecer tu avatar.",
+      "themeColor": "#0A2F22",
+      "backgroundColor": "#F8F5F2"
     },
     "plugins": [
       "expo-router",
@@ -68,7 +74,8 @@
       "expo-asset"
     ],
     "experiments": {
-      "typedRoutes": false
+      "typedRoutes": false,
+      "baseUrl": "/app"
     },
     "extra": {
       "eas": {

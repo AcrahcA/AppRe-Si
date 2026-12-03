@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<!--
+  Visor 3D de los avatares para la versión web / PWA.
+  Corre aislado (iframe con sandbox) y sólo puede cargar sus propios archivos: nada de scripts de terceros.
+  Recibe la configuración y el modelo .glb del visor (Modelo3DViewer.tsx) por postMessage.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src data: blob:; base-uri 'none'; form-action 'none'" />
+<link rel="stylesheet" href="estilo.css" />
+<title>Avatar 3D</title>
+</head>
+<body>
+<div id="status">3D…</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="arranque.js"></script>
+</body>
+</html>

@@ -96,25 +96,36 @@ Así las reglas se pueden probar en `ReSi.Tests` sin levantar la API ni la base.
 
 ---
 
-## 3. `admin/` — Panel web del administrador
+## 3. `admin/` — Sitio web: página de inicio + panel del administrador
 
 ```
 admin/
-├── index.html                Página base (fuentes Fredoka + Nunito)
-├── vite.config.js            Servidor de desarrollo en el puerto 5173
-├── .env.example              VITE_API_URL
-├── public/logo.svg           Logo (favicon, barra lateral, login) · lobo-marino.svg: mascota
+├── index.html                Página base (sin scripts en línea, para la CSP)
+├── vite.config.js            Puerto 5173 · reenvía /api y /uploads a la API · agrega la CSP al compilar
+├── scripts/
+│   ├── cabeceras.mjs           Cabeceras de seguridad (CSP, HSTS, etc.) — las mismas que render.yaml
+│   ├── unir-pwa.mjs            Copia la PWA (mobile/dist) a dist/app  → npm run build:sitio
+│   └── servir.mjs              Servidor de prueba como producción (puerto 8090) → npm run servir
+├── public/
+│   ├── logo.svg · logo-negativo.svg · lobo-marino.svg
+│   ├── tema.js                 Aplica el modo claro/oscuro elegido antes de pintar (sin parpadeo)
+│   ├── fotos/                  Fotos del equipo (WebP, sin datos GPS)
+│   ├── capturas/               Capturas de la app para la sección de descarga
+│   └── robots.txt              Que los buscadores no indexen /admin
 └── src/
-    ├── main.jsx              Punto de entrada (Router + estilos)
-    ├── App.jsx               Tabla de rutas (públicas y privadas)
-    ├── styles.css            Sistema de diseño: variables de color, botones, tablas, animaciones
-    ├── services/api.js       Cliente HTTP (token, errores) y constantes (turnos, días, estados)
+    ├── main.jsx              Punto de entrada (Router, tipografías locales y estilos)
+    ├── App.jsx               Rutas: "/" inicio · "/admin/login" · "/admin/…" panel (se carga aparte)
+    ├── styles.css            Estilos del panel
+    ├── services/api.js       Cliente HTTP (cookie de sesión + cabecera anti-CSRF) y constantes
     ├── hooks/useApi.js       Cargar datos de la API + helper accion()
     ├── components/
     │   ├── Layout.jsx           barra lateral con íconos por sección + menú móvil
     │   └── Ui.jsx               Cabecera, Boton, Badge, Modal, Stat, Estado, Vacio
-    └── pages/                Una página por sección
-        ├── Login.jsx            ingreso con el lobo animado
+    └── pages/
+        ├── Inicio.jsx           PÁGINA DE INICIO (portada, proyecto, historia con fotos, equipo, convocatoria, descarga)
+        ├── inicio/contenido.js  todos los textos de la página de inicio (para corregirlos fácil)
+        ├── inicio/inicio.css    estilos de la página de inicio (modo claro y oscuro)
+        ├── Login.jsx            ingreso al panel
         ├── Dashboard.jsx        estadísticas y gráficos de barras
         ├── Escuelas.jsx / EscuelaDetalle.jsx  escuelas, cursos, recreos y tachos
         ├── Tachos.jsx           tachos + QR imprimible
@@ -124,7 +135,7 @@ admin/
         └── Grupos.jsx           moderación
 ```
 
-Para agregar una sección: crear `pages/Nueva.jsx`, sumarla a `RUTAS` en `App.jsx` y a `SECCIONES` en `components/Layout.jsx` (con su ícono de `lucide-react`).
+Para agregar una sección del panel: crear `pages/Nueva.jsx`, sumarla a `RUTAS` en `App.jsx` (queda en `/admin/…`) y a `SECCIONES` en `components/Layout.jsx` (con su ícono de `lucide-react`).
 
 ---
 
@@ -136,6 +147,15 @@ mobile/
 ├── metro.config.js           Permite empaquetar modelos 3D (.gltf / .bin)
 ├── .env.example              EXPO_PUBLIC_API_URL
 ├── assets/                   Ícono, splash y modelos 3D (assets/models/<modelo>.glb + licencias/)
+├── public/                   VERSIÓN WEB / PWA (se sirve en /app)
+│   ├── index.html               página base: manifest, íconos, metadatos de iPhone
+│   ├── manifest.webmanifest     nombre, íconos, colores y accesos directos de la app instalable
+│   ├── sw.js · registrar-sw.js  service worker (funciona sin conexión; nunca guarda datos de la API)
+│   ├── iconos/                  íconos de la PWA (Android, iPhone, favicon)
+│   └── escena3d/                visor 3D para la web (iframe aislado; escena.js y vendor/ se generan)
+├── scripts/
+│   ├── preparar-web.mjs         genera la escena 3D web y copia Three.js y el lector de QR (zxing) a public/
+│   └── post-export-web.mjs      agrega la CSP y completa el service worker  → npm run export:web
 ├── herramientas/
 │   ├── optimizar_modelos.py  Optimiza modelos glTF (texturas, datos sin uso, materiales, orientación)
 │   └── empaquetar_glb.py     Junta gltf + bin + texturas en un solo .glb (necesario para el APK)

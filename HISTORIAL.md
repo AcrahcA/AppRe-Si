@@ -12,6 +12,53 @@ Formato de cada entrada:
 
 ---
 
+## v3.2 — 2026-12-03 · Página de inicio, app instalable (PWA) y panel con sesión segura
+
+### Acción necesaria después de `git pull`
+1. `cd admin && npm install` y `cd mobile && npm install` (tipografías locales, `barcode-detector`, `three`).
+2. El panel ahora está en **`/admin`** (la raíz `/` es la página de inicio).
+3. Redesplegar la **API** en Render (sesión del admin por cookie + protección anti-CSRF).
+4. Publicar el sitio: en Render **New → Blueprint** con este repo (usa `render.yaml`) y agregar la dirección del
+   sitio a `CORS_ORIGINS` de la API. Detalle en `GUIA_DE_EJECUCION.md`, sección 13.
+5. Los `.env` no cambiaron (`VITE_API_URL` del admin ya no se usa).
+
+### Nuevo
+- **Página de inicio pública** (`admin/src/pages/Inicio.jsx`): quiénes somos (ET 20 y ET 37), de qué trata ReSí!,
+  cómo funciona, la historia del proyecto con las fotos del equipo (al bajar, cada foto aparece y la anterior se
+  desvanece), la convocatoria **Jóvenes por la Acción Climática** y quién la financia (Bloomberg Philanthropies ·
+  Youth Climate Action Fund), lo que viene y el agradecimiento a **Escuelas Verdes**.
+  Modo **claro y oscuro** con botón sol/luna (recuerda la elección), animaciones suaves (se apagan si el sistema pide
+  menos movimiento), tipografías Bricolage Grotesque + Figtree (+ Buenard de la app) servidas desde el sitio.
+  Textos editables en `admin/src/pages/inicio/contenido.js`.
+- **Sección de descarga** con capturas de cada pantalla de la app y botón llamativo: abre una ventana con los pasos
+  para Android o iPhone (detecta el celular) y el botón "Abrir ReSí!".
+- **La app como PWA** en `/app`: se instala desde el navegador en Android y en iPhone, con todo lo de la app
+  (cámara + IA, historial, validación en el tacho, avatares 3D, grupos, perfil). Funciona sin conexión para abrirse,
+  se actualiza sola, y muestra una tarjeta "Instalar app" (bienvenida y perfil).
+  - Validación por **QR** con la cámara en cualquier celular; **NFC** en Chrome para Android (Web NFC).
+  - Visor 3D web en un iframe aislado con Three.js servido desde el sitio.
+  - El APK sigue igual; además la PWA se puede empaquetar como APK con PWABuilder.
+- `render.yaml`: publica inicio + panel + PWA como un solo sitio estático gratis, con las cabeceras de seguridad.
+- `npm run build:sitio` y `npm run servir` (admin) para compilar y probar todo junto como en producción.
+
+### Seguridad
+- **Sesión del admin en cookie** `__Host-resi_admin`: `HttpOnly` (JavaScript no la puede leer), `Secure`,
+  `SameSite=Strict`, 8 horas. Ya no se guarda el token en `localStorage`. Cerrar sesión la borra en el servidor.
+- **Anti-CSRF:** con la cookie, todo cambio exige la cabecera `X-ReSi-Csrf: 1` (otros sitios no la pueden mandar).
+- Nuevos endpoints: `GET /api/auth/admin/sesion` y `POST /api/auth/admin/logout`.
+- **CSP estricta** en el inicio, el panel y la PWA: sólo scripts propios, sin Google Fonts ni CDNs
+  (el lector de QR en WebAssembly también se sirve desde el sitio: `'wasm-unsafe-eval'` permite sólo compilar WASM).
+- Anti-clickjacking, HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (sólo cámara para la app).
+- `robots.txt` y `noindex` para `/admin`. Fotos publicadas sin datos GPS/EXIF.
+- 5 pruebas nuevas de la sesión del admin (18 en total).
+
+### Mejorado
+- Textos: "separar residuos" / "escanear" en lugar de "reciclar" (panel, app y descripción del avatar mariposa).
+  Las bases ya creadas conservan la descripción anterior del avatar (se cambia desde el panel → Avatares).
+- Se borraron dos archivos `.whl` de Python que se habían subido por error en la v3.1.
+
+---
+
 ## v3.1.2 — 2026-12-03 · Causa real del formulario que saltaba de campo en campo
 
 ### Corregido

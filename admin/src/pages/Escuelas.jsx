@@ -42,7 +42,7 @@ export default function Escuelas() {
           <tbody>
             {data?.map((e) => (
               <tr key={e.id}>
-                <td><Link to={`/escuelas/${e.id}`}>{e.nombre}</Link></td>
+                <td><Link to={`/admin/escuelas/${e.id}`}>{e.nombre}</Link></td>
                 <td>{e.direccion}</td>
                 <td className="num">{e.cursos}</td>
                 <td className="num">{e.recreos}</td>

@@ -282,3 +282,8 @@ label.check input { min-height: auto; width: 18px; height: 18px; accent-color: v
   .modal-bg { position: static; background: none; backdrop-filter: none; }
   .modal { box-shadow: none; border: 0; }
 }
+
+/* ---------- Ingreso al panel ---------- */
+.login-nota { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--texto-suave); margin: 0; }
+.login-volver { display: inline-flex; align-items: center; gap: 6px; justify-content: center; font-size: 14px; text-decoration: none; }
+.cargando-panel { min-height: 60vh; display: grid; place-items: center; color: var(--texto-suave); font-weight: 700; }

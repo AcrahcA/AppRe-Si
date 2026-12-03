@@ -107,6 +107,8 @@ openssl rand -base64 48
 VITE_API_URL=http://localhost:5080
 ```
 
+> Desde la v3.2 ya no se usa: el panel le habla a la API por `/api` (en desarrollo lo reenvía Vite).
+
 ### `mobile/.env`
 
 ```
@@ -172,14 +174,18 @@ npm install
 npm run dev
 ```
 
-Abrí `http://localhost:5173` y entrá con `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+Abrí `http://localhost:5173`: es la **página de inicio** pública. Con **Iniciar sesión** (o en `/admin`) entrás al
+panel con `ADMIN_USERNAME` / `ADMIN_PASSWORD`. La sesión es una cookie `HttpOnly` + `SameSite=Strict` (8 h).
 Desde ahí se gestionan escuelas, cursos, **recreos por turno** (mañana / tarde / taller), tachos (con **QR imprimible** y token NFC), estudiantes, entregas (auditoría con foto), avatares y grupos.
 
-Compilar para producción (genera `admin/dist/` para subir a cualquier hosting estático):
+Compilar el sitio completo (inicio + panel + app PWA en `/app`; antes: `cd mobile && npm run export:web`):
 
 ```bash
-npm run build
+npm run build:sitio
 ```
+
+Probarlo como en producción: `npm run servir` → http://localhost:8090. Para publicarlo: `render.yaml`
+(ver la sección 13 de `GUIA_DE_EJECUCION.md`).
 
 ### 4.4 App móvil con Expo Go
 

@@ -16,7 +16,7 @@ public static class Seeder
                     Descripcion = "Crece con cada botella que separás.",
                     NombresEtapas = ["Brote", "Hoja", "Flor", "Fruto"] },
                 new Avatar { Nombre = "Mariposa", Clave = "mariposa", Clase = "Insecto", CostoDesbloqueo = 500,
-                    Descripcion = "De oruga a mariposa reciclando.",
+                    Descripcion = "De oruga a mariposa separando residuos.",
                     NombresEtapas = ["Huevo", "Oruga", "Crisálida", "Mariposa"] },
                 new Avatar { Nombre = "Hornero", Clave = "hornero", Clase = "Animal", CostoDesbloqueo = 500,
                     Descripcion = "Construye su nido con lo que separás.",

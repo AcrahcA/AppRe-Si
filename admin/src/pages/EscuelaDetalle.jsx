@@ -57,7 +57,7 @@ export default function EscuelaDetalle() {
   return (
     <>
       <Cabecera titulo={data.nombre} icono={School} subtitulo={data.direccion}>
-        <Link className="btn" to="/escuelas"><ArrowLeft size={18} /> Volver</Link>
+        <Link className="btn" to="/admin/escuelas"><ArrowLeft size={18} /> Volver</Link>
       </Cabecera>
 
       <div className="card">

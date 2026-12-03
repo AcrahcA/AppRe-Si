@@ -57,6 +57,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(cfg.JwtSecret)),
         ClockSkew = TimeSpan.FromMinutes(1),
     };
+    // El panel de administración manda el token en una cookie HttpOnly (ver Services/SesionAdmin.cs).
+    // La app de los alumnos sigue usando "Authorization: Bearer".
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            ctx.Token ??= SesionAdmin.TokenDeCookie(ctx.Request);
+            return Task.CompletedTask;
+        },
+    };
 });
 builder.Services.AddAuthorization();
 
@@ -166,6 +176,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.UseCors();
+app.Use(SesionAdmin.ProtegerCsrf);
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();

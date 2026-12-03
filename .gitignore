@@ -28,3 +28,11 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# Generados para la versión web (scripts/preparar-web.mjs)
+mobile/public/escena3d/escena.js
+mobile/public/escena3d/vendor/
+
+# Paquetes de Python descargados por error
+*.whl
+mobile/public/zxing/

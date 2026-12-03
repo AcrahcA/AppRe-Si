@@ -5,6 +5,7 @@ import {
 } from 'lucide-react-native';
 import Encabezado from '../src/components/Encabezado';
 import LoboMarino from '../src/components/LoboMarino';
+import InstalarApp from '../src/components/InstalarApp';
 import { Aparecer, Boton, Chip, Tarjeta, Texto, TituloSeccion } from '../src/components/ui';
 import { CREDITOS_3D, LICENCIA_3D } from '../src/constantes/creditos';
 import { useAuth } from '../src/context/AuthContext';
@@ -50,6 +51,9 @@ export default function Perfil() {
             ))}
           </Tarjeta>
         </Aparecer>
+        <View style={{ alignSelf: 'stretch' }}>
+          <InstalarApp />
+        </View>
         <Aparecer indice={1} estilo={{ alignSelf: 'stretch', gap: espacio.sm }}>
           <TituloSeccion titulo="Apariencia" icono={Palette} color={colores.secundario} />
           <Tarjeta estilo={{ gap: espacio.sm }}>

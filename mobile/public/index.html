@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <!-- viewport-fit=cover: respeta el "notch" y la barra de inicio del iPhone (safe areas) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <!-- PWA: instalable en Android (Chrome) y iPhone (Safari → Compartir → Agregar a inicio) -->
+    <link rel="manifest" href="/app/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/app/iconos/logo.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/app/iconos/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/app/iconos/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ReSí!" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- Reset recomendado por react-native-web -->
+    <style id="expo-reset">
+      html, body { height: 100%; }
+      body { overflow: hidden; overscroll-behavior: none; background: #F8F5F2; }
+      #root { display: flex; height: 100%; flex: 1; }
+      @media (prefers-color-scheme: dark) { body { background: #06201A; } }
+    </style>
+    <script src="/app/registrar-sw.js" defer></script>
+  </head>
+  <body>
+    <noscript>Para usar ReSí! necesitás activar JavaScript en el navegador.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

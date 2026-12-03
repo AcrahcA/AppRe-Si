@@ -22,6 +22,7 @@ Al final también explica cómo generar el **APK** para instalar la app en Andro
 10. [Generar el APK](#10-generar-el-apk-para-android)
 11. [Uso diario (resumen rápido)](#11-uso-diario-resumen-rápido)
 12. [Si algo no funciona](#12-si-algo-no-funciona)
+13. [Sitio web: inicio + panel + app instalable (PWA)](#13-sitio-web-inicio--panel--app-instalable-pwa)
 
 ---
 
@@ -200,7 +201,7 @@ VISION_API_KEY=tu_api_key_de_roboflow
 
 ### 4.3 `admin/.env`
 
-No hace falta cambiar nada si todo corre en tu computadora:
+No hace falta cambiar nada (desde la v3.2 el panel ya no la usa: le habla a la API por `/api`):
 
 ```ini
 VITE_API_URL=http://localhost:5080
@@ -384,7 +385,12 @@ npm install
 npm run dev
 ```
 
-Abrí http://localhost:5173 e ingresá con el `ADMIN_USERNAME` y `ADMIN_PASSWORD` del `.env`.
+Abrí http://localhost:5173: es la **página de inicio** pública del proyecto. Arriba a la derecha está
+**Iniciar sesión** → entrás al panel (http://localhost:5173/admin) con el `ADMIN_USERNAME` y `ADMIN_PASSWORD` del `.env`.
+
+> El panel le habla a la API a través de Vite (`/api` → `http://localhost:5080`), así la sesión viaja en una
+> **cookie segura** que JavaScript no puede leer. Si tu API corre en otra dirección: `API_URL=http://… npm run dev`.
+> La variable `VITE_API_URL` de `admin/.env` ya no se usa (podés dejarla, no molesta).
 
 Desde el panel podés:
 - **Escuelas y recreos:** crear escuelas, cursos (ej. "5° 1°") y ventanas de recreo por turno (Mañana / Tarde / Taller).
@@ -609,3 +615,80 @@ Para ver qué cambió en cada actualización, leé el [HISTORIAL.md](HISTORIAL.m
 | Quiero borrar todos los datos y empezar de cero (Docker) | `docker compose down -v` y luego `docker compose up -d db`. ⚠️ Borra toda la base. |
 
 Para más detalles técnicos (endpoints, reglas de negocio, contrato de la IA) mirá el [README.md](README.md).
+
+---
+
+## 13. Sitio web: inicio + panel + app instalable (PWA)
+
+Desde la v3.2 hay **un solo sitio web** con tres partes:
+
+| Dirección | Qué es | Quién entra |
+|---|---|---|
+| `/` | Página de inicio: quiénes somos, el proyecto, la convocatoria y la descarga | Cualquiera |
+| `/admin` | Panel de administración | **Sólo** el admin (usuario y contraseña) |
+| `/app` | La app de los alumnos como **PWA**: se instala en Android y en iPhone desde el navegador | Alumnos |
+
+### 13.1 Probarlo completo en tu compu (como en producción)
+
+Con la API corriendo (paso 6):
+
+```bash
+cd mobile
+```
+
+```bash
+EXPO_PUBLIC_API_URL=http://localhost:5080 npm run export:web
+```
+
+```bash
+cd ../admin
+```
+
+```bash
+npm run build:sitio
+```
+
+```bash
+npm run servir
+```
+
+Abrí http://localhost:8090 (inicio), http://localhost:8090/admin (panel) y http://localhost:8090/app (la app).
+Agregá `http://localhost:8090` a `CORS_ORIGINS` en tu `.env` para que la app pueda hablar con la API.
+
+> Para trabajar sólo en la app web con recarga automática: `cd mobile && npm run web`.
+
+### 13.2 Publicarlo en Render (gratis)
+
+1. En Render: **New → Blueprint** → elegí este repositorio. Render lee `render.yaml` y crea el sitio estático
+   `resi-web` (la API que ya tenés **no se toca**).
+2. Cuando termine, copiá la dirección del sitio (ej. `https://resi-web.onrender.com`).
+3. En el servicio de la **API** → *Environment* → `CORS_ORIGINS`: agregá esa dirección, separada por coma.
+   Guardá (la API se reinicia sola).
+4. Listo: el sitio reenvía `/api` y `/uploads` a la API, y el panel funciona con cookie segura.
+
+### 13.3 Instalar la app (PWA)
+
+- **Android (Chrome):** abrí `https://<tu-sitio>/app` → aparece **Instalar app** (o menú ⋮ → *Agregar a la pantalla principal*).
+- **iPhone (Safari):** abrí `https://<tu-sitio>/app` → **Compartir** → **Agregar a inicio**.
+- Tiene lo mismo que la app: escanear con la cámara + IA, historial, validar en el tacho, avatares 3D, grupos y perfil.
+- **NFC:** sólo en Chrome para Android (Web NFC). En iPhone y en la compu se valida con el **QR** del tacho.
+
+### 13.4 ¿Y el APK?
+
+Sigue funcionando igual que siempre (sección 10, `npm run build:apk`). Además, la PWA se puede empaquetar como APK
+con **PWABuilder** (https://www.pwabuilder.com → pegás `https://<tu-sitio>/app/` → *Android*). Si lo publican en
+Play Store, PWABuilder les da un archivo `assetlinks.json` que hay que poner en `admin/public/.well-known/`.
+Si suben el APK a algún lado, pongan su dirección en `APK_URL` (`admin/src/pages/inicio/contenido.js`) y aparece
+el botón "Descargar APK" en la página.
+
+### 13.5 Seguridad del sitio
+
+- **Sesión del admin en cookie** `HttpOnly` + `Secure` + `SameSite=Strict` (nombre `__Host-resi_admin`), dura 8 h.
+  JavaScript no la puede leer (si alguien lograra inyectar código, no se puede robar la sesión) y otros sitios no
+  la pueden usar. Además, cada cambio exige la cabecera anti-CSRF `X-ReSi-Csrf`. Nada se guarda en `localStorage`.
+- **CSP estricta**: sólo se ejecutan scripts del propio sitio; sin Google Fonts ni servicios de terceros
+  (las tipografías y el lector de QR se sirven desde el sitio). La app no puede conectarse a nada más que a la API.
+- No se puede meter el sitio en un iframe de otra página (clickjacking), HTTPS obligatorio (HSTS), y la cámara
+  sólo la puede usar la propia app.
+- **Cookies:** no hay cookies de publicidad ni de seguimiento. La única es la de la sesión del admin.
+- Las fotos del equipo se publicaron **sin datos de ubicación (GPS/EXIF)**.

@@ -9,6 +9,7 @@ import { Camera, Recycle, Sprout, type LucideIcon } from 'lucide-react-native';
 import FondoOrganico from '../src/components/FondoOrganico';
 import LoboMarino from '../src/components/LoboMarino';
 import Logo from '../src/components/marca/Logo';
+import InstalarApp from '../src/components/InstalarApp';
 import { Aparecer, Boton, Texto } from '../src/components/ui';
 import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
 
@@ -58,6 +59,7 @@ export default function Bienvenida() {
         </Aparecer>
 
         <Aparecer indice={4} estilo={styles.abajo}>
+          <InstalarApp sobreOscuro />
           <Texto variante="chico" color="#B8D9D5" centrado>Continuá con tu progreso o empezá a separar residuos</Texto>
           <Boton titulo="Iniciar sesión" variante="acento" onPress={() => router.push('/login')} anchoCompleto />
           <Boton titulo="Registrarse" variante="contornoClaro" onPress={() => router.push('/registro')} anchoCompleto />

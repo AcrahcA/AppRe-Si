@@ -46,9 +46,74 @@ async function iniciar(m: Modulo): Promise<boolean> {
   return iniciado;
 }
 
+/**
+ * WEB / PWA: Chrome en Android trae "Web NFC" (NDEFReader). Safari (iPhone) y las computadoras no:
+ * ahí la app ofrece el QR. Sólo funciona en páginas HTTPS.
+ */
+const webNfcDisponible = () => Platform.OS === 'web' && typeof window !== 'undefined' && 'NDEFReader' in window;
+let lecturaWeb: AbortController | null = null;
+
+function tokenDesdeRegistrosWeb(registros: any[]): string | null {
+  for (const r of registros ?? []) {
+    try {
+      if (!r?.data) continue;
+      const texto = new TextDecoder(r.encoding || 'utf-8').decode(r.data).replace(/[\u0000-\u001f]/g, '').trim();
+      if (!texto) continue;
+      if (r.recordType === 'url' || r.recordType === 'absolute-url') {
+        const q = /[?&](?:t|token|tacho)=([^&#]+)/i.exec(texto);
+        if (q) return decodeURIComponent(q[1]);
+        const partes = texto.split(/[/:]/).filter(Boolean);
+        if (partes.length) return partes[partes.length - 1];
+      }
+      return texto;
+    } catch {
+      // probar con el siguiente registro
+    }
+  }
+  return null;
+}
+
+async function leerTokenNfcWeb(timeoutMs: number): Promise<string> {
+  cancelarNfc();
+  const control = new AbortController();
+  lecturaWeb = control;
+  const lector = new (window as any).NDEFReader();
+  return new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      control.abort();
+      reject(new ErrorNfc('No se detectó ningún sticker. Acercá el celular al centro del sticker y probá de nuevo.'));
+    }, timeoutMs);
+    const terminar = () => {
+      clearTimeout(timer);
+      control.abort();
+      if (lecturaWeb === control) lecturaWeb = null;
+    };
+    control.signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(new ErrorNfc('Lectura cancelada', true));
+    });
+    lector.onreading = (ev: any) => {
+      const token = tokenDesdeRegistrosWeb(ev.message?.records) ?? (ev.serialNumber ? String(ev.serialNumber) : null);
+      terminar();
+      if (token) resolve(token);
+      else reject(new ErrorNfc('No se pudo leer el sticker, probá de nuevo'));
+    };
+    lector.onreadingerror = () => {
+      terminar();
+      reject(new ErrorNfc('No se pudo leer el sticker, probá de nuevo'));
+    };
+    lector.scan({ signal: control.signal }).catch((e: any) => {
+      terminar();
+      if (e?.name === 'NotAllowedError') reject(new ErrorNfc('Permití el uso de NFC en el navegador para leer el sticker.'));
+      else if (e?.name === 'NotReadableError') reject(new ErrorNfc('Activá el NFC del celular y probá de nuevo.'));
+      else reject(new ErrorNfc('Este navegador no puede leer NFC. Usá el código QR.'));
+    });
+  });
+}
+
 /** Indica si se puede leer NFC ahora y, si no, por qué. */
 export async function estadoNfc(): Promise<EstadoNfc> {
-  if (Platform.OS === 'web') return 'web';
+  if (Platform.OS === 'web') return webNfcDisponible() ? 'listo' : 'web';
   if (esExpoGo) return 'expo-go';
   const m = cargar();
   if (!m) return 'no-soportado';
@@ -139,6 +204,7 @@ function tokenDesdeNdef(m: Modulo, registros: any[] | undefined): string | null 
  * el texto NDEF grabado o, si el sticker está vacío, el ID (número de serie) del chip.
  */
 export async function leerTokenNfc(timeoutMs = 30000): Promise<string> {
+  if (webNfcDisponible()) return leerTokenNfcWeb(timeoutMs);
   const m = cargar();
   if (!m) throw new ErrorNfc('El NFC no está disponible en este dispositivo');
   if (!(await iniciar(m))) throw new ErrorNfc('Este celular no tiene NFC');
@@ -184,5 +250,10 @@ export async function leerTokenNfc(timeoutMs = 30000): Promise<string> {
 }
 
 export function cancelarNfc() {
+  if (Platform.OS === 'web') {
+    lecturaWeb?.abort();
+    lecturaWeb = null;
+    return;
+  }
   cargar()?.default.cancelTechnologyRequest().catch(() => {});
 }

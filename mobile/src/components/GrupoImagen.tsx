@@ -6,7 +6,7 @@ import { urlArchivo } from '../api/client';
 export const CATALOGO: Record<string, { icono: LucideIcon; color: string; tinta: string; nombre: string }> = {
   // Tintes de la paleta de marca
   hoja: { icono: Leaf, color: '#E7F5E5', tinta: '#2F7A29', nombre: 'Hoja' },
-  reciclaje: { icono: Recycle, color: '#81CB7A', tinta: '#0A2F22', nombre: 'Reciclaje' },
+  reciclaje: { icono: Recycle, color: '#81CB7A', tinta: '#0A2F22', nombre: 'Separación' },
   planeta: { icono: Globe, color: '#DDF0EE', tinta: '#177A72', nombre: 'Planeta' },
   lobo: { icono: Fish, color: '#F5EBDD', tinta: '#6B4423', nombre: 'Lobo marino' },
   botella: { icono: Milk, color: '#1F9188', tinta: '#FFFFFF', nombre: 'Botella' },

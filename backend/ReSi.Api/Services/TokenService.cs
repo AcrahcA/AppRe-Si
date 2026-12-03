@@ -13,7 +13,7 @@ public static class Roles
 
 public class TokenService(AppConfig cfg)
 {
-    public string Crear(int id, string username, string rol)
+    public string Crear(int id, string username, string rol, int? horas = null)
     {
         var claims = new[]
         {
@@ -27,7 +27,7 @@ public class TokenService(AppConfig cfg)
             issuer: cfg.JwtIssuer,
             audience: cfg.JwtAudience,
             claims: claims,
-            expires: DateTime.UtcNow.AddHours(cfg.JwtExpiresHours),
+            expires: DateTime.UtcNow.AddHours(horas ?? cfg.JwtExpiresHours),
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         return new JwtSecurityTokenHandler().WriteToken(token);
     }

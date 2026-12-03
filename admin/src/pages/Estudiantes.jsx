@@ -25,7 +25,7 @@ export default function Estudiantes() {
       <Estado cargando={cargando && !data} error={error} />
       <div className="card">
         <table>
-          <thead><tr><th>Nombre</th><th>Usuario</th><th>Escuela</th><th>Curso</th><th>Turno</th><th className="num">XP</th><th className="num">Reciclajes</th><th className="num">Racha</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Usuario</th><th>Escuela</th><th>Curso</th><th>Turno</th><th className="num">XP</th><th className="num">Validados</th><th className="num">Racha</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {data?.map((e) => (
               <tr key={e.id}>

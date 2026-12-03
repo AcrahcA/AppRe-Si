@@ -8,6 +8,9 @@ import { Arimo_400Regular, Arimo_500Medium, Arimo_600SemiBold, Arimo_700Bold } f
 import { AuthProvider } from '../src/context/AuthContext';
 import { PreferenciasProvider } from '../src/context/PreferenciasContext';
 import { TemaProvider, useTema } from '../src/theme';
+import { prepararLectorQr } from '../src/lib/lectorQr';
+
+prepararLectorQr();
 
 /** Navegación principal: toma los colores del tema activo (claro u oscuro). */
 function Navegacion() {

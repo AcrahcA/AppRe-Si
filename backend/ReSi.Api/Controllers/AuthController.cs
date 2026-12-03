@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,7 @@ namespace ReSi.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-[EnableRateLimiting("acceso")] // 10 intentos por minuto por IP
+[EnableRateLimiting("acceso")] // límite de intentos por IP (ver Program.cs)
 public class AuthController(AppDbContext db, TokenService tokens, AppConfig cfg) : ControllerBase
 {
     /// <summary>Registro de estudiante. La elección del avatar inicial es permanente (regla 1).</summary>
@@ -71,7 +72,32 @@ public class AuthController(AppDbContext db, TokenService tokens, AppConfig cfg)
         if (admin is null || !BCrypt.Net.BCrypt.Verify(req.Password, admin.PasswordHash))
             return Unauthorized(new { mensaje = "Usuario o contraseña incorrectos" });
 
-        return new AuthResponse(tokens.Crear(admin.Id, admin.Username, Roles.Admin), Roles.Admin,
-            new { admin.Id, admin.Username, admin.Nombre });
+        // El token va SÓLO en una cookie HttpOnly (el JavaScript del panel no lo ve ni lo guarda).
+        SesionAdmin.Abrir(Response, tokens.Crear(admin.Id, admin.Username, Roles.Admin, SesionAdmin.Horas));
+        return new AuthResponse("", Roles.Admin, new { admin.Id, admin.Username, admin.Nombre });
+    }
+
+    /// <summary>¿Hay una sesión de administrador abierta? (el panel lo consulta al cargar).</summary>
+    [HttpGet("admin/sesion")]
+    [Authorize(Roles = Roles.Admin)]
+    [DisableRateLimiting]
+    public async Task<IActionResult> SesionAdministrador()
+    {
+        var admin = await db.Administradores.FindAsync(User.UserId());
+        if (admin is null)
+        {
+            SesionAdmin.Cerrar(Response);
+            return Unauthorized(new { mensaje = "La sesión no es válida" });
+        }
+        return Ok(new { admin.Id, admin.Username, admin.Nombre });
+    }
+
+    /// <summary>Cierra la sesión del panel (borra la cookie).</summary>
+    [HttpPost("admin/logout")]
+    [DisableRateLimiting]
+    public IActionResult CerrarSesionAdministrador()
+    {
+        SesionAdmin.Cerrar(Response);
+        return NoContent();
     }
 }

@@ -1,39 +1,63 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { getToken } from './services/api.js';
-import Layout from './components/Layout.jsx';
-import Login from './pages/Login.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Escuelas from './pages/Escuelas.jsx';
-import EscuelaDetalle from './pages/EscuelaDetalle.jsx';
-import Tachos from './pages/Tachos.jsx';
-import Estudiantes from './pages/Estudiantes.jsx';
-import Entregas from './pages/Entregas.jsx';
-import Avatares from './pages/Avatares.jsx';
-import Grupos from './pages/Grupos.jsx';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { RUTA_LOGIN, verificarSesion } from './services/api.js';
+import Inicio from './pages/Inicio.jsx';
 
+// El panel se descarga recién cuando alguien entra a /admin (la página de inicio queda liviana)
+const Layout = lazy(() => import('./components/Layout.jsx'));
+const Login = lazy(() => import('./pages/Login.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Escuelas = lazy(() => import('./pages/Escuelas.jsx'));
+const EscuelaDetalle = lazy(() => import('./pages/EscuelaDetalle.jsx'));
+const Tachos = lazy(() => import('./pages/Tachos.jsx'));
+const Estudiantes = lazy(() => import('./pages/Estudiantes.jsx'));
+const Entregas = lazy(() => import('./pages/Entregas.jsx'));
+const Avatares = lazy(() => import('./pages/Avatares.jsx'));
+const Grupos = lazy(() => import('./pages/Grupos.jsx'));
+
+function Cargando() {
+  return <div className="cargando-panel" role="status">Cargando…</div>;
+}
+
+/** Sólo deja pasar si la API confirma que hay una sesión de admin válida (cookie HttpOnly). */
 function Privada({ children }) {
-  return getToken() ? <Layout>{children}</Layout> : <Navigate to="/login" replace />;
+  const [estado, setEstado] = useState('verificando');
+  const { pathname } = useLocation();
+  useEffect(() => {
+    let vivo = true;
+    verificarSesion().then((s) => vivo && setEstado(s ? 'ok' : 'no'));
+    return () => {
+      vivo = false;
+    };
+  }, [pathname]);
+  if (estado === 'verificando') return <Cargando />;
+  if (estado === 'no') return <Navigate to={RUTA_LOGIN} replace />;
+  return <Layout>{children}</Layout>;
 }
 
 const RUTAS = [
-  ['/', Dashboard],
-  ['/escuelas', Escuelas],
-  ['/escuelas/:id', EscuelaDetalle],
-  ['/tachos', Tachos],
-  ['/estudiantes', Estudiantes],
-  ['/entregas', Entregas],
-  ['/avatares', Avatares],
-  ['/grupos', Grupos],
+  ['', Dashboard],
+  ['escuelas', Escuelas],
+  ['escuelas/:id', EscuelaDetalle],
+  ['tachos', Tachos],
+  ['estudiantes', Estudiantes],
+  ['entregas', Entregas],
+  ['avatares', Avatares],
+  ['grupos', Grupos],
 ];
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      {RUTAS.map(([path, Pagina]) => (
-        <Route key={path} path={path} element={<Privada><Pagina /></Privada>} />
-      ))}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <Suspense fallback={<Cargando />}>
+      <Routes>
+        <Route path="/" element={<Inicio />} />
+        <Route path="/login" element={<Navigate to={RUTA_LOGIN} replace />} />
+        <Route path={RUTA_LOGIN} element={<Login />} />
+        {RUTAS.map(([path, Pagina]) => (
+          <Route key={path} path={`/admin/${path}`} element={<Privada><Pagina /></Privada>} />
+        ))}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
