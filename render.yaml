@@ -68,6 +68,10 @@ services:
       - path: /app/sw.js
         name: Cache-Control
         value: no-cache
+      # el service worker vive en /app pero cubre todo el sitio: así se instala desde la página de inicio
+      - path: /app/sw.js
+        name: Service-Worker-Allowed
+        value: /
       - path: /app/_expo/static/*
         name: Cache-Control
         value: public, max-age=31536000, immutable

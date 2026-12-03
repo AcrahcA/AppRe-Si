@@ -41,6 +41,8 @@ export function cabecerasPara(ruta) {
     h['X-Frame-Options'] = 'DENY';
     h['Content-Security-Policy'] = CSP_SITIO;
   }
+  // el service worker vive en /app pero cubre todo el sitio (para poder instalar desde la página de inicio)
+  if (ruta === '/app/sw.js') h['Service-Worker-Allowed'] = '/';
   if (ruta === '/app/sw.js' || ruta.endsWith('.html') || ruta === '/' || !ruta.includes('.')) h['Cache-Control'] = 'no-cache';
   else if (/^\/(assets|app\/_expo\/static)\//.test(ruta)) h['Cache-Control'] = 'public, max-age=31536000, immutable';
   if (ruta.startsWith('/admin')) h['X-Robots-Tag'] = 'noindex, nofollow';

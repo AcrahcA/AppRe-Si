@@ -15,7 +15,14 @@
     <meta property="og:image" content="/fotos/equipo-mentores-800.webp" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="apple-touch-icon" href="/app/iconos/apple-touch-icon.png" />
+    <!-- La página de inicio es parte de la app instalable: así el botón "Descargar" la instala de verdad -->
+    <link rel="manifest" href="/app/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ReSí!" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <script src="/tema.js"></script>
+    <script src="/app/registrar-sw.js" defer></script>
   </head>
   <body>
     <noscript>Para usar ReSí! necesitás activar JavaScript.</noscript>

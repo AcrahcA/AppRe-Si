@@ -464,3 +464,23 @@ body.en-inicio { background: #f8f5f2; }
   .inicio [data-aparecer] { opacity: 1; transform: none; }
   .escenario-foto { transform: none; }
 }
+
+/* ---------- Instalación ---------- */
+.boton:disabled { opacity: 0.75; cursor: progress; transform: none; }
+.progreso { height: 10px; border-radius: 99px; background: var(--superficie-alt); overflow: hidden; }
+.progreso span {
+  display: block; height: 100%; width: 40%; border-radius: 99px; background: var(--cta);
+  animation: progreso 1.3s ease-in-out infinite;
+}
+@keyframes progreso { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.iphone-guia { display: flex; align-items: center; gap: 12px; color: var(--texto-suave); }
+.iphone-paso {
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 16px;
+  background: var(--cyan-suave); color: var(--cyan); font-weight: 700;
+}
+.iphone-agregar { background: var(--lima-suave); color: var(--verde-texto); }
+.ventana-bajada svg { vertical-align: -2px; color: var(--cyan); }
+.iphone-flecha { justify-self: center; color: var(--cyan); animation: rebotar 1.2s ease-in-out infinite; }
+@keyframes rebotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(8px); } }
+/* en iPhone la ventanita queda abajo, con la flecha apuntando a la barra de Safari */
+.ventana.ventana-abajo { margin: auto auto 16px; }

@@ -12,6 +12,27 @@ Formato de cada entrada:
 
 ---
 
+## v3.2.1 — 2026-12-03 · El botón "Descargar" instala la app de verdad
+
+### Acción necesaria después de `git pull`
+1. Volver a publicar el sitio en Render (cambió `render.yaml`: cabecera `Service-Worker-Allowed`).
+
+### Corregido
+- **La app no se podía instalar desde la página de inicio**: el botón sólo mostraba instrucciones. Causa: la
+  instalación (manifest + service worker) existía únicamente dentro de `/app`, así que el navegador no ofrecía
+  instalar en `/`. Ahora la página de inicio también es parte de la app instalable (manifest con alcance `/` y
+  service worker que cubre todo el sitio, pero sólo guarda archivos de `/app`).
+
+### Mejorado
+- **Android / computadora:** "Descargar" abre la ventana del navegador para instalar → "Instalando ReSí!…" →
+  "¡Listo! ya está instalada" y aparece el ícono en la pantalla. Después el botón dice "Abrir ReSí!".
+  Funciona igual desde el botón de la portada.
+- **iPhone:** Apple no deja instalar con un botón; se muestra en una ventanita abajo, con flecha a la barra de
+  Safari: Compartir → Agregar a inicio. Si se agrega desde la página de inicio, el ícono abre directo la app.
+- Navegadores que no instalan apps: se ofrece usarla en el navegador (o descargar el APK si hay `APK_URL`).
+
+---
+
 ## v3.2 — 2026-12-03 · Página de inicio, app instalable (PWA) y panel con sesión segura
 
 ### Acción necesaria después de `git pull`

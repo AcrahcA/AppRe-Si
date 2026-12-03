@@ -668,10 +668,20 @@ Agregá `http://localhost:8090` a `CORS_ORIGINS` en tu `.env` para que la app pu
 
 ### 13.3 Instalar la app (PWA)
 
-- **Android (Chrome):** abrí `https://<tu-sitio>/app` → aparece **Instalar app** (o menú ⋮ → *Agregar a la pantalla principal*).
-- **iPhone (Safari):** abrí `https://<tu-sitio>/app` → **Compartir** → **Agregar a inicio**.
+- **Android (Chrome, Samsung Internet, Edge) y computadora:** en la página de inicio, botón **Descargar** →
+  se abre la ventana del navegador "Instalar ReSí!" → **Instalar** → se descarga, se instala y aparece el ícono en
+  la pantalla del celular. Después el botón pasa a decir **Abrir ReSí!**.
+  (El navegador siempre pide esa confirmación: ninguna página puede instalar algo sin que la persona acepte.)
+- **iPhone:** Apple **no permite** que una página se instale sola con un botón (no existe esa función en Safari).
+  El botón muestra cómo hacerlo en 2 toques: **Compartir → Agregar a inicio**. El ícono abre directo la app.
+  La única forma de tener un botón "Instalar" de un toque en iPhone es publicar en el **App Store**
+  (cuenta de Apple Developer, USD 99 por año, y `eas build -p ios` + `eas submit`).
+- Si el navegador no permite instalar (Firefox, el navegador interno de Instagram/WhatsApp), el botón ofrece usar
+  la app en el navegador o abrir la página en Chrome. Si configuran `APK_URL`, en Android descarga el APK directo.
 - Tiene lo mismo que la app: escanear con la cámara + IA, historial, validar en el tacho, avatares 3D, grupos y perfil.
 - **NFC:** sólo en Chrome para Android (Web NFC). En iPhone y en la compu se valida con el **QR** del tacho.
+- Para que se pueda instalar desde la página de inicio, el service worker (`/app/sw.js`) cubre todo el sitio:
+  necesita la cabecera `Service-Worker-Allowed: /` (ya está en `render.yaml`). Sólo guarda archivos de `/app`.
 
 ### 13.4 ¿Y el APK?
 

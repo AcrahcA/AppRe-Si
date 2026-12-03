@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowDown, ArrowRight, Camera, CalendarClock, Clock, Cookie, Download, EllipsisVertical, ExternalLink,
-  GraduationCap, HandCoins, Heart, Leaf, LogIn, Menu, Moon, QrCode, ScanLine, School, Share, ShieldCheck,
+  ArrowDown, ArrowRight, Camera, CalendarClock, Clock, Cookie, Download, ExternalLink,
+  GraduationCap, HandCoins, Heart, Leaf, LogIn, Menu, Moon, QrCode, ScanLine, School, Share,
   Smartphone, Sparkles, SquarePlus, Sprout, Sun, Trophy, Users, X,
 } from 'lucide-react';
 import '@fontsource-variable/bricolage-grotesque';
@@ -171,9 +171,7 @@ function Portada() {
             avatar crece. Así aprendemos a separar bien, entre todos.
           </p>
           <div className="portada-botones">
-            <a className="boton boton-principal" href="#descargar">
-              <Download size={20} aria-hidden="true" /> Descargar la app
-            </a>
+            <BotonInstalar texto="Descargar la app" />
             <a className="boton boton-suave" href="#proyecto">
               Conocer el proyecto <ArrowDown size={18} aria-hidden="true" />
             </a>
@@ -429,90 +427,173 @@ function Convocatoria() {
 /* ------------------------------------------------------------------ */
 /* Descarga                                                           */
 /* ------------------------------------------------------------------ */
-function PasosInstalar({ cual }) {
-  if (cual === 'iphone') {
-    return (
-      <ol className="instalar-pasos">
-        <li><Smartphone size={18} aria-hidden="true" /> <span>Abrí la app en <strong>Safari</strong> con el botón de abajo.</span></li>
-        <li><Share size={18} aria-hidden="true" /> <span>Tocá <strong>Compartir</strong> (el cuadrado con la flecha).</span></li>
-        <li><SquarePlus size={18} aria-hidden="true" /> <span>Elegí <strong>Agregar a inicio</strong> y después <strong>Agregar</strong>.</span></li>
-        <li><Sprout size={18} aria-hidden="true" /> <span>Listo: ReSí! queda en tu pantalla como cualquier app.</span></li>
-      </ol>
-    );
+const CLAVE_INSTALADA = 'resi_instalada';
+
+function leerInstalada() {
+  try {
+    return localStorage.getItem(CLAVE_INSTALADA) === '1';
+  } catch {
+    return false;
   }
-  return (
-    <ol className="instalar-pasos">
-      <li><Smartphone size={18} aria-hidden="true" /> <span>Abrí la app en <strong>Chrome</strong> con el botón de abajo.</span></li>
-      <li><Download size={18} aria-hidden="true" /> <span>Tocá <strong>Instalar app</strong> en el aviso que aparece.</span></li>
-      <li><EllipsisVertical size={18} aria-hidden="true" /> <span>Si no aparece: menú <strong>⋮</strong> → <strong>Agregar a la pantalla principal</strong>.</span></li>
-      <li><Sprout size={18} aria-hidden="true" /> <span>Listo: ReSí! queda en tu pantalla como cualquier app.</span></li>
-    </ol>
-  );
 }
 
-function ModalDescarga({ abierto, cerrar }) {
-  const ref = useRef(null);
-  const [cual, setCual] = useState('android');
+/**
+ * Instalación de verdad de la app (PWA):
+ *  - Android / computadora (Chrome, Edge, Samsung Internet): el navegador avisa que la app se puede instalar
+ *    (evento `beforeinstallprompt`, lo captura /app/registrar-sw.js). Al tocar el botón se abre la ventana
+ *    del propio navegador "¿Instalar ReSí!?" → Instalar → se descarga e instala y aparece en la pantalla.
+ *  - iPhone: Apple no deja que ninguna página se instale sola; sólo se puede desde el botón Compartir de Safari.
+ */
+function useInstalacion() {
+  const [evento, setEvento] = useState(() => (typeof window !== 'undefined' ? window.__resiInstalar || null : null));
+  const [instalada, setInstalada] = useState(leerInstalada);
   useEffect(() => {
-    const p = plataforma();
-    setCual(p === 'iphone' ? 'iphone' : 'android');
+    const disponible = () => setEvento(window.__resiInstalar || null);
+    const lista = () => {
+      setEvento(null);
+      setInstalada(true);
+    };
+    window.addEventListener('resi-instalable', disponible);
+    window.addEventListener('resi-instalada', lista);
+    return () => {
+      window.removeEventListener('resi-instalable', disponible);
+      window.removeEventListener('resi-instalada', lista);
+    };
   }, []);
+
+  /** Devuelve: 'aceptada' | 'rechazada' | 'iphone' | 'sin-soporte' */
+  const instalar = async () => {
+    if (plataforma() === 'iphone') return 'iphone';
+    let e = window.__resiInstalar;
+    if (!e) {
+      // a veces el navegador habilita la instalación recién después del primer toque: esperamos un poquito
+      e = await new Promise((ok) => {
+        const t = setTimeout(() => ok(null), 2500);
+        window.addEventListener('resi-instalable', () => {
+          clearTimeout(t);
+          ok(window.__resiInstalar);
+        }, { once: true });
+      });
+    }
+    if (!e) return 'sin-soporte';
+    e.prompt();
+    const { outcome } = await e.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    window.__resiInstalar = null; // el navegador da un solo intento por evento
+    setEvento(null);
+    return outcome === 'accepted' ? 'aceptada' : 'rechazada';
+  };
+
+  return { evento, instalada, instalar };
+}
+
+/** Botón "Descargar / Instalar ReSí!" (portada y sección de descarga) con su ventanita de estado. */
+function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
+  const { evento, instalada, instalar } = useInstalacion();
+  const [hoja, setHoja] = useState(null); // null | 'preparando' | 'instalando' | 'lista' | 'iphone' | 'sin-soporte'
+  const ref = useRef(null);
+
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (abierto && !d.open) d.showModal();
-    if (!abierto && d.open) d.close();
-  }, [abierto]);
+    if (hoja && hoja !== 'preparando' && !d.open) d.showModal();
+    if (!hoja && d.open) d.close();
+  }, [hoja]);
+  // cuando el navegador termina de instalar, avisamos
+  useEffect(() => {
+    if (instalada && hoja === 'instalando') setHoja('lista');
+  }, [instalada, hoja]);
+
+  const alTocar = async () => {
+    if (instalada && !evento) {
+      window.location.assign('/app/?origen=web');
+      return;
+    }
+    setHoja('preparando');
+    const r = await instalar();
+    if (r === 'aceptada') setHoja(leerInstalada() ? 'lista' : 'instalando');
+    else if (r === 'rechazada') setHoja(null);
+    else if (r === 'sin-soporte' && APK_URL && plataforma() === 'android') {
+      setHoja(null);
+      window.location.assign(APK_URL); // descarga directa del APK
+    } else setHoja(r);
+  };
+
+  const etiqueta = hoja === 'preparando' ? 'Preparando…' : instalada && !evento ? 'Abrir ReSí!' : texto;
   return (
-    <dialog
-      ref={ref}
-      className="ventana"
-      aria-labelledby="modal-titulo"
-      onClose={cerrar}
-      onClick={(e) => e.target === ref.current && cerrar()}
-    >
-      <div className="ventana-cuerpo">
-        <button type="button" className="boton-icono ventana-cerrar" onClick={cerrar} aria-label="Cerrar">
-          <X size={20} />
-        </button>
-        <Logo className="ventana-logo" />
-        <h2 id="modal-titulo">Instalá ReSí! en tu celu</h2>
-        <p className="ventana-bajada">Es gratis, no ocupa casi espacio y se actualiza sola. Funciona en Android y en iPhone.</p>
-        <div className="pestanias" role="tablist" aria-label="Tu celular">
-          {[['android', 'Android'], ['iphone', 'iPhone']].map(([id, texto]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={cual === id}
-              className={cual === id ? 'activa' : ''}
-              onClick={() => setCual(id)}
-            >
-              {texto}
-            </button>
-          ))}
+    <>
+      <button
+        type="button"
+        className={`boton boton-principal ${className}`}
+        onClick={alTocar}
+        disabled={hoja === 'preparando'}
+        aria-busy={hoja === 'preparando'}
+      >
+        {instalada && !evento ? <ArrowRight size={22} aria-hidden="true" /> : <Download size={22} aria-hidden="true" />}
+        {etiqueta}
+      </button>
+      <dialog
+        ref={ref}
+        className={`ventana ${hoja === 'iphone' ? 'ventana-abajo' : ''}`}
+        aria-labelledby="ventana-titulo"
+        onClose={() => setHoja(null)}
+        onClick={(e) => e.target === ref.current && setHoja(null)}
+      >
+        <div className="ventana-cuerpo">
+          <button type="button" className="boton-icono ventana-cerrar" onClick={() => setHoja(null)} aria-label="Cerrar">
+            <X size={20} />
+          </button>
+          <Logo className="ventana-logo" />
+          {hoja === 'instalando' && (
+            <>
+              <h2 id="ventana-titulo">Instalando ReSí!…</h2>
+              <div className="progreso" role="progressbar" aria-label="Instalando"><span /></div>
+              <p className="ventana-bajada">En unos segundos aparece en la pantalla de tu celular, como cualquier app.</p>
+            </>
+          )}
+          {hoja === 'lista' && (
+            <>
+              <h2 id="ventana-titulo">¡Listo! ReSí! ya está instalada</h2>
+              <p className="ventana-bajada">La encontrás en la pantalla de inicio de tu celular.</p>
+              <a className="boton boton-principal boton-grande" href="/app/?origen=web">
+                Abrir ReSí! <ArrowRight size={20} aria-hidden="true" />
+              </a>
+            </>
+          )}
+          {hoja === 'iphone' && (
+            <>
+              <h2 id="ventana-titulo">Agregala a tu iPhone</h2>
+              <div className="iphone-guia" aria-hidden="true">
+                <span className="iphone-paso"><Share size={26} /></span>
+                <ArrowRight size={20} />
+                <span className="iphone-paso iphone-agregar"><SquarePlus size={22} /> Agregar a inicio</span>
+              </div>
+              <p className="ventana-bajada">
+                Tocá <strong>Compartir</strong> <Share size={15} aria-label="(ícono compartir)" /> en la barra de Safari y
+                elegí <strong>Agregar a inicio</strong>. En iPhone, Apple sólo permite instalar apps web desde ahí.
+              </p>
+              <span className="iphone-flecha" aria-hidden="true"><ArrowDown size={30} /></span>
+            </>
+          )}
+          {hoja === 'sin-soporte' && (
+            <>
+              <h2 id="ventana-titulo">Este navegador no instala apps</h2>
+              <p className="ventana-bajada">
+                Abrí esta página en <strong>Google Chrome</strong> y tocá de nuevo <strong>Descargar</strong>.
+                {' '}Mientras tanto, podés usar ReSí! desde acá mismo.
+              </p>
+              <a className="boton boton-principal boton-grande" href="/app/?origen=web">
+                Usar ReSí! en el navegador <ArrowRight size={20} aria-hidden="true" />
+              </a>
+            </>
+          )}
         </div>
-        <div role="tabpanel"><PasosInstalar cual={cual} /></div>
-        <a className="boton boton-principal boton-grande" href="/app/?origen=web">
-          Abrir ReSí! <ArrowRight size={20} aria-hidden="true" />
-        </a>
-        {APK_URL && (
-          <a className="boton boton-suave" href={APK_URL} rel="noopener">
-            <Download size={18} aria-hidden="true" /> Descargar APK para Android
-          </a>
-        )}
-        <p className="ventana-nota">
-          <ShieldCheck size={16} aria-hidden="true" /> Se abre desde este mismo sitio, con conexión segura (https).
-          No hace falta tienda de apps.
-        </p>
-      </div>
-    </dialog>
+      </dialog>
+    </>
   );
 }
 
 function Descarga() {
   const [pantalla, setPantalla] = useState(0);
-  const [modal, setModal] = useState(false);
   const pausado = useRef(false);
   // las capturas van pasando solas (se frena si la persona elige una o si pidió menos movimiento)
   useEffect(() => {
@@ -551,8 +632,8 @@ function Descarga() {
           <p className="antetitulo">Descargá la app</p>
           <h2>Todo ReSí!, en tu celular</h2>
           <p>
-            Es una app web instalable (PWA): tiene todo lo de la app y funciona en <strong>Android</strong> y en
-            <strong> iPhone</strong>. Mirá cómo se usa cada pantalla:
+            Tocá <strong>Descargar</strong> y se instala en tu celular como cualquier app: tiene todo lo de ReSí! y
+            funciona en <strong>Android</strong> y en <strong>iPhone</strong>. Mirá cómo se usa cada pantalla:
           </p>
           <div className="pantallas" role="tablist" aria-label="Pantallas de la app">
             {PANTALLAS.map(({ id, titulo }, i) => (
@@ -571,15 +652,12 @@ function Descarga() {
           <p className="pantalla-texto" aria-live="polite">
             <strong>{actual.titulo}.</strong> {actual.texto}
           </p>
-          <button type="button" className="boton boton-principal boton-grande boton-brillo" onClick={() => setModal(true)}>
-            <Download size={22} aria-hidden="true" /> Descargar ReSí!
-          </button>
+          <BotonInstalar className="boton-grande boton-brillo" />
           <p className="descarga-nota">
             <Smartphone size={16} aria-hidden="true" /> Android y iPhone · gratis · sin publicidad
           </p>
         </div>
       </div>
-      <ModalDescarga abierto={modal} cerrar={() => setModal(false)} />
     </section>
   );
 }
