@@ -68,10 +68,21 @@ public static class SitioWeb
         tipos.Mappings[".woff2"] = "font/woff2";
         tipos.Mappings[".webp"] = "image/webp";
         tipos.Mappings[".ico"] = "image/x-icon";
+        tipos.Mappings[".apk"] = "application/vnd.android.package-archive";
         app.UseStaticFiles(new StaticFileOptions
         {
             ContentTypeProvider = tipos,
-            OnPrepareResponse = c => AplicarCabeceras(c.Context, c.Context.Request.Path.Value ?? "/"),
+            OnPrepareResponse = c =>
+            {
+                var ruta = c.Context.Request.Path.Value ?? "/";
+                AplicarCabeceras(c.Context, ruta);
+                // el APK de Android se descarga como archivo (aparece "Descargando…" en el celular)
+                if (ruta.EndsWith(".apk", StringComparison.Ordinal))
+                {
+                    c.Context.Response.Headers.ContentDisposition = "attachment; filename=\"ReSi.apk\"";
+                    c.Context.Response.Headers.CacheControl = "no-cache";
+                }
+            },
         });
     }
 
@@ -82,6 +93,19 @@ public static class SitioWeb
     public static void MapearNavegacion(WebApplication app)
     {
         if (!HayCarpeta(app)) return;
+
+        // Verificación de la app de Android (Digital Asset Links): con esto Android confía en que la app
+        // com.resi.web es de este sitio y la abre a pantalla completa, sin la barra de direcciones de Chrome.
+        app.MapGet("/.well-known/assetlinks.json", async ctx =>
+        {
+            var info = app.Environment.WebRootFileProvider.GetFileInfo("well-known/assetlinks.json");
+            if (!info.Exists) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.Headers.CacheControl = "public, max-age=3600";
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            await ctx.Response.SendFileAsync(info);
+        }).DisableRateLimiting();
+
         app.MapFallback(async ctx =>
         {
             var p = ctx.Request.Path;

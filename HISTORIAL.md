@@ -12,6 +12,29 @@ Formato de cada entrada:
 
 ---
 
+## v3.3 — 2026-12-04 · La app se descarga e instala de verdad en Android (APK de la app web)
+
+### Acción necesaria después de `git pull`
+1. En Render, servicio de la API → **Manual Deploy → Deploy latest commit**.
+2. Usar siempre **https://appre-si.onrender.com**. El sitio aparte "…-web.onrender.com" (creado con Blueprint) ya no
+   se usa y se puede borrar en Render (se quitó `render.yaml`).
+3. Guardar en un lugar seguro la firma del APK (`android-pwa/firma/`, se entregó aparte; no está en GitHub).
+
+### Corregido
+- **En Android el botón decía "Este navegador no instala apps"** (se vio en un video). Causa: Chrome sólo habilita
+  su instalación después de que la persona usó la página ~30 segundos, y el botón se rendía a los 2,5 s.
+  Además se estaba probando en el sitio aparte de Render, no en `appre-si.onrender.com`.
+
+### Nuevo
+- **APK de la app web** (`android-pwa/`, Trusted Web Activity, paquete `com.resi.web`, < 1 MB): en Android, si Chrome
+  todavía no ofrece instalar, el botón **Descargar** baja `ReSi.apk` al instante → Abrir → Instalar → aparece en la
+  pantalla. Abre la PWA a pantalla completa y siempre muestra la última versión, sin recompilar.
+- `/.well-known/assetlinks.json` (lo sirve la API): Android verifica que la app es de este sitio y la abre sin
+  barra de direcciones. El APK se descarga como archivo (`Content-Disposition: attachment`).
+- `android-pwa/construir.sh` para recompilar el APK (sólo si cambia nombre, ícono, colores o dirección).
+
+---
+
 ## v3.2.3 — 2026-12-04 · Instalar en iPhone con un botón (perfil de Apple)
 
 ### Acción necesaria después de `git pull`

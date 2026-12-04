@@ -103,7 +103,7 @@ admin/
 ├── index.html                Página base (sin scripts en línea, para la CSP)
 ├── vite.config.js            Puerto 5173 · reenvía /api y /uploads a la API · agrega la CSP al compilar
 ├── scripts/
-│   ├── cabeceras.mjs           Cabeceras de seguridad (CSP, HSTS, etc.) — las mismas que render.yaml
+│   ├── cabeceras.mjs           Cabeceras de seguridad (CSP, HSTS, etc.) — las mismas que SitioWeb.cs de la API
 │   ├── unir-pwa.mjs            Copia la PWA (mobile/dist) a dist/app  → npm run build:sitio
 │   └── servir.mjs              Servidor de prueba como producción (puerto 8090) → npm run servir
 ├── public/
@@ -228,6 +228,14 @@ mobile/
 2. Los colores, fuentes y espacios salen de `src/theme` (nada de `#hex` sueltos en pantallas).
 3. Los botones, campos y tarjetas salen de `src/components/ui` para que todo se vea igual.
 4. Íconos: siempre de `lucide-react-native` (no emojis como íconos).
+
+---
+
+## 4b. `android-pwa/` — la app web como APK de Android
+
+Proyecto Android mínimo (Trusted Web Activity) que abre `https://appre-si.onrender.com/app/` a pantalla completa.
+`construir.sh` lo compila y deja `admin/public/descargas/ReSi.apk`. La firma (`firma/`) no está en GitHub.
+Ver `android-pwa/README.md`.
 
 ---
 

@@ -184,7 +184,7 @@ Compilar el sitio completo (inicio + panel + app PWA en `/app`; antes: `cd mobil
 npm run build:sitio
 ```
 
-Probarlo como en producción: `npm run servir` → http://localhost:8090. Para publicarlo: `render.yaml`
+Probarlo como en producción: `npm run servir` → http://localhost:8090. Para publicarlo: `npm run publicar` y Deploy de la API
 (ver la sección 13 de `GUIA_DE_EJECUCION.md`).
 
 ### 4.4 App móvil con Expo Go

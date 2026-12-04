@@ -7,8 +7,8 @@
 export const CONVOCATORIA_URL =
   'https://buenosaires.gob.ar/gcaba_historico/noticias/jovenes-por-la-accion-climatica-una-convocatoria-para-transformar-ideas-en';
 
-/** Si algún día publican el APK, poner acá su dirección (https://…) y aparece el botón. */
-export const APK_URL = '';
+/** APK de Android (la misma app web, empaquetada con android-pwa/). Se sirve desde el propio sitio. */
+export const APK_URL = '/descargas/ReSi.apk';
 
 export const PILARES = [
   {

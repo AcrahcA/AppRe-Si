@@ -1,7 +1,7 @@
 /**
  * Cabeceras de seguridad del sitio (inicio + panel admin + PWA en /app).
  * Las usa el servidor de prueba local (scripts/servir.mjs) y son las MISMAS que hay que configurar
- * en el hosting (ver render.yaml en la raíz). Si cambiás algo acá, cambialo allá también.
+ * en la API (backend/ReSi.Api/Services/SitioWeb.cs), que es la que sirve el sitio. Si cambiás algo acá, cambialo allá también.
  */
 export const API_ORIGEN = new URL(process.env.API_URL || 'https://appre-si.onrender.com').origin;
 

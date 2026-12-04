@@ -1,0 +1,50 @@
+// App de Android que abre la PWA de ReSí! a pantalla completa (Trusted Web Activity, la forma oficial de Google).
+// Usa el Chrome del celular: misma app, cámara, NFC y actualizaciones automáticas que la versión web.
+// Compilar: ./construir.sh   (la firma NO está en el repositorio: ver README.md de esta carpeta)
+plugins { id 'com.android.application' }
+
+def sitio = project.property('sitio')
+
+android {
+    namespace 'com.resi.web'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.resi.web'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        manifestPlaceholders = [sitio: sitio]
+        resValue 'string', 'launchUrl', "https://${sitio}/app/?origen=android"
+        resValue 'string', 'assetStatements',
+            "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${sitio}\\\"}}]"
+    }
+
+    signingConfigs {
+        release {
+            // Se pasan por variables de entorno (nunca se suben a GitHub)
+            if (System.getenv('RESI_KEYSTORE')) {
+                storeFile file(System.getenv('RESI_KEYSTORE'))
+                storePassword System.getenv('RESI_KEYSTORE_PASS')
+                keyAlias System.getenv('RESI_KEY_ALIAS') ?: 'resi'
+                keyPassword System.getenv('RESI_KEYSTORE_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+}

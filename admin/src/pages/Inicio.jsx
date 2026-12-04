@@ -471,6 +471,8 @@ function useInstalacion() {
   const instalar = async () => {
     if (plataforma() === 'iphone') return 'iphone';
     let e = window.__resiInstalar;
+    // En Android, si Chrome todavía no habilitó su instalación, se baja el APK al instante (sin esperar)
+    if (!e && plataforma() === 'android' && APK_URL) return 'apk';
     if (!e) {
       // a veces el navegador habilita la instalación recién después del primer toque: esperamos un poquito
       e = await new Promise((ok) => {
@@ -543,12 +545,14 @@ function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
       setHoja('iphone');
       return;
     }
+    if (r === 'apk') {
+      window.location.assign(APK_URL); // el celular muestra "Descargando ReSi.apk…"
+      setHoja('apk');
+      return;
+    }
     if (r === 'aceptada') setHoja(leerInstalada() ? 'lista' : 'instalando');
     else if (r === 'rechazada') setHoja(null);
-    else if (r === 'sin-soporte' && APK_URL && plataforma() === 'android') {
-      setHoja(null);
-      window.location.assign(APK_URL); // descarga directa del APK
-    } else setHoja(r);
+    else setHoja(r);
   };
 
   const etiqueta = hoja === 'preparando' ? 'Preparando…' : instalada && !evento ? 'Abrir ReSí!' : texto;
@@ -613,6 +617,24 @@ function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
               <p className="ventana-nota">
                 Otra forma: <Share size={15} aria-label="Compartir" /> <strong>Compartir</strong> → <strong>Agregar a inicio</strong>.
               </p>
+            </>
+          )}
+          {hoja === 'apk' && (
+            <>
+              <h2 id="ventana-titulo">Descargando ReSí!…</h2>
+              <div className="progreso" role="progressbar" aria-label="Descargando"><span /></div>
+              <ol className="iphone-pasos">
+                <li><span className="iphone-num">1</span> <span>Cuando termine, tocá <strong>Abrir</strong> en el aviso de descarga</span></li>
+                <li><span className="iphone-num">2</span> <span>Si Android pregunta, tocá <strong>Configuración</strong> → <strong>Permitir de esta fuente</strong></span></li>
+                <li><span className="iphone-num">3</span> <span>Tocá <strong>Instalar</strong> y listo: ReSí! aparece en tu pantalla</span></li>
+              </ol>
+              <p className="ventana-nota">
+                Si Chrome avisa que el archivo puede ser dañino, tocá <strong>Descargar de todos modos</strong>: es la app
+                oficial de ReSí! (pesa menos de 1 MB) y viene de este mismo sitio.
+              </p>
+              <a className="boton boton-suave" href={APK_URL}>
+                <Download size={18} aria-hidden="true" /> Descargar de nuevo
+              </a>
             </>
           )}
           {hoja === 'iphone-safari' && (

@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.resi.web",
+      "sha256_cert_fingerprints": ["54:FE:21:72:B8:6F:50:BA:EC:0B:C4:35:E4:98:0F:F5:D6:12:41:6A:AE:D0:71:8E:04:07:06:1B:94:66:E7:C0"]
+    }
+  }
+]

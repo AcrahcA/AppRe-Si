@@ -669,14 +669,19 @@ Agregá `http://localhost:8090` a `CORS_ORIGINS` en tu `.env` para que la app pu
 > Si alguien cambia algo de la página o de la app, antes de subir hay que correr en `admin/`:
 > `npm run publicar` (exporta la app, compila el sitio y lo copia a `wwwroot`). Después `git push` y Deploy.
 >
-> Opcional: `render.yaml` permite publicar el sitio aparte como sitio estático (New → Blueprint). No hace falta.
+> Si antes crearon un sitio aparte en Render ("resi-web", con Blueprint), ya no se usa: se puede borrar
+> (Render → ese servicio → Settings → Delete). La dirección oficial es **https://appre-si.onrender.com**.
 
 ### 13.3 Instalar la app (PWA)
 
-- **Android (Chrome, Samsung Internet, Edge) y computadora:** en la página de inicio, botón **Descargar** →
-  se abre la ventana del navegador "Instalar ReSí!" → **Instalar** → se descarga, se instala y aparece el ícono en
-  la pantalla del celular. Después el botón pasa a decir **Abrir ReSí!**.
-  (El navegador siempre pide esa confirmación: ninguna página puede instalar algo sin que la persona acepte.)
+- **Android:** botón **Descargar**.
+  - Si Chrome ya ofrece instalarla (lo hace recién después de que la persona usó la página unos 30 segundos),
+    se abre la ventana de Chrome "Instalar" y queda instalada.
+  - Si no, se descarga al instante **ReSi.apk** (< 1 MB): aviso de descarga → **Abrir** → (la primera vez Android
+    pide *Permitir de esta fuente*) → **Instalar** → aparece ReSí! en la pantalla. El APK es la misma app web
+    empaquetada (carpeta `android-pwa/`, ver su README). Se abre a pantalla completa y siempre muestra la última
+    versión publicada, sin volver a descargar nada.
+  - La app instalada **no aparece en "Descargas"**: está en la pantalla de inicio o en el menú de apps.
 - **iPhone (Safari):** botón **Descargar** → Safari baja un **perfil de instalación** (`/instalar/ReSi.mobileconfig`)
   → el iPhone pide confirmarlo: **Ajustes → Perfil descargado → Instalar** → aparece el ícono de ReSí! y abre a
   pantalla completa como app. El perfil sólo contiene ese acceso directo ("Web Clip"): ningún permiso, VPN ni
@@ -688,7 +693,7 @@ Agregá `http://localhost:8090` a `CORS_ORIGINS` en tu `.env` para que la app pu
 - Tiene lo mismo que la app: escanear con la cámara + IA, historial, validar en el tacho, avatares 3D, grupos y perfil.
 - **NFC:** sólo en Chrome para Android (Web NFC). En iPhone y en la compu se valida con el **QR** del tacho.
 - Para que se pueda instalar desde la página de inicio, el service worker (`/app/sw.js`) cubre todo el sitio:
-  necesita la cabecera `Service-Worker-Allowed: /` (ya está en `render.yaml`). Sólo guarda archivos de `/app`.
+  necesita la cabecera `Service-Worker-Allowed: /` (la pone la API, `SitioWeb.cs`). Sólo guarda archivos de `/app`.
 
 ### 13.4 ¿Y el APK?
 

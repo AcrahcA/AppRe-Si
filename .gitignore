@@ -36,3 +36,6 @@ mobile/public/escena3d/vendor/
 # Paquetes de Python descargados por error
 *.whl
 mobile/public/zxing/
+# El APK de la app web (android-pwa/, pesa < 1 MB) se publica con el sitio
+!admin/public/descargas/ReSi.apk
+!backend/ReSi.Api/wwwroot/descargas/ReSi.apk
