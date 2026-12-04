@@ -8,6 +8,8 @@
 const CSRF = { 'X-ReSi-Csrf': '1' }; // la API rechaza cambios con cookie que no traigan esta cabecera
 
 export const RUTA_LOGIN = '/admin/login';
+export const SITIO_OFICIAL = 'https://appre-si.onrender.com';
+const SIN_API = `No se pudo conectar con el servidor. Entrá desde ${SITIO_OFICIAL}/admin`;
 
 export async function api(path, { method = 'GET', body, redirigir = true } = {}) {
   const res = await fetch(`/api${path}`, {
@@ -23,6 +25,9 @@ export async function api(path, { method = 'GET', body, redirigir = true } = {})
     throw new Error('Tu sesión terminó. Volvé a iniciar sesión.');
   }
   const text = await res.text();
+  // Si la respuesta no es de la API (por ejemplo, se abrió el panel desde otro sitio que no tiene la API)
+  const esJson = (res.headers.get('content-type') || '').includes('json');
+  if (res.ok && text && !esJson) throw new Error(SIN_API);
   let data = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -52,6 +57,7 @@ export async function verificarSesion() {
 
 export async function iniciarSesion(username, password) {
   const r = await api('/auth/admin/login', { method: 'POST', body: { username, password }, redirigir: false });
+  if (!r) throw new Error(SIN_API);
   sesionActual = r.usuario ?? r.user ?? { username };
   return sesionActual;
 }
