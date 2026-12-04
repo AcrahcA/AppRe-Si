@@ -12,6 +12,25 @@ Formato de cada entrada:
 
 ---
 
+## v3.2.2 — 2026-12-04 · La API sirve el sitio: la app se instala desde appre-si.onrender.com
+
+### Acción necesaria después de `git pull`
+1. En Render, servicio de la API → **Manual Deploy → Deploy latest commit**. Nada más (no hace falta crear otro sitio).
+
+### Corregido
+- **No se podía instalar la app desde el celular**: el sitio web (inicio + panel + PWA) nunca llegó a publicarse
+  (hacía falta crear otro servicio en Render). Ahora **la API sirve el sitio completo** desde `wwwroot`, en la misma
+  dirección: `https://appre-si.onrender.com` → inicio, `/admin` → panel, `/app` → la app instalable.
+  Chrome la marca como instalable sin errores. Cabeceras de seguridad iguales a las del sitio (`Services/SitioWeb.cs`).
+
+### Mejorado
+- La app instalada abre al instante aunque el servidor gratis de Render esté "dormido" (usa la versión guardada si
+  la red tarda más de 3 s).
+- Nuevo `npm run publicar` (admin): exporta la app, compila el sitio y lo copia a la API.
+- La ventana de "¡Listo!" aclara que la app aparece en la pantalla de inicio / menú de apps (no en Descargas).
+
+---
+
 ## v3.2.1 — 2026-12-03 · El botón "Descargar" instala la app de verdad
 
 ### Acción necesaria después de `git pull`

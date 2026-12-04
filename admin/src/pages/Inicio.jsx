@@ -553,7 +553,7 @@ function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
           {hoja === 'lista' && (
             <>
               <h2 id="ventana-titulo">¡Listo! ReSí! ya está instalada</h2>
-              <p className="ventana-bajada">La encontrás en la pantalla de inicio de tu celular.</p>
+              <p className="ventana-bajada">La encontrás en la pantalla de inicio o en el menú de apps de tu celular (no en Descargas).</p>
               <a className="boton boton-principal boton-grande" href="/app/?origen=web">
                 Abrir ReSí! <ArrowRight size={20} aria-hidden="true" />
               </a>

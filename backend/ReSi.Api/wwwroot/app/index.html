@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://appre-si.onrender.com; font-src 'self' data:; connect-src 'self' blob: data: https://appre-si.onrender.com; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
+    <!-- viewport-fit=cover: respeta el "notch" y la barra de inicio del iPhone (safe areas) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ReSí! · Separá residuos en tu escuela</title>
+    <!-- PWA: instalable en Android (Chrome) y iPhone (Safari → Compartir → Agregar a inicio) -->
+    <link rel="manifest" href="/app/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/app/iconos/logo.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/app/iconos/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/app/iconos/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ReSí!" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- Reset recomendado por react-native-web -->
+    <style id="expo-reset">
+      html, body { height: 100%; }
+      body { overflow: hidden; overscroll-behavior: none; background: #F8F5F2; }
+      #root { display: flex; height: 100%; flex: 1; }
+      @media (prefers-color-scheme: dark) { body { background: #06201A; } }
+    </style>
+    <script src="/app/registrar-sw.js" defer></script>
+  <meta name="theme-color" content="#0A2F22">
+<meta name="description" content="Escaneá tus residuos en el recreo, validalos en el tacho verde y hacé crecer tu avatar.">
+<link rel="icon" href="/app/favicon.ico"/></head>
+  <body>
+    <noscript>Para usar ReSí! necesitás activar JavaScript en el navegador.</noscript>
+    <div id="root"></div>
+  <script src="/app/_expo/static/js/web/__expo-metro-runtime-bb21d83bfcba176144b133f9db5631d8.js" defer></script><script src="/app/_expo/static/js/web/__common-0fdd18751a2ce7d94526e719dd1d6ebd.js" defer></script><script src="/app/_expo/static/js/web/entry-e0017675d63febd180603df73344f0c6.js" defer></script>
+</body>
+</html>

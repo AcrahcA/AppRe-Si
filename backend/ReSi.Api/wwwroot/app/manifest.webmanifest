@@ -1,0 +1,86 @@
+{
+  "id": "/app/",
+  "name": "ReSí! · Separá residuos en tu escuela",
+  "short_name": "ReSí!",
+  "description": "Escaneá tus residuos en el recreo, validalos en el tacho verde y hacé crecer tu avatar con tu curso.",
+  "lang": "es-AR",
+  "dir": "ltr",
+  "start_url": "/app/?origen=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F5F2",
+  "theme_color": "#0A2F22",
+  "categories": [
+    "education",
+    "lifestyle"
+  ],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/app/iconos/icono-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app/iconos/icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app/iconos/icono-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/capturas/inicio.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Tu avatar y el próximo recreo"
+    },
+    {
+      "src": "/capturas/escanear.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Escaneá el residuo con la cámara"
+    },
+    {
+      "src": "/capturas/avatares.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Tus avatares en 3D"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Escanear",
+      "short_name": "Escanear",
+      "url": "/app/escanear",
+      "icons": [
+        {
+          "src": "/app/iconos/icono-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Historial",
+      "short_name": "Historial",
+      "url": "/app/historial",
+      "icons": [
+        {
+          "src": "/app/iconos/icono-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

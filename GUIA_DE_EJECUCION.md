@@ -657,14 +657,19 @@ Agregá `http://localhost:8090` a `CORS_ORIGINS` en tu `.env` para que la app pu
 
 > Para trabajar sólo en la app web con recarga automática: `cd mobile && npm run web`.
 
-### 13.2 Publicarlo en Render (gratis)
+### 13.2 Publicarlo en Render (lo único que hay que hacer)
 
-1. En Render: **New → Blueprint** → elegí este repositorio. Render lee `render.yaml` y crea el sitio estático
-   `resi-web` (la API que ya tenés **no se toca**).
-2. Cuando termine, copiá la dirección del sitio (ej. `https://resi-web.onrender.com`).
-3. En el servicio de la **API** → *Environment* → `CORS_ORIGINS`: agregá esa dirección, separada por coma.
-   Guardá (la API se reinicia sola).
-4. Listo: el sitio reenvía `/api` y `/uploads` a la API, y el panel funciona con cookie segura.
+**El sitio completo viaja adentro de la API** (carpeta `backend/ReSi.Api/wwwroot`). No hay que crear nada nuevo:
+
+1. Entrá a **dashboard.render.com** → tu servicio de la API (**appre-si**).
+2. Arriba a la derecha: **Manual Deploy** → **Deploy latest commit**. Esperá a que diga **Live**.
+3. Abrí **https://appre-si.onrender.com** en el celular: ahí está la página de inicio, el panel (`/admin`)
+   y la app (`/app`), y el botón **Descargar** la instala.
+
+> Si alguien cambia algo de la página o de la app, antes de subir hay que correr en `admin/`:
+> `npm run publicar` (exporta la app, compila el sitio y lo copia a `wwwroot`). Después `git push` y Deploy.
+>
+> Opcional: `render.yaml` permite publicar el sitio aparte como sitio estático (New → Blueprint). No hace falta.
 
 ### 13.3 Instalar la app (PWA)
 

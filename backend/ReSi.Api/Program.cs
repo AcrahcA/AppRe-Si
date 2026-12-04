@@ -158,6 +158,9 @@ if (app.Environment.IsDevelopment() || Environment.GetEnvironmentVariable("ENABL
     app.UseSwaggerUI();
 }
 
+// Sitio web (inicio + panel + app instalable) servido desde wwwroot, si está compilado
+SitioWeb.UsarArchivos(app);
+
 Directory.CreateDirectory(cfg.UploadsPath);
 app.UseStaticFiles(new StaticFileOptions
 {
@@ -181,5 +184,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
+SitioWeb.MapearNavegacion(app);
 
 app.Run();

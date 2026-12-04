@@ -11,7 +11,8 @@
     "build": "vite build",
     "build:sitio": "vite build && node scripts/unir-pwa.mjs",
     "servir": "node scripts/servir.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "publicar": "cd ../mobile && npm run export:web && cd ../admin && npm run build:sitio && node scripts/publicar-en-api.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
