@@ -677,10 +677,12 @@ Agregá `http://localhost:8090` a `CORS_ORIGINS` en tu `.env` para que la app pu
   se abre la ventana del navegador "Instalar ReSí!" → **Instalar** → se descarga, se instala y aparece el ícono en
   la pantalla del celular. Después el botón pasa a decir **Abrir ReSí!**.
   (El navegador siempre pide esa confirmación: ninguna página puede instalar algo sin que la persona acepte.)
-- **iPhone:** Apple **no permite** que una página se instale sola con un botón (no existe esa función en Safari).
-  El botón muestra cómo hacerlo en 2 toques: **Compartir → Agregar a inicio**. El ícono abre directo la app.
-  La única forma de tener un botón "Instalar" de un toque en iPhone es publicar en el **App Store**
-  (cuenta de Apple Developer, USD 99 por año, y `eas build -p ios` + `eas submit`).
+- **iPhone (Safari):** botón **Descargar** → Safari baja un **perfil de instalación** (`/instalar/ReSi.mobileconfig`)
+  → el iPhone pide confirmarlo: **Ajustes → Perfil descargado → Instalar** → aparece el ícono de ReSí! y abre a
+  pantalla completa como app. El perfil sólo contiene ese acceso directo ("Web Clip"): ningún permiso, VPN ni
+  certificado, y se borra desde Ajustes → General → VPN y gestión de dispositivos. iOS lo muestra como
+  "No firmado" porque no está firmado con un certificado de Apple; es normal. Alternativa de siempre:
+  Compartir → Agregar a inicio. En Chrome/Instagram para iPhone el botón pide abrir la página en Safari.
 - Si el navegador no permite instalar (Firefox, el navegador interno de Instagram/WhatsApp), el botón ofrece usar
   la app en el navegador o abrir la página en Chrome. Si configuran `APK_URL`, en Android descarga el APK directo.
 - Tiene lo mismo que la app: escanear con la cámara + IA, historial, validar en el tacho, avatares 3D, grupos y perfil.

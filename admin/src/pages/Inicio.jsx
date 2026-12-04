@@ -82,6 +82,12 @@ function plataforma() {
   return 'otro';
 }
 
+/** En iPhone sólo Safari puede instalar el perfil (Chrome, Firefox o el navegador de Instagram no). */
+function esSafariIos() {
+  const ua = navigator.userAgent || '';
+  return !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|FBAN|FBAV|Instagram|Line\/|Twitter|TikTok|WhatsApp/i.test(ua);
+}
+
 /* ------------------------------------------------------------------ */
 function Logo({ className = '' }) {
   return (
@@ -486,6 +492,23 @@ function useInstalacion() {
   return { evento, instalada, instalar };
 }
 
+function BotonCopiar() {
+  const [copiado, setCopiado] = useState(false);
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/#descargar`);
+      setCopiado(true);
+    } catch {
+      setCopiado(false);
+    }
+  };
+  return (
+    <button type="button" className="boton boton-principal boton-grande" onClick={copiar}>
+      {copiado ? '¡Enlace copiado!' : 'Copiar enlace'}
+    </button>
+  );
+}
+
 /** Botón "Descargar / Instalar ReSí!" (portada y sección de descarga) con su ventanita de estado. */
 function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
   const { evento, instalada, instalar } = useInstalacion();
@@ -510,6 +533,16 @@ function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
     }
     setHoja('preparando');
     const r = await instalar();
+    if (r === 'iphone') {
+      if (!esSafariIos()) {
+        setHoja('iphone-safari');
+        return;
+      }
+      // Safari descarga el perfil de instalación y muestra "Se descargó un perfil de configuración"
+      window.location.assign('/instalar/ReSi.mobileconfig');
+      setHoja('iphone');
+      return;
+    }
     if (r === 'aceptada') setHoja(leerInstalada() ? 'lista' : 'instalando');
     else if (r === 'rechazada') setHoja(null);
     else if (r === 'sin-soporte' && APK_URL && plataforma() === 'android') {
@@ -533,7 +566,7 @@ function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
       </button>
       <dialog
         ref={ref}
-        className={`ventana ${hoja === 'iphone' ? 'ventana-abajo' : ''}`}
+        className="ventana"
         aria-labelledby="ventana-titulo"
         onClose={() => setHoja(null)}
         onClick={(e) => e.target === ref.current && setHoja(null)}
@@ -561,17 +594,35 @@ function BotonInstalar({ className = '', texto = 'Descargar ReSí!' }) {
           )}
           {hoja === 'iphone' && (
             <>
-              <h2 id="ventana-titulo">Agregala a tu iPhone</h2>
-              <div className="iphone-guia" aria-hidden="true">
-                <span className="iphone-paso"><Share size={26} /></span>
-                <ArrowRight size={20} />
-                <span className="iphone-paso iphone-agregar"><SquarePlus size={22} /> Agregar a inicio</span>
-              </div>
+              <h2 id="ventana-titulo">¡ReSí! se descargó!</h2>
               <p className="ventana-bajada">
-                Tocá <strong>Compartir</strong> <Share size={15} aria-label="(ícono compartir)" /> en la barra de Safari y
-                elegí <strong>Agregar a inicio</strong>. En iPhone, Apple sólo permite instalar apps web desde ahí.
+                Si Safari pregunta, tocá <strong>Permitir</strong>. Para terminar de instalarla, el iPhone pide
+                confirmarlo (es una protección de Apple):
               </p>
-              <span className="iphone-flecha" aria-hidden="true"><ArrowDown size={30} /></span>
+              <ol className="iphone-pasos">
+                <li><span className="iphone-num">1</span> <span>Abrí <strong>Ajustes</strong></span></li>
+                <li><span className="iphone-num">2</span> <span>Tocá <strong>Perfil descargado</strong> (arriba de todo)</span></li>
+                <li><span className="iphone-num">3</span> <span>Tocá <strong>Instalar</strong> y listo: ReSí! aparece en tu pantalla</span></li>
+              </ol>
+              <p className="ventana-nota">
+                El perfil sólo agrega el ícono de la app: no cambia nada más del iPhone y se puede borrar cuando quieras.
+              </p>
+              <button type="button" className="boton boton-suave" onClick={() => window.location.assign('/instalar/ReSi.mobileconfig')}>
+                <Download size={18} aria-hidden="true" /> Descargar de nuevo
+              </button>
+              <p className="ventana-nota">
+                Otra forma: <Share size={15} aria-label="Compartir" /> <strong>Compartir</strong> → <strong>Agregar a inicio</strong>.
+              </p>
+            </>
+          )}
+          {hoja === 'iphone-safari' && (
+            <>
+              <h2 id="ventana-titulo">Abrí esta página en Safari</h2>
+              <p className="ventana-bajada">
+                En iPhone, las apps se instalan desde <strong>Safari</strong>. Copiá el enlace, pegalo en Safari y tocá
+                de nuevo <strong>Descargar</strong>.
+              </p>
+              <BotonCopiar />
             </>
           )}
           {hoja === 'sin-soporte' && (

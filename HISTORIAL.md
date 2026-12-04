@@ -12,6 +12,22 @@ Formato de cada entrada:
 
 ---
 
+## v3.2.3 — 2026-12-04 · Instalar en iPhone con un botón (perfil de Apple)
+
+### Acción necesaria después de `git pull`
+1. En Render, servicio de la API → **Manual Deploy → Deploy latest commit**.
+
+### Nuevo
+- **iPhone:** el botón **Descargar** baja un perfil de configuración de Apple (`.mobileconfig`) que instala el ícono
+  de ReSí! en la pantalla de inicio (Web Clip a pantalla completa). iOS pide confirmarlo en Ajustes → Perfil
+  descargado → Instalar (protección obligatoria de Apple). Lo genera la API en `GET /instalar/ReSi.mobileconfig`
+  con la dirección del propio sitio. Sólo contiene el acceso directo; se puede borrar cuando se quiera.
+- En navegadores de iPhone que no son Safari (Chrome, Instagram) el botón explica que hay que abrir la página en
+  Safari y permite copiar el enlace.
+- 2 pruebas nuevas del perfil (20 en total).
+
+---
+
 ## v3.2.2 — 2026-12-04 · La API sirve el sitio: la app se instala desde appre-si.onrender.com
 
 ### Acción necesaria después de `git pull`

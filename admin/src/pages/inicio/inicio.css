@@ -484,3 +484,15 @@ body.en-inicio { background: #f8f5f2; }
 @keyframes rebotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(8px); } }
 /* en iPhone la ventanita queda abajo, con la flecha apuntando a la barra de Safari */
 .ventana.ventana-abajo { margin: auto auto 16px; }
+.iphone-pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.iphone-pasos li {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px;
+  background: var(--superficie-alt); font-size: 16px;
+}
+.iphone-num {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--cta); color: #0a2f22; font: 800 14px/1 var(--f-titulo);
+}
+.ventana-nota svg { vertical-align: -2px; }
+.ventana-nota { display: block; }
+.ventana { overflow-y: auto; overscroll-behavior: contain; }
