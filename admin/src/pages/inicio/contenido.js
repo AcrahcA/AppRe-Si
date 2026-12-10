@@ -106,8 +106,8 @@ export const ESCUELAS = [
     nombre: 'Escuela Técnica N.º 20 “Carolina Muzilli”',
     integrantes: [
       { nombre: 'Tomás Delfino', area: 'TICs' },
-      { nombre: 'Ameli', area: 'TICs' },
-      { nombre: 'Sofía Gonzales', area: 'Multimedia' },
+      { nombre: 'Amelí Rios', area: 'TICs' },
+      { nombre: 'Sofía Gonzalez', area: 'Multimedia' },
       { nombre: 'Tiziano Fernández', area: 'Multimedia' },
     ],
   },
