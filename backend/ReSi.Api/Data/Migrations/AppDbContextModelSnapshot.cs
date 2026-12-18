@@ -243,6 +243,9 @@ namespace ReSi.Api.Data.Migrations
                     b.Property<int>("RachaMaxima")
                         .HasColumnType("integer");
 
+                    b.Property<string>("TemaPreferido")
+                        .HasColumnType("text");
+
                     b.Property<int>("TotalReciclajes")
                         .HasColumnType("integer");
 

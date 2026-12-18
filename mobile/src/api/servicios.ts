@@ -42,6 +42,7 @@ export const yoApi = {
   perfil: () => api<Estudiante>('/me'),
   dashboard: () => api<Dashboard>('/me/dashboard'),
   pushToken: (token: string) => api('/me/push-token', { method: 'PUT', body: { token } }),
+  tema: (tema: string) => api('/me/tema', { method: 'PUT', body: { tema } }),
 };
 
 export const recreosApi = {

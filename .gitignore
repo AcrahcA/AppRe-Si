@@ -7,6 +7,7 @@
 node_modules/
 .expo/
 dist/
+dist-test/
 web-build/
 *.apk
 *.aab
@@ -23,7 +24,7 @@ obj/
 .DS_Store
 *.log
 
-# Python (vision-yolo)
+# Python (herramientas de mobile/)
 __pycache__/
 *.pyc
 .venv/

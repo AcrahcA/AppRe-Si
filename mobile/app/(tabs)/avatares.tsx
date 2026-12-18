@@ -10,7 +10,7 @@ import {
   Aparecer, BarraProgreso, Boton, EsqueletoPantalla, Insignia, MensajeError, Presionable, Tarjeta, Texto, TituloSeccion,
 } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
-import { crearEstilos, espacio, radio, useColores, useTema } from '../../src/theme';
+import { crearEstilos, espacio, fuentes, radio, useColores, useTema } from '../../src/theme';
 
 type Fiesta = { titulo: string; sub: string; clave: string; etapa: number };
 
@@ -42,7 +42,7 @@ function TarjetaAbierta({ av, xpBanco, ocupado, onInvertir, onActivar }: {
           <Texto variante="h2" color={colores.marcaTexto}>Nivel {av.nivel}</Texto>
         </View>
         <Texto variante="chico" color={colores.textoSuave}>
-          Etapa {av.etapa}/4 · <Texto variante="chico" style={{ fontFamily: 'Arimo_700Bold' }}>{av.nombreEtapa}</Texto>
+          Etapa {av.etapa}/4 · <Texto variante="chico" style={{ fontFamily: fuentes.cuerpoFuerte }}>{av.nombreEtapa}</Texto>
         </Texto>
       </View>
 

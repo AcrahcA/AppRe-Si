@@ -1,4 +1,4 @@
-using ReSi.Api.Models;
+﻿using ReSi.Api.Models;
 using ReSi.Api.Services;
 
 namespace ReSi.Api.Dtos;
@@ -11,7 +11,7 @@ public static class Mapper
     public static EstudianteDto ToDto(this Estudiante e, DateOnly hoy) =>
         new(e.Id, e.NombreCompleto, e.Username, e.EscuelaId, e.Escuela?.Nombre ?? "", e.CursoId,
             e.Curso?.Nombre ?? "", e.Turno, e.XpBanco, e.TotalReciclajes, Racha.RachaVigente(e, hoy),
-            e.RachaMaxima, e.VidasRacha, e.AvatarBaseId, e.AvatarActivoId);
+            e.RachaMaxima, e.VidasRacha, e.AvatarBaseId, e.AvatarActivoId, e.TemaPreferido);
 
     public static AvatarColeccionDto ToDto(this EstudianteAvatar ea, Estudiante e)
     {

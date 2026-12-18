@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using ReSi.Api.Models;
 
 namespace ReSi.Api.Dtos;
@@ -28,7 +28,7 @@ public record AvatarDto(int Id, string Nombre, string Clase, string Clave, strin
 // ---------- Estudiante ----------
 public record EstudianteDto(int Id, string NombreCompleto, string Username, int EscuelaId, string Escuela,
     int CursoId, string Curso, Turno Turno, int XpBanco, int TotalReciclajes, int RachaActual,
-    int RachaMaxima, int VidasRacha, int AvatarBaseId, int? AvatarActivoId);
+    int RachaMaxima, int VidasRacha, int AvatarBaseId, int? AvatarActivoId, string? TemaPreferido);
 
 public record AvatarColeccionDto(int Id, AvatarDto Avatar, int Nivel, int Etapa, string NombreEtapa,
     string? ProximaEtapa, int XpEnNivel, int XpParaSiguiente, int XpTotalInvertida, bool Completo,
@@ -41,6 +41,7 @@ public record DashboardDto(EstudianteDto Estudiante, AvatarColeccionDto? AvatarA
 
 public record InvertirXpRequest([Range(1, 1_000_000)] int Xp);
 public record PushTokenRequest([Required] string Token);
+public record TemaRequest([Required, RegularExpression("^(claro|oscuro|sistema)$")] string Tema);
 
 // ---------- Entregas ----------
 public record EntregaDto(int Id, DateTime FechaHora, EstadoEntrega Estado, string? MaterialDetectado,

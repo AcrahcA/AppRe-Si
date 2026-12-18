@@ -1,0 +1,41 @@
+//! Cabeceras de las respuestas de la API: las de seguridad básicas y el Content-Type del JSON,
+//! iguales a las que pone la API de C#.
+
+use axum::Router;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderName, HeaderValue};
+use axum::middleware::map_response;
+use axum::response::Response;
+use tower_http::set_header::SetResponseHeaderLayer;
+
+const CABECERAS: [(&str, &str); 3] = [
+    ("x-content-type-options", "nosniff"),
+    ("x-frame-options", "DENY"),
+    ("referrer-policy", "no-referrer"),
+];
+
+/// ASP.NET responde `application/json; charset=utf-8`; algunos clientes viejos sin el charset
+/// leen mal los acentos.
+async fn json_utf8(mut respuesta: Response) -> Response {
+    let es_json = respuesta
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|v| v.as_bytes() == b"application/json");
+    if es_json {
+        respuesta.headers_mut().insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+    }
+    respuesta
+}
+
+pub fn aplicar<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
+    let router = router.layer(map_response(json_utf8));
+    CABECERAS.iter().fold(router, |r, (nombre, valor)| {
+        r.layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static(nombre),
+            HeaderValue::from_static(valor),
+        ))
+    })
+}

@@ -7,7 +7,6 @@ namespace ReSi.Api.Services.Vision;
 /// Cliente del modelo YOLO ya entrenado, consumido por API key.
 /// - Roboflow (serverless/detect): VISION_API_URL = https://serverless.roboflow.com/&lt;modelo&gt;/&lt;versión&gt;
 ///   y VISION_API_KEY = clave de Roboflow (se envía como ?api_key=...).
-/// - Servicio YOLO local (carpeta vision-yolo): VISION_API_URL = http://localhost:8000/detectar
 /// La imagen se envía como multipart en el campo "file".
 /// </summary>
 public class HttpVisionService(HttpClient http, AppConfig cfg, ILogger<HttpVisionService> log) : IVisionService

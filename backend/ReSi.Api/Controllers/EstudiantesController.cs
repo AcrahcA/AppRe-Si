@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ReSi.Api.Data;
@@ -61,6 +61,15 @@ public class EstudiantesController(AppDbContext db, AppConfig cfg, RecreoService
     {
         var e = await db.Estudiantes.FindAsync(User.UserId());
         e!.ExpoPushToken = req.Token;
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPut("tema")]
+    public async Task<IActionResult> Tema(TemaRequest req)
+    {
+        var e = await db.Estudiantes.FindAsync(User.UserId());
+        e!.TemaPreferido = req.Tema;
         await db.SaveChangesAsync();
         return NoContent();
     }

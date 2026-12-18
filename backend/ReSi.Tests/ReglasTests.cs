@@ -45,15 +45,6 @@ public class ReglasTests
     }
 
     [Fact]
-    public void Parser_acepta_formato_del_servicio_yolo_local()
-    {
-        var r = RespuestaVisionParser.Interpretar(
-            """{"valido":true,"material":"Botella / Reciclable","confianza":0.8,"motivo":null}""");
-        Assert.True(r!.Valido);
-        Assert.Equal(0.8, r.Confianza);
-    }
-
-    [Fact]
     public void Progresion_sube_niveles_y_detecta_cambio_de_etapa()
     {
         var av = new EstudianteAvatar { Nivel = 1 };

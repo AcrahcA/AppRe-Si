@@ -27,7 +27,7 @@ const estilosDe = (colores: Paleta): Record<Variante, { fondo: string; texto: st
   enlace: { fondo: 'transparent', texto: colores.primario, borde: 'transparent' },
 });
 
-/** Botón píldora de la marca: texto en MAYÚSCULAS con Buenard, ícono opcional, carga y feedback táctil. */
+/** Botón píldora de la marca: texto en MAYÚSCULAS con Nunito, ícono opcional, carga y feedback táctil. */
 export function Boton({
   titulo,
   onPress,

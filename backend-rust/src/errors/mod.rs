@@ -1,0 +1,172 @@
+//! Manejo centralizado de errores: cada error de la API se convierte en una respuesta HTTP
+//! con el mismo formato que la versión en C#, que es el que leen la app y el panel:
+//! - errores de negocio: `{ "mensaje": "..." }` con su código HTTP;
+//! - errores de validación: el formato de ASP.NET (`title`, `status`, `errors`).
+
+use std::collections::BTreeMap;
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+use thiserror::Error;
+use validator::ValidationErrors;
+
+pub type Resultado<T> = Result<T, ErrorApi>;
+
+#[derive(Debug, Error)]
+pub enum ErrorApi {
+    #[error("{0}")]
+    Solicitud(String),
+    #[error("{0}")]
+    NoAutorizado(String),
+    #[error("{0}")]
+    Prohibido(String),
+    #[error("{0}")]
+    NoEncontrado(String),
+    #[error("{0}")]
+    Conflicto(String),
+    #[error("{0}")]
+    NoProcesable(String),
+    #[error("Demasiados intentos seguidos. Esperá un momento y probá de nuevo.")]
+    DemasiadosIntentos,
+    #[error("Datos inválidos")]
+    Validacion(BTreeMap<String, Vec<String>>),
+    #[error("Error de base de datos: {0}")]
+    BaseDeDatos(#[from] sqlx::Error),
+    #[error("{0}")]
+    Interno(String),
+}
+
+impl ErrorApi {
+    pub fn estado(&self) -> StatusCode {
+        match self {
+            Self::Solicitud(_) | Self::Validacion(_) => StatusCode::BAD_REQUEST,
+            Self::NoAutorizado(_) => StatusCode::UNAUTHORIZED,
+            Self::Prohibido(_) => StatusCode::FORBIDDEN,
+            Self::NoEncontrado(_) => StatusCode::NOT_FOUND,
+            Self::Conflicto(_) => StatusCode::CONFLICT,
+            Self::NoProcesable(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::DemasiadosIntentos => StatusCode::TOO_MANY_REQUESTS,
+            Self::BaseDeDatos(_) | Self::Interno(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+impl From<ValidationErrors> for ErrorApi {
+    fn from(errores: ValidationErrors) -> Self {
+        let mut campos = BTreeMap::new();
+        for (campo, lista) in errores.field_errors() {
+            let mensajes = lista
+                .iter()
+                .map(|e| {
+                    e.message
+                        .as_ref()
+                        .map(|m| m.to_string())
+                        .unwrap_or_else(|| format!("El campo {} no es válido.", pascal(&campo)))
+                })
+                .collect();
+            campos.insert(pascal(&campo), mensajes);
+        }
+        Self::Validacion(campos)
+    }
+}
+
+/// ASP.NET nombra los campos de los errores de validación en PascalCase ("NombreCompleto").
+fn pascal(campo: &str) -> String {
+    campo
+        .split('_')
+        .map(|parte| {
+            let mut letras = parte.chars();
+            letras
+                .next()
+                .map(|p| p.to_uppercase().chain(letras).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+impl IntoResponse for ErrorApi {
+    fn into_response(self) -> Response {
+        let estado = self.estado();
+        let cuerpo = match &self {
+            Self::Validacion(campos) => json!({
+                "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                "title": "One or more validation errors occurred.",
+                "status": 400,
+                "errors": campos,
+            }),
+            Self::BaseDeDatos(e) => {
+                // El detalle técnico va sólo al registro del servidor, nunca al cliente.
+                tracing::error!(error = %e, "error de base de datos");
+                json!({ "mensaje": "El servidor tuvo un problema. Probá de nuevo en un rato." })
+            }
+            Self::Interno(detalle) => {
+                tracing::error!(%detalle, "error interno");
+                json!({ "mensaje": "El servidor tuvo un problema. Probá de nuevo en un rato." })
+            }
+            otro => json!({ "mensaje": otro.to_string() }),
+        };
+        (estado, Json(cuerpo)).into_response()
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use http_body_util::BodyExt;
+    use serde::Deserialize;
+    use validator::Validate;
+
+    async fn cuerpo(e: ErrorApi) -> (StatusCode, serde_json::Value) {
+        let r = e.into_response();
+        let estado = r.status();
+        let bytes = r.into_body().collect().await.unwrap().to_bytes();
+        (estado, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn errores_de_negocio_usan_mensaje_y_su_codigo() {
+        let (estado, json) = cuerpo(ErrorApi::Conflicto("Ese nombre ya está en uso".into())).await;
+        assert_eq!(estado, StatusCode::CONFLICT);
+        assert_eq!(json, json!({ "mensaje": "Ese nombre ya está en uso" }));
+
+        let (estado, _) = cuerpo(ErrorApi::NoProcesable("Fuera de horario".into())).await;
+        assert_eq!(estado, StatusCode::UNPROCESSABLE_ENTITY);
+
+        let (estado, json) = cuerpo(ErrorApi::DemasiadosIntentos).await;
+        assert_eq!(estado, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            json["mensaje"],
+            "Demasiados intentos seguidos. Esperá un momento y probá de nuevo."
+        );
+    }
+
+    #[tokio::test]
+    async fn errores_internos_no_muestran_detalles() {
+        let (estado, json) = cuerpo(ErrorApi::Interno("clave filtrada".into())).await;
+        assert_eq!(estado, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(!json.to_string().contains("clave filtrada"));
+    }
+
+    #[derive(Deserialize, Validate)]
+    struct Ejemplo {
+        #[validate(length(min = 1, message = "El usuario es obligatorio."))]
+        nombre_completo: String,
+    }
+
+    #[tokio::test]
+    async fn validacion_tiene_el_formato_de_aspnet() {
+        let e = Ejemplo {
+            nombre_completo: String::new(),
+        };
+        let (estado, json) = cuerpo(e.validate().unwrap_err().into()).await;
+        assert_eq!(estado, StatusCode::BAD_REQUEST);
+        assert_eq!(json["status"], 400);
+        assert_eq!(json["title"], "One or more validation errors occurred.");
+        assert_eq!(
+            json["errors"]["NombreCompleto"],
+            json!(["El usuario es obligatorio."])
+        );
+    }
+}

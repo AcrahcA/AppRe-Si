@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import {
-  CalendarCheck, Check, ChevronRight, Clock, Flame, Heart, Hourglass, Recycle, ScanLine, Target, type LucideIcon,
+  CalendarCheck, Check, ChevronRight, Clock, Flame, Gamepad2, Heart, Hourglass, Recycle, ScanLine, Target, type LucideIcon,
 } from 'lucide-react-native';
 import { yoApi } from '../../src/api/servicios';
 import AvatarArt from '../../src/components/AvatarArt';
@@ -206,6 +206,20 @@ export default function Inicio() {
         </Aparecer>
 
         <Aparecer indice={5}>
+          <Presionable onPress={() => router.push('/juegos')} style={[styles.recreo, styles.recreoInactivo]}
+            accessibilityRole="button" accessibilityLabel="Abrir los minijuegos">
+            <View style={[styles.recreoIcono, { backgroundColor: colores.marcaFondo }]}>
+              <Gamepad2 size={22} color={colores.marcaAcento} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Texto variante="cuerpoFuerte">Minijuegos</Texto>
+              <Texto variante="chico" color={colores.secundarioTexto}>Palabra Secreta y Lobos en la Costa</Texto>
+            </View>
+            <ChevronRight size={20} color={colores.secundario} />
+          </Presionable>
+        </Aparecer>
+
+        <Aparecer indice={6}>
           <Texto variante="mini" color={colores.textoSuave} centrado style={styles.totalesTitulo}>TOTALES</Texto>
           <View style={styles.totales}>
             <Estadistica icono={Recycle} titulo="Validados" valor={d.estudiante.totalReciclajes}

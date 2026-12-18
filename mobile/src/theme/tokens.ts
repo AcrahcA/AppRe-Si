@@ -150,17 +150,18 @@ export const espacio = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, 
 
 export const radio = { sm: 10, md: 16, lg: 20, xl: 28, pill: 999 } as const;
 
+/** Nunito: redondeada, con números claros y muy legible en pantallas chicas. */
 export const fuentes = {
-  titulo: 'Buenard_600SemiBold',
-  tituloFuerte: 'Buenard_700Bold',
-  tituloRegular: 'Buenard_400Regular',
-  cuerpo: 'Arimo_400Regular',
-  cuerpoMedio: 'Arimo_500Medium',
-  cuerpoFuerte: 'Arimo_600SemiBold',
-  cuerpoExtra: 'Arimo_700Bold',
+  titulo: 'Nunito_700Bold',
+  tituloFuerte: 'Nunito_800ExtraBold',
+  tituloRegular: 'Nunito_600SemiBold',
+  cuerpo: 'Nunito_400Regular',
+  cuerpoMedio: 'Nunito_600SemiBold',
+  cuerpoFuerte: 'Nunito_700Bold',
+  cuerpoExtra: 'Nunito_800ExtraBold',
 } as const;
 
-/** Escala tipográfica (cuerpo base 16). Títulos en Buenard, textos en Arial/Arimo. */
+/** Escala tipográfica (cuerpo base 16). Todo en Nunito. */
 export const tipografia = {
   display: { fontFamily: fuentes.tituloFuerte, fontSize: 44, lineHeight: 50 },
   h1: { fontFamily: fuentes.tituloFuerte, fontSize: 28, lineHeight: 34 },
@@ -170,7 +171,7 @@ export const tipografia = {
   cuerpoFuerte: { fontFamily: fuentes.cuerpoFuerte, fontSize: 16, lineHeight: 24 },
   chico: { fontFamily: fuentes.cuerpoMedio, fontSize: 14, lineHeight: 20 },
   mini: { fontFamily: fuentes.cuerpoFuerte, fontSize: 12, lineHeight: 16 },
-  /** Botones del manual: Buenard en mayúsculas. */
+  /** Botones: Nunito en mayúsculas. */
   boton: { fontFamily: fuentes.tituloFuerte, fontSize: 18, lineHeight: 22, letterSpacing: 1, textTransform: 'uppercase' as const },
   botonChico: { fontFamily: fuentes.tituloFuerte, fontSize: 15, lineHeight: 18, letterSpacing: 0.8, textTransform: 'uppercase' as const },
 } as const;

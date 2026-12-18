@@ -37,6 +37,9 @@ public class Estudiante
     public int? AvatarActivoId { get; set; }
 
     public string? ExpoPushToken { get; set; }
+
+    /// <summary>Tema visual elegido por el alumno ("claro", "oscuro" o "sistema"); null = todavía no eligió.</summary>
+    public string? TemaPreferido { get; set; }
     public bool Activo { get; set; } = true;
     public DateTime CreadoEn { get; set; } = DateTime.UtcNow;
 

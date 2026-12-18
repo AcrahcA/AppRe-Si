@@ -11,7 +11,7 @@ import LoboMarino from '../src/components/LoboMarino';
 import Logo from '../src/components/marca/Logo';
 import InstalarApp from '../src/components/InstalarApp';
 import { Aparecer, Boton, Texto } from '../src/components/ui';
-import { crearEstilos, degradados, espacio, radio, useColores } from '../src/theme';
+import { crearEstilos, degradados, espacio, fuentes, radio, useColores } from '../src/theme';
 
 const PASOS: { icono: LucideIcon; texto: string }[] = [
   { icono: Camera, texto: 'Sacá una foto en el recreo' },
@@ -37,7 +37,7 @@ export default function Bienvenida() {
             <Logo tamano={76} sobreOscuro />
             <Texto variante="display" color={colores.acento} accessibilityRole="header" style={styles.marca}>ReSí!</Texto>
           </View>
-          <Texto variante="h3" color={colores.marcaTexto} style={{ fontFamily: 'Buenard_400Regular' }}>
+          <Texto variante="h3" color={colores.marcaTexto} style={{ fontFamily: fuentes.tituloRegular }}>
             Te damos la bienvenida
           </Texto>
         </Aparecer>

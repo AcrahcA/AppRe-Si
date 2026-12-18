@@ -3,7 +3,7 @@ import { StyleSheet, useColorScheme } from 'react-native';
 import { almacen } from '../lib/almacen';
 import { paletaClara, paletaOscura, type Paleta } from './tokens';
 
-/** Preferencia de tema del alumno: claro, oscuro o el del sistema del celular. */
+/** Preferencia de tema del alumno: claro, oscuro o el del sistema del celular. Por defecto es claro. */
 export type PreferenciaTema = 'claro' | 'oscuro' | 'sistema';
 
 const CLAVE = 'resi_tema';
@@ -13,24 +13,44 @@ interface TemaCtx {
   oscuro: boolean;
   preferencia: PreferenciaTema;
   setPreferencia: (p: PreferenciaTema) => void;
+  /** true cuando ya se leyó lo guardado en el celular (evita un parpadeo de tema al abrir la app). */
+  listo: boolean;
+  /** true si el alumno ya eligió un tema alguna vez en este celular. */
+  hayPreferenciaLocal: boolean;
 }
+
+export const esPreferenciaTema = (v: unknown): v is PreferenciaTema => v === 'claro' || v === 'oscuro' || v === 'sistema';
 
 const Ctx = createContext<TemaCtx>({
   colores: paletaClara,
   oscuro: false,
-  preferencia: 'sistema',
+  preferencia: 'claro',
   setPreferencia: () => {},
+  listo: true,
+  hayPreferenciaLocal: false,
 });
 
-/** Provee la paleta activa (clara u oscura) a toda la app. La preferencia se guarda en el celular. */
+/**
+ * Provee la paleta activa (clara u oscura) a toda la app. Siempre se arranca en claro;
+ * la elección del alumno se guarda en el celular y, con sesión iniciada, también en su cuenta
+ * (ver SincronizarTema), así sobrevive a reinstalar la app.
+ */
 export function TemaProvider({ children }: { children: ReactNode }) {
   const sistema = useColorScheme();
-  const [preferencia, setPref] = useState<PreferenciaTema>('sistema');
+  const [preferencia, setPref] = useState<PreferenciaTema>('claro');
+  const [listo, setListo] = useState(false);
+  const [hayPreferenciaLocal, setHayLocal] = useState(false);
 
   useEffect(() => {
-    almacen.leer(CLAVE).then((v) => {
-      if (v === 'claro' || v === 'oscuro' || v === 'sistema') setPref(v);
-    }).catch(() => {});
+    almacen.leer(CLAVE)
+      .then((v) => {
+        if (esPreferenciaTema(v)) {
+          setPref(v);
+          setHayLocal(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setListo(true));
   }, []);
 
   const oscuro = preferencia === 'oscuro' || (preferencia === 'sistema' && sistema === 'dark');
@@ -41,10 +61,13 @@ export function TemaProvider({ children }: { children: ReactNode }) {
       preferencia,
       setPreferencia: (p) => {
         setPref(p);
+        setHayLocal(true);
         almacen.guardar(CLAVE, p).catch(() => {});
       },
+      listo,
+      hayPreferenciaLocal,
     }),
-    [oscuro, preferencia],
+    [oscuro, preferencia, listo, hayPreferenciaLocal],
   );
 
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

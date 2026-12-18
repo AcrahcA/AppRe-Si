@@ -3,10 +3,9 @@ using System.Text.Json;
 namespace ReSi.Api.Services.Vision;
 
 /// <summary>
-/// Interpreta las respuestas JSON de los modelos YOLO soportados:
+/// Interpreta las respuestas JSON del modelo YOLO entrenado en Roboflow:
 /// 1. Roboflow (detección):      { "predictions": [ { "class": "...", "confidence": 0.9 } ] }
 /// 2. Roboflow (clasificación):  { "top": "...", "confidence": 0.9 }
-/// 3. Servicio YOLO local (vision-yolo/main.py): { "valido": true, "material": "...", "confianza": 0.9, "motivo": null }
 /// </summary>
 public static class RespuestaVisionParser
 {
@@ -19,16 +18,6 @@ public static class RespuestaVisionParser
     {
         using var doc = JsonDocument.Parse(json);
         var raiz = doc.RootElement;
-
-        // 3) Formato propio del servicio YOLO local
-        if (raiz.TryGetProperty("valido", out var valido) && valido.ValueKind is JsonValueKind.True or JsonValueKind.False)
-        {
-            return new ResultadoVision(
-                valido.GetBoolean(),
-                Texto(raiz, "material"),
-                Numero(raiz, "confianza"),
-                Texto(raiz, "motivo"));
-        }
 
         // 1) Detección de objetos
         if (raiz.TryGetProperty("predictions", out var preds) && preds.ValueKind == JsonValueKind.Array)

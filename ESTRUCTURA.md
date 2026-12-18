@@ -12,7 +12,6 @@ AppRe-Si/
 ├── backend/          API REST en C# (.NET 10) — reglas de negocio y acceso a la base
 ├── admin/            Panel web del administrador (React + Vite)
 ├── mobile/           App de los alumnos (Expo / React Native)
-├── vision-yolo/      Servicio YOLO local opcional (Python / FastAPI)
 ├── docs/             Recursos de diseño: logos/ (logo principal + variantes, SVG y PNG), lobo-marino.svg (mascota)
 ├── .env.example      Plantilla de variables del backend y de la base (copiar a .env)
 ├── .nvmrc            Versión de Node.js del proyecto (26.13.1)
@@ -34,8 +33,8 @@ AppRe-Si/
  │ admin (Vite)  │ ─────────────────────► │                      │                 └──────────────────────┘
  └───────────────┘                        │                      │  foto + API key ┌──────────────────────┐
                                           │                      │ ──────────────► │ Modelo YOLO          │
-                                          └──────────────────────┘                 │ (Roboflow o          │
-                                                    │ push                          │  vision-yolo local)  │
+                                          └──────────────────────┘                 │ (Roboflow, por       │
+                                                    │ push                          │  API key)            │
                                                     ▼                               └──────────────────────┘
                                              Expo Push Service
 ```
@@ -78,8 +77,8 @@ backend/
 │   │   │   └── EntregaService.cs    ciclo de vida de una entrega: crear, validar IA, canjear, expirar
 │   │   └── Vision/                  integración con el modelo YOLO
 │   │       ├── IVisionService.cs        contrato + ResultadoVision
-│   │       ├── HttpVisionService.cs     llama a Roboflow / vision-yolo con la API key
-│   │       ├── RespuestaVisionParser.cs interpreta las respuestas (detección, clasificación, local)
+│   │       ├── HttpVisionService.cs     llama a Roboflow con la API key
+│   │       ├── RespuestaVisionParser.cs interpreta las respuestas (detección, clasificación)
 │   │       └── MockVisionService.cs     validador simulado si VISION_API_URL está vacío
 │   ├── Models/                   Entidades de la base (Escuela, Curso, Recreo, Tacho, Estudiante,
 │   │                             Avatar, EstudianteAvatar, Entrega, Grupo, GrupoMiembro, Mensaje)
@@ -155,7 +154,8 @@ mobile/
 │   └── escena3d/                visor 3D para la web (iframe aislado; escena.js y vendor/ se generan)
 ├── scripts/
 │   ├── preparar-web.mjs         genera la escena 3D web y copia Three.js y el lector de QR (zxing) a public/
-│   └── post-export-web.mjs      agrega la CSP y completa el service worker  → npm run export:web
+│   ├── post-export-web.mjs      agrega la CSP y completa el service worker  → npm run export:web
+│   └── probar-juegos.mjs        pruebas de la lógica de los minijuegos      → npm run test:juegos
 ├── herramientas/
 │   ├── optimizar_modelos.py  Optimiza modelos glTF (texturas, datos sin uso, materiales, orientación)
 │   └── empaquetar_glb.py     Junta gltf + bin + texturas en un solo .glb (necesario para el APK)
@@ -174,6 +174,10 @@ mobile/
 │   │   ├── historial.tsx           entregas con filtros
 │   │   └── grupos.tsx              grupos y creación
 │   ├── canje/[id].tsx           validación en el tacho por NFC o QR
+│   ├── juegos/                  MINIJUEGOS (se abren desde la tarjeta "Minijuegos" de Inicio)
+│   │   ├── index.tsx               lista de juegos (sale de src/juegos/comun/catalogo.ts)
+│   │   ├── palabra-secreta.tsx     adivinar la palabra: desafío del día + práctica
+│   │   └── lobos-en-la-costa.tsx   puzzle de ubicación por filas, columnas y playas
 │   └── grupo/[id]/              chat (index.tsx) y ajustes/roles (ajustes.tsx)
 └── src/                      CÓDIGO REUTILIZABLE
     ├── theme/
@@ -196,6 +200,10 @@ mobile/
     │   ├── foto.ts                 achica y recomprime la foto antes de mandarla a la IA
     │   ├── almacen.ts              guardado clave/valor (SecureStore o localStorage)
     │   └── entorno.ts              detecta Expo Go / web
+    ├── juegos/                  LÓGICA Y COMPONENTES DE LOS MINIJUEGOS (código 100 % propio)
+    │   ├── comun/                  azar.ts (semillas, fecha del día) · progreso.ts (guarda en el celular) · catalogo.ts
+    │   ├── palabra-secreta/        logica.ts · palabras.ts (diccionario propio) · Tablero.tsx · Teclado.tsx
+    │   └── lobos-en-la-costa/      logica.ts (generador con solución única + solucionador) · Tablero.tsx · IconoLobo.tsx
     ├── constantes/
     │   ├── roles.ts             cómo se muestra cada rol de grupo
     │   └── creditos.ts          créditos de los modelos 3D (los exige la licencia CC BY)
@@ -239,21 +247,20 @@ Ver `android-pwa/README.md`.
 
 ---
 
-## 5. `vision-yolo/` — Servicio YOLO local (opcional)
+### Minijuegos
 
-```
-vision-yolo/
-├── main.py           API FastAPI: POST /detectar (campo "file") y GET /salud
-├── requirements.txt  Dependencias de Python
-├── yolo26n.pt        Pesos del modelo YOLO por defecto
-└── README.md         Cómo correrlo y conectarlo
-```
-
-En producción se usa el modelo entrenado publicado en Roboflow (`VISION_API_URL` + `VISION_API_KEY`).
+- Separación: `src/juegos/<juego>/logica.ts` es TypeScript puro (sin React) y se prueba con `npm run test:juegos`;
+  los componentes y la pantalla sólo dibujan. Para sumar un juego: carpeta en `src/juegos/`, pantalla en `app/juegos/`
+  y una entrada en `catalogo.ts`.
+- No usan el servidor ni dan XP: el progreso (estadísticas, racha, partida en curso) queda en el celular.
+- **Origen y licencias:** todo el código, el diccionario y los tableros son propios de Re Sí. No se copió código ni listas
+  de otros juegos, así que no hay licencias de terceros que cumplir. Las mecánicas (adivinar palabras con pistas, puzzle
+  de ubicación tipo "Star Battle") son libres; por eso los juegos tienen nombre y diseño propios y no usan marcas ajenas.
+- Diccionario: `palabras.ts` (5 letras, sin tildes, con Ñ). Para sumar palabras, agregalas ahí y corré `npm run test:juegos`.
 
 ---
 
-## 6. Dónde tocar según lo que quieras cambiar
+## 5. Dónde tocar según lo que quieras cambiar
 
 | Quiero… | Archivo(s) |
 |---|---|

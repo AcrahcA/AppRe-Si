@@ -32,6 +32,7 @@ export interface Estudiante {
   vidasRacha: number;
   avatarBaseId: number;
   avatarActivoId: number | null;
+  temaPreferido?: string | null;
 }
 
 export interface AvatarColeccion {

@@ -14,7 +14,7 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 | Panel web (administrador) | React 19 + Vite · Lucide | [`admin/`](admin) |
 | API REST | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core · xUnit | [`backend/`](backend) |
 | Base de datos | PostgreSQL 17 (local, Docker o **Supabase**) | `docker-compose.yml` |
-| Visión artificial | Modelo **YOLO ya entrenado** (Roboflow, por API key) · servicio YOLO local opcional | [`vision-yolo/`](vision-yolo) |
+| Visión artificial | Modelo **YOLO ya entrenado** (Roboflow, por API key) | `backend/ReSi.Api/Services/Vision/` |
 
 <p align="center"><img src="docs/logos/logo-principal.svg" width="150" alt="Logo de ReSí!"></p>
 
@@ -51,7 +51,6 @@ AppRe-Si/
 ├── backend/        ← API REST en C# (controllers delgados + servicios de negocio + pruebas xUnit)
 ├── admin/          ← panel web del administrador (React + Vite)
 ├── mobile/         ← app de los alumnos (Expo / React Native)
-├── vision-yolo/    ← servicio YOLO local opcional (Python / FastAPI)
 ├── docs/           ← logos (docs/logos: principal + variantes de color), mascota y PDF del servidor
 ├── .env.example    ← variables del backend y de la base
 └── docker-compose.yml
@@ -345,19 +344,17 @@ La configuración está sólo en el `.env` de la raíz (no hay claves en el cód
 | `VISION_API_URL` | `https://serverless.roboflow.com/<modelo>/<versión>` | Endpoint del modelo |
 | `VISION_API_KEY` | `rf_xxxxxxxx` | API key del proveedor (se envía como `?api_key=…`) |
 
-El backend envía la foto como `multipart/form-data` en el campo **`file`** y entiende tres formatos de respuesta
+El backend envía la foto como `multipart/form-data` en el campo **`file`** y entiende los dos formatos de respuesta de Roboflow
 (`backend/ReSi.Api/Services/Vision/RespuestaVisionParser.cs`):
 
 ```json
 { "predictions": [ { "class": "plastic_bottle", "confidence": 0.91 } ] }   // Roboflow detección
 { "top": "plastic", "confidence": 0.88 }                                     // Roboflow clasificación
-{ "valido": true, "material": "Plástico PET", "confianza": 0.9, "motivo": null } // servicio vision-yolo local
 ```
 
 - Se rechaza si no hay predicciones, si la clase es basura/no reciclable o si la confianza es menor a **25 %**.
 - La clase se traduce a un material legible (Plástico PET, Lata de aluminio, Cartón, Papel, Vidrio).
 - Si `VISION_API_URL` está vacío se usa un **validador simulado** (aprueba cualquier foto mayor a 5 KB) para desarrollo.
-- **Alternativa local:** la carpeta [`vision-yolo/`](vision-yolo) trae un servicio FastAPI con YOLO; ver [su README](vision-yolo/README.md).
 
 ---
 
@@ -414,8 +411,8 @@ La app móvil sigue el **Manual de Marca de ReSí!**:
 | Elemento | Valor |
 |---|---|
 | Colores | Dark Turquoise `#0A2F22` · Cyan `#1F9188` · Green `#81CB7A` · Blanco `#FFFFFF` (fondo cálido `#F8F5F2`) |
-| Tipografía principal | **Buenard** (títulos y botones) |
-| Tipografía secundaria | **Arial** (textos), usada vía **Arimo** para verse igual en Android/iOS |
+| Tipografía | **Nunito** en toda la app de celular (redonda, con números claros y muy legible en pantallas chicas) |
+| Tema | Arranca siempre en **claro**; el alumno elige claro, oscuro o automático y se guarda también en su cuenta (`Estudiante.TemaPreferido`), así sobrevive a reinstalar la app |
 | Botones | Píldora, texto en MAYÚSCULAS, relleno turquesa oscuro o contorno |
 | Íconos | Lucide (trazo uniforme) |
 
