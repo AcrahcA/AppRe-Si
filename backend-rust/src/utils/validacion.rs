@@ -1,5 +1,5 @@
 //! Reglas de validación con los mismos mensajes que los atributos de ASP.NET (`[Required]`,
-//! `[StringLength]`). Los campos van en snake_case; en la respuesta salen en PascalCase.
+//! `[StringLength]`, `[RegularExpression]`). Los campos van en snake_case; en la respuesta salen en PascalCase.
 
 use std::borrow::Cow;
 
@@ -54,6 +54,28 @@ pub fn largo(
     }
 }
 
+/// `[RegularExpression(patron)]`. `cumple` dice si el valor entero coincide con el patrón (se calcula
+/// afuera para no sumar un motor de expresiones regulares). Como en ASP.NET, un texto vacío no se revisa
+/// (eso le toca a `[Required]`).
+pub fn expresion_regular(
+    errores: &mut ValidationErrors,
+    campo: &'static str,
+    valor: &str,
+    patron: &str,
+    cumple: bool,
+) {
+    if !valor.is_empty() && !cumple {
+        agregar(
+            errores,
+            campo,
+            format!(
+                "The field {} must match the regular expression '{patron}'.",
+                pascal(campo)
+            ),
+        );
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -92,5 +114,17 @@ mod pruebas {
             ]
         );
         assert!(mensajes(&e, "username").is_empty());
+    }
+
+    #[test]
+    fn expresion_regular_con_el_mensaje_de_aspnet() {
+        let mut e = ValidationErrors::new();
+        expresion_regular(&mut e, "tema", "azul", "^(claro|oscuro)$", false);
+        expresion_regular(&mut e, "otro", "", "^(claro|oscuro)$", false);
+        assert_eq!(
+            mensajes(&e, "tema"),
+            ["The field Tema must match the regular expression '^(claro|oscuro)$'."]
+        );
+        assert!(mensajes(&e, "otro").is_empty());
     }
 }

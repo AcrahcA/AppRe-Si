@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use axum::Json;
-use axum::http::StatusCode;
-use axum::http::header::WWW_AUTHENTICATE;
+use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use thiserror::Error;
@@ -34,6 +34,10 @@ pub enum ErrorApi {
     /// Pedido a una ruta protegida sin sesión válida: 401 sin cuerpo, como `[Authorize]` en ASP.NET.
     #[error("No autenticado")]
     NoAutenticado,
+    /// Como `NoAutenticado`, pero el pedido traía un token que no sirve: ASP.NET lo indica en
+    /// `WWW-Authenticate` con `error="invalid_token"` y, a veces, el motivo.
+    #[error("Token inválido")]
+    TokenInvalido(Option<String>),
     /// Sesión válida pero con otro rol: 403 sin cuerpo.
     #[error("Sin permiso")]
     SinPermiso,
@@ -57,7 +61,7 @@ impl ErrorApi {
             Self::Conflicto(_) => StatusCode::CONFLICT,
             Self::NoProcesable(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::DemasiadosIntentos => StatusCode::TOO_MANY_REQUESTS,
-            Self::NoAutenticado => StatusCode::UNAUTHORIZED,
+            Self::NoAutenticado | Self::TokenInvalido(_) => StatusCode::UNAUTHORIZED,
             Self::SinPermiso => StatusCode::FORBIDDEN,
             Self::TipoNoSoportado => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::BaseDeDatos(_) | Self::Interno(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -105,6 +109,16 @@ impl IntoResponse for ErrorApi {
             Self::NoAutenticado => {
                 return (estado, [(WWW_AUTHENTICATE, "Bearer")]).into_response();
             }
+            Self::TokenInvalido(motivo) => {
+                const BASE: &str = r#"Bearer error="invalid_token""#;
+                let valor = motivo
+                    .as_ref()
+                    .and_then(|m| {
+                        HeaderValue::from_str(&format!(r#"{BASE}, error_description="{m}""#)).ok()
+                    })
+                    .unwrap_or(HeaderValue::from_static(BASE));
+                return (estado, [(WWW_AUTHENTICATE, valor)]).into_response();
+            }
             Self::SinPermiso => return estado.into_response(),
             Self::TipoNoSoportado => {
                 let cuerpo = json!({
@@ -112,17 +126,20 @@ impl IntoResponse for ErrorApi {
                     "title": "Unsupported Media Type",
                     "status": 415,
                 });
-                return (estado, Json(cuerpo)).into_response();
+                return problema(estado, cuerpo);
+            }
+            Self::Validacion(campos) => {
+                let cuerpo = json!({
+                    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+                    "title": "One or more validation errors occurred.",
+                    "status": 400,
+                    "errors": campos,
+                });
+                return problema(estado, cuerpo);
             }
             _ => {}
         }
         let cuerpo = match &self {
-            Self::Validacion(campos) => json!({
-                "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                "title": "One or more validation errors occurred.",
-                "status": 400,
-                "errors": campos,
-            }),
             Self::BaseDeDatos(e) => {
                 // El detalle técnico va sólo al registro del servidor, nunca al cliente.
                 tracing::error!(error = %e, "error de base de datos");
@@ -136,6 +153,16 @@ impl IntoResponse for ErrorApi {
         };
         (estado, Json(cuerpo)).into_response()
     }
+}
+
+/// Respuesta "problem details" (RFC 9457) con el mismo Content-Type que ASP.NET.
+fn problema(estado: StatusCode, cuerpo: serde_json::Value) -> Response {
+    let mut respuesta = (estado, Json(cuerpo)).into_response();
+    respuesta.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json; charset=utf-8"),
+    );
+    respuesta
 }
 
 #[cfg(test)]
@@ -187,6 +214,11 @@ mod pruebas {
         let e = Ejemplo {
             nombre_completo: String::new(),
         };
+        let r = ErrorApi::from(e.validate().unwrap_err()).into_response();
+        assert_eq!(
+            r.headers()[CONTENT_TYPE],
+            "application/problem+json; charset=utf-8"
+        );
         let (estado, json) = cuerpo(e.validate().unwrap_err().into()).await;
         assert_eq!(estado, StatusCode::BAD_REQUEST);
         assert_eq!(json["status"], 400);

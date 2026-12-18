@@ -1,6 +1,10 @@
 pub mod auth;
 pub mod contrasena;
+pub mod estudiantes;
+pub mod progresion;
+pub mod publico;
 pub mod racha;
+pub mod recreos;
 pub mod salud;
 pub mod sesion_admin;
 pub mod tokens;

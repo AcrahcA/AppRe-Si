@@ -3,79 +3,15 @@
 
 mod comun;
 
-use std::sync::atomic::{AtomicU32, Ordering};
-
 use axum::Router;
 use axum::body::Body;
-use axum::http::{HeaderMap, Request, StatusCode};
+use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use http_body_util::BodyExt;
+use comun::{get_con, pedir, post, unico};
 use resi_api::middleware::autenticacion::{AuthEstudiante, autenticar};
 use resi_api::{EstadoApp, crear_router};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tower::ServiceExt;
-
-struct Respuesta {
-    estado: StatusCode,
-    cabeceras: HeaderMap,
-    cuerpo: Vec<u8>,
-}
-
-impl Respuesta {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.cuerpo)
-            .unwrap_or_else(|_| panic!("no es JSON: {:?}", String::from_utf8_lossy(&self.cuerpo)))
-    }
-
-    fn cookies(&self) -> Vec<String> {
-        self.cabeceras
-            .get_all("set-cookie")
-            .iter()
-            .map(|v| v.to_str().unwrap().to_string())
-            .collect()
-    }
-}
-
-async fn pedir(app: &Router, pedido: Request<Body>) -> Respuesta {
-    let r = app.clone().oneshot(pedido).await.unwrap();
-    Respuesta {
-        estado: r.status(),
-        cabeceras: r.headers().clone(),
-        cuerpo: r.into_body().collect().await.unwrap().to_bytes().to_vec(),
-    }
-}
-
-fn post(ruta: &str, cuerpo: Value, cabeceras: &[(&str, &str)]) -> Request<Body> {
-    let mut p = Request::post(ruta).header("content-type", "application/json");
-    for (n, v) in cabeceras {
-        p = p.header(*n, *v);
-    }
-    p.body(Body::from(cuerpo.to_string())).unwrap()
-}
-
-fn get_con(ruta: &str, cabeceras: &[(&str, &str)]) -> Request<Body> {
-    let mut p = Request::get(ruta);
-    for (n, v) in cabeceras {
-        p = p.header(*n, *v);
-    }
-    p.body(Body::empty()).unwrap()
-}
-
-/// Texto único por prueba (sirve como usuario: sólo letras, números y guion bajo).
-fn unico(prefijo: &str) -> String {
-    static N: AtomicU32 = AtomicU32::new(0);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .subsec_nanos();
-    format!(
-        "{prefijo}_{}_{}_{}",
-        std::process::id(),
-        nanos,
-        N.fetch_add(1, Ordering::Relaxed)
-    )
-}
 
 /// Escuela, curso y avatar propios de una prueba.
 struct Datos {

@@ -52,6 +52,33 @@ pub async fn estudiante_por_username(
         .await
 }
 
+pub async fn estudiante_por_id(pool: &PgPool, id: i32) -> Result<Option<Estudiante>, sqlx::Error> {
+    sqlx::query_as(seleccion_estudiante!(r#"e."Id" = $1"#))
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+}
+
+/// Guarda el token de notificaciones push de Expo. Devuelve cuántas filas cambió (0 si el alumno no existe).
+pub async fn guardar_push_token(pool: &PgPool, id: i32, token: &str) -> Result<u64, sqlx::Error> {
+    let r = sqlx::query(r#"UPDATE "Estudiantes" SET "ExpoPushToken" = $1 WHERE "Id" = $2"#)
+        .bind(token)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(r.rows_affected())
+}
+
+/// Guarda el tema preferido (claro, oscuro o sistema). Devuelve cuántas filas cambió.
+pub async fn guardar_tema(pool: &PgPool, id: i32, tema: &str) -> Result<u64, sqlx::Error> {
+    let r = sqlx::query(r#"UPDATE "Estudiantes" SET "TemaPreferido" = $1 WHERE "Id" = $2"#)
+        .bind(tema)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(r.rows_affected())
+}
+
 pub async fn username_existe(pool: &PgPool, username: &str) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "Estudiantes" WHERE "Username" = $1)"#)
         .bind(username)

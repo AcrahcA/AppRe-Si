@@ -1,12 +1,11 @@
 //! Cuerpos de pedido y respuesta de `/api/auth`. Los nombres y los mensajes de validación son los de
-//! la API de C# (DTOs `LoginRequest`, `RegisterRequest`, `AuthResponse` y `EstudianteDto`).
+//! la API de C# (DTOs `LoginRequest`, `RegisterRequest` y `AuthResponse`).
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use validator::{Validate, ValidationErrors};
 
-use crate::models::{Estudiante, Turno};
-use crate::services::racha;
+use crate::models::Turno;
 use crate::utils::json::texto_o_vacio;
 use crate::utils::validacion::{agregar, largo, requerido};
 
@@ -87,56 +86,6 @@ impl Validate for SolicitudRegistro {
             Ok(())
         } else {
             Err(errores)
-        }
-    }
-}
-
-/// Datos del alumno que ven la app y el panel.
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct EstudianteDto {
-    pub id: i32,
-    pub nombre_completo: String,
-    pub username: String,
-    pub escuela_id: i32,
-    pub escuela: String,
-    pub curso_id: i32,
-    pub curso: String,
-    pub turno: Turno,
-    pub xp_banco: i32,
-    pub total_reciclajes: i32,
-    pub racha_actual: i32,
-    pub racha_maxima: i32,
-    pub vidas_racha: i32,
-    pub avatar_base_id: i32,
-    pub avatar_activo_id: Option<i32>,
-    pub tema_preferido: Option<String>,
-}
-
-impl EstudianteDto {
-    pub fn desde(e: &Estudiante, hoy: chrono::NaiveDate) -> Self {
-        Self {
-            id: e.id,
-            nombre_completo: e.nombre_completo.clone(),
-            username: e.username.clone(),
-            escuela_id: e.escuela_id,
-            escuela: e.escuela_nombre.clone(),
-            curso_id: e.curso_id,
-            curso: e.curso_nombre.clone(),
-            turno: Turno::desde_texto(&e.turno).unwrap_or_default(),
-            xp_banco: e.xp_banco,
-            total_reciclajes: e.total_reciclajes,
-            racha_actual: racha::racha_vigente(
-                e.ultimo_dia_racha,
-                e.racha_actual,
-                e.vidas_racha,
-                hoy,
-            ),
-            racha_maxima: e.racha_maxima,
-            vidas_racha: e.vidas_racha,
-            avatar_base_id: e.avatar_base_id,
-            avatar_activo_id: e.avatar_activo_id,
-            tema_preferido: e.tema_preferido.clone(),
         }
     }
 }

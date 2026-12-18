@@ -63,19 +63,79 @@ pub fn crear(
 
 /// Valida firma, emisor, audiencia y vencimiento. Cualquier problema devuelve `None`.
 pub fn validar(config: &Config, token: &str) -> Option<Sesion> {
+    verificar(config, token).ok()
+}
+
+/// Como `validar`, pero si el token no sirve dice por qué, con el texto que ASP.NET pone en
+/// `error_description` de la cabecera `WWW-Authenticate` (`None` si ASP.NET no da detalle, como con un
+/// token mal formado).
+pub fn verificar(config: &Config, token: &str) -> Result<Sesion, Option<String>> {
     let mut reglas = Validation::new(Algorithm::HS256);
     reglas.set_issuer(&[config.jwt_emisor.as_str()]);
     reglas.set_audience(&[config.jwt_audiencia.as_str()]);
     reglas.set_required_spec_claims(&["exp", "iss", "aud"]);
     reglas.leeway = MARGEN_SEGUNDOS;
 
-    let clave = DecodingKey::from_secret(config.jwt_secreto.as_bytes()).ok()?;
-    let datos = decode::<Payload>(token, &clave, &reglas).ok()?;
-    Some(Sesion {
-        id: datos.claims.id.parse().ok()?,
-        username: datos.claims.nombre,
-        rol: Rol::desde_texto(&datos.claims.rol)?,
-    })
+    let clave = DecodingKey::from_secret(config.jwt_secreto.as_bytes()).map_err(|_| None)?;
+    let datos = decode::<Payload>(token, &clave, &reglas)
+        .map_err(|e| motivo_de_rechazo(e.kind(), token, &clave))?;
+    let sesion = || {
+        Some(Sesion {
+            id: datos.claims.id.parse().ok()?,
+            username: datos.claims.nombre.clone(),
+            rol: Rol::desde_texto(&datos.claims.rol)?,
+        })
+    };
+    sesion().ok_or(None)
+}
+
+/// Claims que hacen falta para describir un rechazo.
+#[derive(Deserialize)]
+struct ClaimsDeRechazo {
+    exp: Option<i64>,
+    iss: Option<String>,
+}
+
+/// Mismos textos que `JwtBearerHandler` de ASP.NET (con Microsoft.IdentityModel 8).
+fn motivo_de_rechazo(
+    tipo: &jsonwebtoken::errors::ErrorKind,
+    token: &str,
+    clave: &DecodingKey,
+) -> Option<String> {
+    use jsonwebtoken::errors::ErrorKind;
+    // La firma ya se verificó (el vencimiento y el emisor se revisan después): se releen los claims
+    // sin esas reglas para armar el mensaje.
+    let claims = || {
+        let mut sin_reglas = Validation::new(Algorithm::HS256);
+        sin_reglas.validate_exp = false;
+        sin_reglas.validate_aud = false;
+        sin_reglas.required_spec_claims.clear();
+        decode::<ClaimsDeRechazo>(token, clave, &sin_reglas)
+            .ok()
+            .map(|d| d.claims)
+    };
+    match tipo {
+        ErrorKind::InvalidSignature => Some("The signature key was not found".into()),
+        ErrorKind::InvalidAudience => Some("The audience '(null)' is invalid".into()),
+        ErrorKind::InvalidIssuer => {
+            let emisor = claims().and_then(|c| c.iss);
+            Some(format!(
+                "The issuer '{}' is invalid",
+                emisor.as_deref().unwrap_or("(null)")
+            ))
+        }
+        ErrorKind::ExpiredSignature => {
+            let vence = claims()
+                .and_then(|c| c.exp)
+                .and_then(|exp| chrono::DateTime::from_timestamp(exp, 0))?;
+            // DateTime.ToString(CultureInfo.InvariantCulture) de .NET
+            Some(format!(
+                "The token expired at '{}'",
+                vence.format("%m/%d/%Y %H:%M:%S")
+            ))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -182,5 +242,53 @@ mod pruebas {
         let c = config();
         assert!(validar(&c, "").is_none());
         assert!(validar(&c, "esto.no.es-un-token").is_none());
+    }
+
+    /// Textos verificados contra la API de C# (cabecera WWW-Authenticate).
+    #[test]
+    fn el_motivo_del_rechazo_usa_los_textos_de_aspnet() {
+        let c = config();
+        let token = crear(&c, 1, "ana", Rol::Estudiante, None).unwrap();
+        let motivo = |config: &Config, token: &str| verificar(config, token).unwrap_err();
+
+        let mut otro_secreto = config();
+        otro_secreto.jwt_secreto = "otro-secreto-distinto-de-mas-de-32-letras".into();
+        assert_eq!(
+            motivo(&otro_secreto, &token).as_deref(),
+            Some("The signature key was not found")
+        );
+        let mut otro_emisor = config();
+        otro_emisor.jwt_emisor = "otro".into();
+        assert_eq!(
+            motivo(&otro_emisor, &token).as_deref(),
+            Some("The issuer 'resi-api' is invalid")
+        );
+        let mut otra_audiencia = config();
+        otra_audiencia.jwt_audiencia = "otra".into();
+        assert_eq!(
+            motivo(&otra_audiencia, &token).as_deref(),
+            Some("The audience '(null)' is invalid")
+        );
+
+        let exp = 1_797_620_038; // 2026-12-18 18:53:58 UTC
+        let vencido = encode(
+            &Header::new(Algorithm::HS256),
+            &Payload {
+                sub: "1".into(),
+                id: "1".into(),
+                nombre: "ana".into(),
+                rol: "Estudiante".into(),
+                exp,
+                iss: c.jwt_emisor.clone(),
+                aud: c.jwt_audiencia.clone(),
+            },
+            &EncodingKey::from_secret(c.jwt_secreto.as_bytes()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            motivo(&c, &vencido).as_deref(),
+            Some("The token expired at '12/18/2026 18:53:58'")
+        );
+        assert_eq!(motivo(&c, "x.y.z"), None);
     }
 }

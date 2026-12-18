@@ -102,11 +102,20 @@ async fn cors_sólo_acepta_los_origenes_configurados() {
             .body(Body::empty())
             .unwrap()
     };
-    let (_, cabeceras, _) = pedir(app.clone(), preflight(&permitido)).await;
+    // Como ASP.NET: 204, devuelve el método y las cabeceras pedidas, y con las cabeceras de seguridad.
+    let (estado, cabeceras, _) = pedir(app.clone(), preflight(&permitido)).await;
+    assert_eq!(estado, StatusCode::NO_CONTENT);
     assert_eq!(cabeceras["access-control-allow-origin"], permitido.as_str());
+    assert_eq!(cabeceras["access-control-allow-methods"], "GET");
+    assert_eq!(cabeceras["access-control-allow-headers"], "authorization");
+    assert_eq!(cabeceras["x-content-type-options"], "nosniff");
+    // El preflight no pasa por el ruteo: sin la cabecera `Allow` que axum agrega a un método que falta.
+    assert!(cabeceras.get("allow").is_none());
 
-    let (_, cabeceras, _) = pedir(app, preflight("https://sitio-desconocido.com")).await;
+    let (estado, cabeceras, _) = pedir(app, preflight("https://sitio-desconocido.com")).await;
+    assert_eq!(estado, StatusCode::NO_CONTENT);
     assert!(cabeceras.get("access-control-allow-origin").is_none());
+    assert!(cabeceras.get("allow").is_none());
 }
 
 #[tokio::test]

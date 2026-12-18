@@ -1,8 +1,7 @@
 //! Registro e inicio de sesión (misma lógica y mismos mensajes que `AuthController.cs`).
 
-use crate::dtos::auth::{
-    AdministradorDto, EstudianteDto, RespuestaAuth, SolicitudLogin, SolicitudRegistro,
-};
+use crate::dtos::auth::{AdministradorDto, RespuestaAuth, SolicitudLogin, SolicitudRegistro};
+use crate::dtos::estudiante::EstudianteDto;
 use crate::errors::{ErrorApi, Resultado};
 use crate::estado::EstadoApp;
 use crate::models::Rol;
