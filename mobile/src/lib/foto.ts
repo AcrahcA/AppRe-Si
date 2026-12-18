@@ -1,6 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-/** Lado más largo de la foto que se manda a la IA: suficiente detalle para YOLO y liviano para subir. */
+/** Lado más largo de la foto que se manda a la IA: suficiente detalle para el modelo de visión y liviano para subir. */
 export const LADO_MAXIMO = 1280;
 const CALIDAD_JPEG = 0.8;
 

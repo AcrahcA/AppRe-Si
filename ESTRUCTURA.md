@@ -9,7 +9,8 @@ Para ejecutar el proyecto mirá la [Guía de ejecución](GUIA_DE_EJECUCION.md); 
 
 ```
 AppRe-Si/
-├── backend/          API REST en C# (.NET 10) — reglas de negocio y acceso a la base
+├── backend/          API REST en C# (.NET 10) — reglas de negocio y acceso a la base (la oficial por ahora)
+├── backend-rust/     API REST en Rust (Axum + SQLx) — migración de backend/ por etapas, mismos contratos
 ├── admin/            Panel web del administrador (React + Vite)
 ├── mobile/           App de los alumnos (Expo / React Native)
 ├── docs/             Recursos de diseño: logos/ (logo principal + variantes, SVG y PNG), lobo-marino.svg (mascota)
@@ -17,6 +18,7 @@ AppRe-Si/
 ├── .nvmrc            Versión de Node.js del proyecto (26.13.1)
 ├── .gitignore        Archivos que nunca se suben (.env, node_modules, bin/obj, __pycache__…)
 ├── docker-compose.yml  PostgreSQL local (y la API con el perfil "full")
+├── consigna.md       Requisitos y reglas de la migración del backend a Rust
 ├── README.md         Descripción técnica general
 ├── GUIA_DE_EJECUCION.md  Paso a paso para levantar todo
 ├── ESTRUCTURA.md     Este archivo
@@ -32,7 +34,7 @@ AppRe-Si/
  ┌───────────────┐      HTTPS + JWT       │  /api/...            │                 │  Supabase)           │
  │ admin (Vite)  │ ─────────────────────► │                      │                 └──────────────────────┘
  └───────────────┘                        │                      │  foto + API key ┌──────────────────────┐
-                                          │                      │ ──────────────► │ Modelo YOLO          │
+                                          │                      │ ──────────────► │ Modelo de visión     │
                                           └──────────────────────┘                 │ (Roboflow, por       │
                                                     │ push                          │  API key)            │
                                                     ▼                               └──────────────────────┘
@@ -40,7 +42,8 @@ AppRe-Si/
 ```
 
 - **Nadie más que el backend** habla con la base de datos y con la IA. La app y el panel sólo conocen la URL de la API.
-- Las claves (base, JWT, IA) viven **sólo** en el `.env` de la raíz.
+- Las claves (base, JWT, IA) viven **sólo** en el `.env` de la raíz. La API de Rust lee su propio `backend-rust/.env`
+  (nunca el de la raíz, que apunta a producción) y las dos usan las mismas variables.
 
 ---
 
@@ -75,7 +78,7 @@ backend/
 │   │   ├── PushService.cs           notificaciones push de Expo
 │   │   ├── Entregas/
 │   │   │   └── EntregaService.cs    ciclo de vida de una entrega: crear, validar IA, canjear, expirar
-│   │   └── Vision/                  integración con el modelo YOLO
+│   │   └── Vision/                  integración con el modelo de visión (Roboflow, por API key)
 │   │       ├── IVisionService.cs        contrato + ResultadoVision
 │   │       ├── HttpVisionService.cs     llama a Roboflow con la API key
 │   │       ├── RespuestaVisionParser.cs interpreta las respuestas (detección, clasificación)
@@ -92,6 +95,39 @@ backend/
 
 **Regla de la arquitectura:** un controller **no** contiene lógica de negocio compleja; la delega en `Services/`.
 Así las reglas se pueden probar en `ReSi.Tests` sin levantar la API ni la base.
+
+---
+
+## 2b. `backend-rust/` — API REST en Rust (migración en curso)
+
+Reemplaza, módulo por módulo, a `backend/`: **mismas rutas, mismos JSON, mismos códigos HTTP y la misma base de datos**,
+así la app y el panel no cambian. La API de C# sigue siendo la oficial hasta que todo esté migrado y verificado.
+Etapas hechas: **0** (base, `/api/health`, migraciones) y **1** (autenticación). El plan completo y el estado de
+cada etapa están en [`backend-rust/README.md`](backend-rust/README.md); las reglas, en [`consigna.md`](consigna.md).
+
+```
+backend-rust/
+├── Cargo.toml / Cargo.lock       Dependencias (Axum, Tokio, SQLx, Serde, Utoipa, Validator, jsonwebtoken, bcrypt…)
+├── .env.example                  Variables (las mismas que la API de C#); el .env real no se sube a GitHub
+├── migrations/                   SQL versionado: 0001 esquema inicial (idéntico al de EF Core), 0002 TemaPreferido
+├── src/
+│   ├── main.rs / lib.rs          arranque (lee sólo backend-rust/.env) y módulos
+│   ├── config/                   variables de entorno (mismos nombres y valores por defecto que C#)
+│   ├── database/                 pool de conexiones con reintentos y aplicación de las migraciones
+│   ├── routes/                   tabla de rutas y orden de los middlewares
+│   ├── handlers/                 capa HTTP: lee el pedido y arma la respuesta (auth, salud)
+│   ├── services/                 lógica de negocio: auth, tokens JWT, contraseñas BCrypt, racha, sesión del panel
+│   ├── repositories/             consultas SQL parametrizadas ($1, $2…)
+│   ├── models/                   filas de las tablas (Estudiante, Administrador…)
+│   ├── dtos/                     JSON de entrada y salida
+│   ├── middleware/               cabeceras de seguridad, CORS, anti-CSRF, autenticación por rol, límites de frecuencia
+│   ├── errors/                   errores centralizados con el mismo formato que la API de C#
+│   ├── utils/                    fechas con el formato de .NET, lectura del JSON, validación con mensajes de ASP.NET
+│   └── docs.rs                   documento OpenAPI en /swagger/v1/swagger.json
+└── tests/                        pruebas de integración contra PostgreSQL local (se niegan a correr contra una base remota)
+```
+
+**Regla de la arquitectura:** `handlers/` sólo traduce HTTP; la lógica va en `services/` y el SQL en `repositories/`.
 
 ---
 
@@ -160,7 +196,7 @@ mobile/
 │   ├── optimizar_modelos.py  Optimiza modelos glTF (texturas, datos sin uso, materiales, orientación)
 │   └── empaquetar_glb.py     Junta gltf + bin + texturas en un solo .glb (necesario para el APK)
 ├── app/                      PANTALLAS (expo-router: cada archivo es una ruta)
-│   ├── _layout.tsx              raíz: fuentes, sesión (AuthProvider) y navegación
+│   ├── _layout.tsx              raíz: fuentes (Nunito), tema, sesión (AuthProvider) y navegación
 │   ├── index.tsx                redirige a bienvenida o a las pestañas
 │   ├── bienvenida.tsx           pantalla inicial con el lobo
 │   ├── login.tsx                inicio de sesión (lobo interactivo)
@@ -181,8 +217,9 @@ mobile/
 │   └── grupo/[id]/              chat (index.tsx) y ajustes/roles (ajustes.tsx)
 └── src/                      CÓDIGO REUTILIZABLE
     ├── theme/
-    │   ├── tokens.ts            tokens del MANUAL DE MARCA: paleta clara y oscura, tipografía, espaciado, sombras
-    │   └── tema.tsx             modo claro/oscuro: TemaProvider, useColores(), crearEstilos()
+    │   ├── tokens.ts            tokens del MANUAL DE MARCA: paleta clara y oscura, tipografía (Nunito), espaciado, sombras
+    │   ├── tema.tsx             modo claro/oscuro: TemaProvider, useColores(), crearEstilos(). Arranca en claro y recuerda la elección
+    │   └── SincronizarTema.tsx  guarda la elección también en la cuenta del alumno (PUT /api/me/tema) y la restaura al iniciar sesión
     ├── api/
     │   ├── client.ts               cliente HTTP base (timeouts, errores, subida de fotos)
     │   ├── servicios.ts            una función tipada por endpoint (authApi, entregasApi, gruposApi…)
@@ -202,7 +239,9 @@ mobile/
     │   └── entorno.ts              detecta Expo Go / web
     ├── juegos/                  LÓGICA Y COMPONENTES DE LOS MINIJUEGOS (código 100 % propio)
     │   ├── comun/                  azar.ts (semillas, fecha del día) · progreso.ts (guarda en el celular) · catalogo.ts
+    │   │                           · BotonPista.tsx (botón de pista con espera de 8 s y animación)
     │   ├── palabra-secreta/        logica.ts · palabras.ts (diccionario propio) · Tablero.tsx · Teclado.tsx
+    │   │                           (teclado y tablero memoizados para que cada letra aparezca al instante)
     │   └── lobos-en-la-costa/      logica.ts (generador con solución única + solucionador) · Tablero.tsx · IconoLobo.tsx
     ├── constantes/
     │   ├── roles.ts             cómo se muestra cada rol de grupo
@@ -264,14 +303,16 @@ Ver `android-pwa/README.md`.
 
 | Quiero… | Archivo(s) |
 |---|---|
-| Cambiar colores / tipografías de la app | `mobile/src/theme/tokens.ts` (respetar el Manual de Marca) |
+| Cambiar colores / tipografías de la app | `mobile/src/theme/tokens.ts` (respetar el Manual de Marca); la fuente (Nunito) se carga en `mobile/app/_layout.tsx` |
+| Cambiar el tema con el que arranca la app | `mobile/src/theme/tema.tsx` (hoy: claro) |
 | Cambiar colores del panel | variables `:root` en `admin/src/styles.css` |
 | Cambiar cuánta XP da un canje o el tiempo de canje | `.env` → `XP_POR_CANJE`, `CANJE_EXPIRACION_MINUTOS` |
 | Cambiar la curva de niveles | `backend/ReSi.Api/Services/ProgresionService.cs` |
 | Aceptar más materiales / cambiar umbral de la IA | `backend/ReSi.Api/Services/Vision/RespuestaVisionParser.cs` |
 | Cambiar cómo se lee el NFC | `mobile/src/lib/nfc.ts` (app) y `Services/CodigoTacho.cs` (backend) |
-| Agregar un endpoint | `Controllers/` + lógica en `Services/` + función en `mobile/src/api/servicios.ts` |
-| Agregar una tabla/campo | `Models/` + `AppDbContext.cs` + nueva migración (`dotnet ef migrations add …`) |
+| Agregar un endpoint (API de C#) | `Controllers/` + lógica en `Services/` + función en `mobile/src/api/servicios.ts` |
+| Agregar un endpoint (API de Rust) | `backend-rust/src/`: ruta en `routes/`, `handlers/`, lógica en `services/`, SQL en `repositories/` |
+| Agregar una tabla/campo | `Models/` + `AppDbContext.cs` + nueva migración (`dotnet ef migrations add …`) **y** un archivo nuevo en `backend-rust/migrations/` (SQL con `IF NOT EXISTS`) |
 | Agregar una pantalla en la app | nuevo archivo en `mobile/app/` |
 | Agregar una pestaña inferior | `mobile/app/(tabs)/` + `PESTANAS` en `src/components/TabBar.tsx` |
 | Agregar un avatar 3D | `mobile/assets/models/` + `MODEL_ASSETS` en `Modelo3DViewer.tsx` + `modeloDe()` en `AvatarArt.tsx` |

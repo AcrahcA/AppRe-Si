@@ -4,7 +4,7 @@ using ReSi.Api.Services;
 namespace ReSi.Api.Services.Vision;
 
 /// <summary>
-/// Cliente del modelo YOLO ya entrenado, consumido por API key.
+/// Cliente del modelo de visión ya entrenado (alojado en Roboflow), consumido por API key.
 /// - Roboflow (serverless/detect): VISION_API_URL = https://serverless.roboflow.com/&lt;modelo&gt;/&lt;versión&gt;
 ///   y VISION_API_KEY = clave de Roboflow (se envía como ?api_key=...).
 /// La imagen se envía como multipart en el campo "file".

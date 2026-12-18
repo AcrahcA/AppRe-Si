@@ -7,7 +7,7 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 0 | Base: configuración, pool de PostgreSQL, migraciones, errores, cabeceras, CORS, `/api/health` | ✅ |
-| 1 | Autenticación (JWT compatible, BCrypt, cookie de admin, anti-CSRF, límites de frecuencia) | pendiente |
+| 1 | Autenticación (JWT compatible, BCrypt, cookie de admin, anti-CSRF, límites de frecuencia) | ✅ |
 | 2 | `/api/public` y `/api/me` (racha y progresión) | pendiente |
 | 3 | Recreos y entregas (IA, fotos, canje NFC/QR) | pendiente |
 | 4 | Avatares y grupos | pendiente |
@@ -18,7 +18,8 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 ## Tecnologías
 
 Rust 1.100 (edición 2024) · Axum 0.8 · Tokio · SQLx 0.9 (PostgreSQL) · Serde · Utoipa 6 (OpenAPI) ·
-Tracing · Validator · tower-http (CORS y cabeceras) · chrono / chrono-tz.
+Tracing · Validator · tower-http (CORS y cabeceras) · chrono / chrono-tz · jsonwebtoken 12 (JWT HS256) ·
+bcrypt (contraseñas).
 
 ## Arquitectura (`src/`)
 
@@ -26,15 +27,15 @@ Tracing · Validator · tower-http (CORS y cabeceras) · chrono / chrono-tz.
 |---|---|
 | `config/` | Variables de entorno (mismos nombres y valores por defecto que la API de C#) |
 | `database/` | Pool de conexiones, reintentos y migraciones |
-| `routes/` | Tabla de rutas y capas (cabeceras, CORS, registro de pedidos) |
+| `routes/` | Tabla de rutas y orden de las capas (CORS, cabeceras, anti-CSRF, autenticación, límites) |
 | `handlers/` | Capa HTTP: lee el pedido y arma la respuesta |
 | `services/` | Lógica de negocio |
-| `repositories/` | Consultas SQL parametrizadas (desde la Etapa 1) |
-| `models/` | Entidades de la base (desde la Etapa 1) |
+| `repositories/` | Consultas SQL parametrizadas (`$1`, `$2`…), escritas como texto fijo |
+| `models/` | Entidades de la base (filas de las tablas) |
 | `dtos/` | Formatos JSON de entrada y salida |
-| `middleware/` | Cabeceras de seguridad, CORS (y autenticación desde la Etapa 1) |
+| `middleware/` | Cabeceras de seguridad, CORS, anti-CSRF, autenticación (extractores por rol) y límites de frecuencia |
 | `errors/` | Errores centralizados: `{ "mensaje": ... }` y validación con el formato de ASP.NET |
-| `utils/` | Utilidades (fechas con el formato JSON de .NET) |
+| `utils/` | Fechas con el formato de .NET, lectura del JSON y reglas de validación con los mensajes de ASP.NET |
 | `docs.rs` | Documento OpenAPI en `/swagger/v1/swagger.json` |
 
 ## Instalación (Windows)
@@ -67,6 +68,35 @@ cargo run
 Al arrancar aplica las migraciones pendientes y escucha en `API_PORT` (5090 en el `.env` local, para poder
 correr a la vez la API de C# en el 5080). Probá http://localhost:5090/api/health.
 
+## Endpoints migrados
+
+| Método y ruta | Qué hace | Límite |
+|---|---|---|
+| `GET /api/health` | Estado de la API y de la base (200 o 503) | general |
+| `POST /api/auth/register` | Registro de alumno → `{ token, rol, usuario }` | acceso + general |
+| `POST /api/auth/login` | Login de alumno → `{ token, rol, usuario }` | acceso + general |
+| `POST /api/auth/admin/login` | Login del panel: token sólo en cookie HttpOnly | acceso + general |
+| `GET /api/auth/admin/sesion` | ¿Hay sesión de admin? (401 sin sesión, 403 si es de alumno) | sin límite |
+| `POST /api/auth/admin/logout` | Cierra la sesión (borra la cookie) → 204 | sin límite |
+
+## Autenticación
+
+- **JWT HS256** con el mismo emisor, audiencia, secreto (`JWT_SECRET`) y nombres de claims que C#: un token
+  emitido por cualquiera de las dos APIs funciona en la otra (las sesiones abiertas de la app no se cortan al
+  cambiar de API). Alumnos: 72 h (`JWT_EXPIRES_HOURS`); panel: 8 h.
+- **Contraseñas BCrypt** (costo 11, formato `$2a$`, igual que BCrypt.Net): los hashes que ya hay en la base
+  sirven, y los que crea Rust también los acepta C#. Si el usuario no existe se verifica igual contra un hash
+  de relleno, así el tiempo de respuesta no delata qué usuarios existen.
+- **Panel:** cookie `resi_admin` (local) o `__Host-resi_admin` (HTTPS, detectado por `X-Forwarded-Proto`),
+  HttpOnly + SameSite=Strict. Todo pedido que modifica datos con esa cookie debe traer `X-ReSi-Csrf: 1`.
+- **Límites:** `acceso` 30/min por IP y `general` 120/min por usuario o IP, con el mismo mensaje 429 que C#.
+  La IP sale del último valor de `X-Forwarded-For` (el que agrega el proxy de Render).
+- Sin sesión, una ruta protegida responde **401 sin cuerpo** con `WWW-Authenticate: Bearer`; con otro rol,
+  **403 sin cuerpo** (igual que `[Authorize]` de ASP.NET).
+
+**Única diferencia conocida:** en los errores de validación ASP.NET agrega un campo `traceId` (identificador
+de diagnóstico); Rust no lo incluye. Ningún cliente lo usa.
+
 ## Base de datos y migraciones
 
 - Están en `migrations/` (SQL versionado, se incluyen en el ejecutable al compilar).
@@ -85,6 +115,7 @@ cargo test
 ```
 
 Las pruebas de integración usan la base del `.env` y **se niegan a correr si `POSTGRES_HOST` no es local**.
+Cada prueba crea su propia escuela, curso, avatar y usuarios, y los borra al terminar.
 
 > Si en Windows aparece `LNK1105: no se puede cerrar el archivo`, es el antivirus revisando el `.exe` mientras
 > se compila: volvé a ejecutar el comando, o agregá la carpeta `backend-rust\target` a las exclusiones de

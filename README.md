@@ -12,9 +12,10 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 |---|---|---|
 | App móvil (alumnos) | Expo SDK 58 · React Native · TypeScript · expo-router · Lucide · diseño según Manual de Marca | [`mobile/`](mobile) |
 | Panel web (administrador) | React 19 + Vite · Lucide | [`admin/`](admin) |
-| API REST | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core · xUnit | [`backend/`](backend) |
+| API REST (oficial) | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core · xUnit | [`backend/`](backend) |
+| API REST (en migración) | Rust · Axum · Tokio · SQLx · Serde · Utoipa · jsonwebtoken · bcrypt | [`backend-rust/`](backend-rust) |
 | Base de datos | PostgreSQL 17 (local, Docker o **Supabase**) | `docker-compose.yml` |
-| Visión artificial | Modelo **YOLO ya entrenado** (Roboflow, por API key) | `backend/ReSi.Api/Services/Vision/` |
+| Visión artificial | Modelo de detección entrenado, alojado en **Roboflow** (por API key) | `backend/ReSi.Api/Services/Vision/` |
 
 <p align="center"><img src="docs/logos/logo-principal.svg" width="150" alt="Logo de ReSí!"></p>
 
@@ -27,6 +28,7 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 | [Node.js](https://nodejs.org) | **26.13.1 LTS** (ver `.nvmrc`) | App móvil y panel admin |
 | [.NET SDK](https://dotnet.microsoft.com/download) | **10.0** | Backend C# |
 | [PostgreSQL](https://www.postgresql.org/download/) **o** [Docker](https://www.docker.com/) | 17 | Base de datos |
+| [Rust](https://rustup.rs) (y, en Windows, *Visual Studio Build Tools* con C++) | 1.100 | Sólo para la API en Rust (`backend-rust/`); opcional por ahora |
 | App **Expo Go** en el celular | la última de la tienda | Probar la app sin compilar |
 | Cuenta gratuita en [expo.dev](https://expo.dev) | — | Generar el APK con EAS Build |
 
@@ -49,10 +51,12 @@ Resumen (el detalle carpeta por carpeta está en **[ESTRUCTURA.md](ESTRUCTURA.md
 ```
 AppRe-Si/
 ├── backend/        ← API REST en C# (controllers delgados + servicios de negocio + pruebas xUnit)
+├── backend-rust/   ← API REST en Rust: migración de backend/ por etapas, mismos contratos (ver su README)
 ├── admin/          ← panel web del administrador (React + Vite)
 ├── mobile/         ← app de los alumnos (Expo / React Native)
 ├── docs/           ← logos (docs/logos: principal + variantes de color), mascota y PDF del servidor
 ├── .env.example    ← variables del backend y de la base
+├── consigna.md     ← requisitos y reglas de la migración del backend a Rust
 └── docker-compose.yml
 ```
 
@@ -87,12 +91,15 @@ cp mobile/.env.example mobile/.env
 | `SCHOOL_TIMEZONE` | Zona horaria usada para calcular los recreos (`America/Argentina/Buenos_Aires`) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Administrador que se crea solo al iniciar la API |
 | `SEED_DEMO_DATA` | `true` crea una escuela demo con cursos, 2 tachos y un recreo de prueba **siempre abierto** |
-| `VISION_API_URL` / `VISION_API_KEY` | Modelo YOLO entrenado (Roboflow) y su API key. Vacío = validador simulado. Ver [sección 9](#9-visión-artificial-modelo-yolo) |
+| `VISION_API_URL` / `VISION_API_KEY` | Modelo entrenado en Roboflow y su API key. Vacío = validador simulado. Ver [sección 9](#9-visión-artificial-roboflow) |
 | `CANJE_EXPIRACION_MINUTOS` | Minutos para validar en el tacho antes de que la entrega expire |
 | `XP_POR_CANJE` | XP que libera cada canje (50) |
 | `META_DIARIA_RESIDUOS` | Meta diaria que se muestra en el inicio (3) |
 | `EXPO_ACCESS_TOKEN` | Opcional, sólo si activás "enhanced push security" en Expo |
 | `UPLOADS_PATH` | Carpeta de las fotos subidas |
+
+> La API de Rust usa **las mismas variables**, pero lee su propio `backend-rust/.env` (copiá `backend-rust/.env.example`) y
+> nunca el de la raíz, que apunta a producción. Su base de desarrollo es una base local aparte (`resi_pruebas`).
 
 Para generar un `JWT_SECRET` seguro:
 
@@ -290,6 +297,9 @@ Poné la API detrás de HTTPS (Nginx, Caddy o el proxy de tu hosting) antes de u
 5. **Banco de XP**: el alumno decide en qué avatar invertir. Al subir de nivel o de etapa aparece una **pantalla de celebración** animada. Con 500 XP se desbloquean avatares nuevos.
 6. **Grupos**: chat interno con notificaciones push, roles Creador / Administrador / Integrante.
 7. **Historial**: toda entrega canjeada o rechazada queda guardada (auditoría).
+8. **Minijuegos** (tarjeta en Inicio): **Palabra Secreta** (adivinar la palabra del día, con pistas) y **Lobos en la Costa**
+   (puzzle de ubicación). Son de código propio, no dan XP, no usan el servidor y guardan el progreso en el celular.
+   El botón de pista tiene una espera de unos segundos para que no se pueda usar todo el tiempo.
 
 ### Datos demo (`SEED_DEMO_DATA=true`)
 
@@ -321,7 +331,7 @@ El NFC funciona en el **APK**; en Expo Go se usa el QR.
 | 3 | Prohibido cargar fotos de la galería al escanear | `escanear.tsx` usa sólo `CameraView` |
 | 4 | Sin XP hasta IA aprobada + validación NFC/QR | `EntregasController.Canjear` |
 | 5 | Banco de XP global e inversión manual por avatar | `AvataresController.Invertir`, `Progresion` |
-| 6 | Minijuegos 1 vez por día | ⏸️ Etapa suspendida (sección 2.6 de la especificación) |
+| 6 | Minijuegos (sin XP y sin límite diario) | `mobile/src/juegos/`, `mobile/app/juegos/` (la regla "1 vez por día" de la especificación quedó descartada) |
 | 7 | Creador del grupo irrevocable | `GruposController.Quitar` / `CambiarRol` |
 | 8 | Integrantes comunes no agregan, expulsan ni cambian roles | `GruposController` |
 | 9 | Historial completo de entregas | `Entrega` nunca se borra; `GET /api/entregas` |
@@ -334,9 +344,10 @@ cuesta `100 + 50·(n-1)` XP. Se cambia en `backend/ReSi.Api/Services/ProgresionS
 
 ---
 
-## 9. Visión artificial (modelo YOLO)
+## 9. Visión artificial (Roboflow)
 
-La validación de las fotos usa un **modelo YOLO ya entrenado**, consumido por **API key**.
+La validación de las fotos usa un **modelo de detección ya entrenado, alojado en Roboflow**, consumido por **API key**
+(no hay ningún servicio de IA propio ni local que mantener).
 La configuración está sólo en el `.env` de la raíz (no hay claves en el código ni en `appsettings.json`):
 
 | Variable | Ejemplo | Qué es |
@@ -363,16 +374,19 @@ El backend envía la foto como `multipart/form-data` en el campo **`file`** y en
 | Método | Ruta | Rol |
 |---|---|---|
 | POST | `/api/auth/register`, `/api/auth/login` | público |
-| POST | `/api/auth/admin/login` | público |
+| POST | `/api/auth/admin/login` (cookie de sesión) | público |
+| GET / POST | `/api/auth/admin/sesion`, `/api/auth/admin/logout` | admin |
+| GET | `/api/health` | público |
 | GET | `/api/public/escuelas`, `/api/public/avatares` | público |
-| GET | `/api/me`, `/api/me/dashboard` · PUT `/api/me/push-token` | estudiante |
+| GET | `/api/me`, `/api/me/dashboard` · PUT `/api/me/push-token`, `/api/me/tema` | estudiante |
 | GET | `/api/recreos/estado` | estudiante |
 | GET/POST | `/api/entregas` · POST `/api/entregas/{id}/canje` | estudiante |
 | GET | `/api/avatares` · POST `/{id}/invertir`, `/{id}/activar`, `/desbloquear/{avatarId}` | estudiante |
 | GET/POST/PUT | `/api/grupos`, `/api/grupos/{id}`, `/miembros`, `/permisos`, `/mensajes`, `/imagen` | estudiante |
 | * | `/api/admin/...` (escuelas, cursos, recreos, tachos, estudiantes, entregas, avatares, grupos, estadísticas) | admin |
 
-El detalle completo está en Swagger.
+El detalle completo está en Swagger. La API de Rust ya responde `/api/health` y `/api/auth/*` con el mismo formato que la de
+C# (un token emitido por una lo acepta la otra); el resto de las rutas se migra por etapas (ver `backend-rust/README.md`).
 
 ---
 
@@ -398,10 +412,21 @@ Correr las pruebas del backend (reglas de negocio, parser de la IA, códigos NFC
 cd backend && dotnet test
 ```
 
-Chequear tipos de la app móvil:
+Chequear tipos de la app móvil y probar la lógica de los minijuegos:
 
 ```bash
 cd mobile && npm run typecheck
+```
+
+```bash
+cd mobile && npm run test:juegos
+```
+
+Formato, análisis y pruebas de la API de Rust (las pruebas necesitan un PostgreSQL local y se niegan a correr contra
+una base remota):
+
+```bash
+cd backend-rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
 ### Sistema de diseño (Manual de Marca)

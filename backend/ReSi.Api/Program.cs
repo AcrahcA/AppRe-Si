@@ -149,7 +149,7 @@ using (var scope = app.Services.CreateScope())
         throw;
     }
     log.LogInformation("Visión artificial: {Modo}", string.IsNullOrWhiteSpace(cfg.VisionApiUrl)
-        ? "validador SIMULADO (VISION_API_URL vacío)" : "modelo YOLO remoto");
+        ? "validador SIMULADO (VISION_API_URL vacío)" : "modelo de visión remoto (Roboflow)");
 }
 
 if (app.Environment.IsDevelopment() || Environment.GetEnvironmentVariable("ENABLE_SWAGGER") == "true")

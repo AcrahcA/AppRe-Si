@@ -34,6 +34,11 @@ pub fn serializar_opcional<S: Serializer>(
     }
 }
 
+/// La fecha de hoy en la zona horaria de la escuela (la racha cuenta días de esa zona, no de UTC).
+pub fn hoy_local(zona: chrono_tz::Tz) -> chrono::NaiveDate {
+    Utc::now().with_timezone(&zona).date_naive()
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

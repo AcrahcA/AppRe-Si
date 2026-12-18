@@ -50,11 +50,15 @@ async fn arrancar() -> Result<(), String> {
         .map_err(|e| format!("No se pudo abrir el puerto {}: {e}", direccion.port()))?;
     tracing::info!("API escuchando en http://{direccion}");
 
-    axum::serve(escucha, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-            tracing::info!("apagando la API");
-        })
-        .await
-        .map_err(|e| e.to_string())
+    // La IP de la conexión se usa en los límites de frecuencia cuando no hay proxy.
+    axum::serve(
+        escucha,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+        tracing::info!("apagando la API");
+    })
+    .await
+    .map_err(|e| e.to_string())
 }

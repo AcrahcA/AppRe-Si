@@ -1,0 +1,96 @@
+//! Reglas de validación con los mismos mensajes que los atributos de ASP.NET (`[Required]`,
+//! `[StringLength]`). Los campos van en snake_case; en la respuesta salen en PascalCase.
+
+use std::borrow::Cow;
+
+use validator::{ValidationError, ValidationErrors};
+
+use crate::errors::pascal;
+
+pub fn agregar(
+    errores: &mut ValidationErrors,
+    campo: &'static str,
+    mensaje: impl Into<Cow<'static, str>>,
+) {
+    errores.add(
+        campo,
+        ValidationError::new("invalido").with_message(mensaje.into()),
+    );
+}
+
+/// `[Required]`: un texto vacío o sólo con espacios no vale. Devuelve `true` si el campo está presente
+/// (ASP.NET no aplica las demás reglas a un campo que no vino).
+pub fn requerido(errores: &mut ValidationErrors, campo: &'static str, valor: &str) -> bool {
+    if valor.trim().is_empty() {
+        agregar(
+            errores,
+            campo,
+            format!("The {} field is required.", pascal(campo)),
+        );
+        false
+    } else {
+        true
+    }
+}
+
+/// `[StringLength(max, MinimumLength = min)]`.
+pub fn largo(
+    errores: &mut ValidationErrors,
+    campo: &'static str,
+    valor: &str,
+    min: usize,
+    max: usize,
+) {
+    let n = valor.chars().count();
+    if n < min || n > max {
+        agregar(
+            errores,
+            campo,
+            format!(
+                "The field {} must be a string with a minimum length of {min} and a maximum length of {max}.",
+                pascal(campo)
+            ),
+        );
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn mensajes(e: &ValidationErrors, campo: &str) -> Vec<String> {
+        e.field_errors()
+            .get(campo)
+            .map(|l| {
+                l.iter()
+                    .map(|x| x.message.clone().unwrap().to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn requerido_rechaza_vacios_y_espacios() {
+        let mut e = ValidationErrors::new();
+        assert!(!requerido(&mut e, "nombre_completo", "   "));
+        assert_eq!(
+            mensajes(&e, "nombre_completo"),
+            ["The NombreCompleto field is required."]
+        );
+        assert!(requerido(&mut ValidationErrors::new(), "x", " a "));
+    }
+
+    #[test]
+    fn largo_con_el_mensaje_de_aspnet() {
+        let mut e = ValidationErrors::new();
+        largo(&mut e, "password", "123", 6, 100);
+        largo(&mut e, "username", "ñandú", 3, 40);
+        assert_eq!(
+            mensajes(&e, "password"),
+            [
+                "The field Password must be a string with a minimum length of 6 and a maximum length of 100."
+            ]
+        );
+        assert!(mensajes(&e, "username").is_empty());
+    }
+}

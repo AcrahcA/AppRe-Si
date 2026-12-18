@@ -1,0 +1,164 @@
+//! Consultas SQL de usuarios. Todas son parametrizadas ($1, $2…): nunca se arma SQL con texto del pedido.
+
+use sqlx::{FromRow, PgConnection, PgPool};
+
+use crate::models::{Administrador, Estudiante};
+
+/// Consulta de un alumno con los nombres de su escuela y su curso, más la condición `$donde`.
+/// Es una macro para que el SQL quede fijo en el programa (SQLx no acepta SQL armado en tiempo de ejecución).
+macro_rules! seleccion_estudiante {
+    ($donde:literal) => {
+        concat!(
+            r#"SELECT e."Id", e."NombreCompleto", e."Username", e."PasswordHash", e."EscuelaId",
+                      e."CursoId", e."Turno", e."XpBanco", e."TotalReciclajes", e."RachaActual",
+                      e."RachaMaxima", e."UltimoDiaRacha", e."VidasRacha", e."AvatarBaseId",
+                      e."AvatarActivoId", e."TemaPreferido", e."Activo",
+                      esc."Nombre" AS "EscuelaNombre", c."Nombre" AS "CursoNombre"
+               FROM "Estudiantes" e
+               JOIN "Escuelas" esc ON esc."Id" = e."EscuelaId"
+               JOIN "Cursos" c ON c."Id" = e."CursoId"
+               WHERE "#,
+            $donde
+        )
+    };
+}
+
+/// Un curso con los datos de su escuela, para validar el registro.
+#[derive(Debug, FromRow)]
+pub struct CursoDeEscuela {
+    pub curso: String,
+    pub escuela: String,
+    pub escuela_activa: bool,
+}
+
+/// Datos para crear un alumno (la contraseña ya viene hasheada).
+pub struct NuevoEstudiante<'a> {
+    pub nombre_completo: &'a str,
+    pub username: &'a str,
+    pub password_hash: &'a str,
+    pub escuela_id: i32,
+    pub curso_id: i32,
+    pub turno: &'a str,
+    pub avatar_id: i32,
+}
+
+pub async fn estudiante_por_username(
+    pool: &PgPool,
+    username: &str,
+) -> Result<Option<Estudiante>, sqlx::Error> {
+    sqlx::query_as(seleccion_estudiante!(r#"e."Username" = $1"#))
+        .bind(username)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn username_existe(pool: &PgPool, username: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "Estudiantes" WHERE "Username" = $1)"#)
+        .bind(username)
+        .fetch_one(pool)
+        .await
+}
+
+pub async fn curso_de_escuela(
+    pool: &PgPool,
+    curso_id: i32,
+    escuela_id: i32,
+) -> Result<Option<CursoDeEscuela>, sqlx::Error> {
+    sqlx::query_as(
+        r#"SELECT c."Nombre" AS curso, e."Nombre" AS escuela, e."Activa" AS escuela_activa
+           FROM "Cursos" c
+           JOIN "Escuelas" e ON e."Id" = c."EscuelaId"
+           WHERE c."Id" = $1 AND c."EscuelaId" = $2"#,
+    )
+    .bind(curso_id)
+    .bind(escuela_id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn avatar_activo_existe(pool: &PgPool, avatar_id: i32) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "Avatares" WHERE "Id" = $1 AND "Activo")"#)
+        .bind(avatar_id)
+        .fetch_one(pool)
+        .await
+}
+
+/// Inserta el alumno con todo en cero. Se usa dentro de una transacción.
+pub async fn crear_estudiante(
+    conexion: &mut PgConnection,
+    nuevo: &NuevoEstudiante<'_>,
+) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"INSERT INTO "Estudiantes"
+             ("NombreCompleto", "Username", "PasswordHash", "EscuelaId", "CursoId", "Turno",
+              "XpBanco", "TotalReciclajes", "RachaActual", "RachaMaxima", "UltimoDiaRacha",
+              "VidasRacha", "AvatarBaseId", "AvatarActivoId", "ExpoPushToken", "TemaPreferido",
+              "Activo", "CreadoEn")
+           VALUES ($1, $2, $3, $4, $5, $6, 0, 0, 0, 0, NULL, 0, $7, NULL, NULL, NULL, TRUE, now())
+           RETURNING "Id""#,
+    )
+    .bind(nuevo.nombre_completo)
+    .bind(nuevo.username)
+    .bind(nuevo.password_hash)
+    .bind(nuevo.escuela_id)
+    .bind(nuevo.curso_id)
+    .bind(nuevo.turno)
+    .bind(nuevo.avatar_id)
+    .fetch_one(conexion)
+    .await
+}
+
+/// Agrega el avatar a la colección del alumno (nivel 1, sin XP invertida) y devuelve el id de esa fila.
+pub async fn agregar_avatar_a_coleccion(
+    conexion: &mut PgConnection,
+    estudiante_id: i32,
+    avatar_id: i32,
+) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"INSERT INTO "EstudianteAvatares"
+             ("EstudianteId", "AvatarId", "Nivel", "XpEnNivel", "XpTotalInvertida", "DesbloqueadoEn")
+           VALUES ($1, $2, 1, 0, 0, now())
+           RETURNING "Id""#,
+    )
+    .bind(estudiante_id)
+    .bind(avatar_id)
+    .fetch_one(conexion)
+    .await
+}
+
+pub async fn fijar_avatar_activo(
+    conexion: &mut PgConnection,
+    estudiante_id: i32,
+    coleccion_id: i32,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(r#"UPDATE "Estudiantes" SET "AvatarActivoId" = $1 WHERE "Id" = $2"#)
+        .bind(coleccion_id)
+        .bind(estudiante_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+pub async fn administrador_por_username(
+    pool: &PgPool,
+    username: &str,
+) -> Result<Option<Administrador>, sqlx::Error> {
+    sqlx::query_as(
+        r#"SELECT "Id", "Username", "PasswordHash", "Nombre" FROM "Administradores" WHERE "Username" = $1"#,
+    )
+    .bind(username)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn administrador_por_id(
+    pool: &PgPool,
+    id: i32,
+) -> Result<Option<Administrador>, sqlx::Error> {
+    sqlx::query_as(
+        r#"SELECT "Id", "Username", "PasswordHash", "Nombre" FROM "Administradores" WHERE "Id" = $1"#,
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}

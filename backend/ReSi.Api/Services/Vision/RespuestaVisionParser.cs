@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace ReSi.Api.Services.Vision;
 
 /// <summary>
-/// Interpreta las respuestas JSON del modelo YOLO entrenado en Roboflow:
+/// Interpreta las respuestas JSON del modelo entrenado en Roboflow:
 /// 1. Roboflow (detección):      { "predictions": [ { "class": "...", "confidence": 0.9 } ] }
 /// 2. Roboflow (clasificación):  { "top": "...", "confidence": 0.9 }
 /// </summary>

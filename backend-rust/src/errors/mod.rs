@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::http::StatusCode;
+use axum::http::header::WWW_AUTHENTICATE;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use thiserror::Error;
@@ -30,6 +31,14 @@ pub enum ErrorApi {
     NoProcesable(String),
     #[error("Demasiados intentos seguidos. Esperá un momento y probá de nuevo.")]
     DemasiadosIntentos,
+    /// Pedido a una ruta protegida sin sesión válida: 401 sin cuerpo, como `[Authorize]` en ASP.NET.
+    #[error("No autenticado")]
+    NoAutenticado,
+    /// Sesión válida pero con otro rol: 403 sin cuerpo.
+    #[error("Sin permiso")]
+    SinPermiso,
+    #[error("Content-Type no soportado")]
+    TipoNoSoportado,
     #[error("Datos inválidos")]
     Validacion(BTreeMap<String, Vec<String>>),
     #[error("Error de base de datos: {0}")]
@@ -48,6 +57,9 @@ impl ErrorApi {
             Self::Conflicto(_) => StatusCode::CONFLICT,
             Self::NoProcesable(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::DemasiadosIntentos => StatusCode::TOO_MANY_REQUESTS,
+            Self::NoAutenticado => StatusCode::UNAUTHORIZED,
+            Self::SinPermiso => StatusCode::FORBIDDEN,
+            Self::TipoNoSoportado => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::BaseDeDatos(_) | Self::Interno(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -73,7 +85,7 @@ impl From<ValidationErrors> for ErrorApi {
 }
 
 /// ASP.NET nombra los campos de los errores de validación en PascalCase ("NombreCompleto").
-fn pascal(campo: &str) -> String {
+pub(crate) fn pascal(campo: &str) -> String {
     campo
         .split('_')
         .map(|parte| {
@@ -89,6 +101,21 @@ fn pascal(campo: &str) -> String {
 impl IntoResponse for ErrorApi {
     fn into_response(self) -> Response {
         let estado = self.estado();
+        match &self {
+            Self::NoAutenticado => {
+                return (estado, [(WWW_AUTHENTICATE, "Bearer")]).into_response();
+            }
+            Self::SinPermiso => return estado.into_response(),
+            Self::TipoNoSoportado => {
+                let cuerpo = json!({
+                    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.16",
+                    "title": "Unsupported Media Type",
+                    "status": 415,
+                });
+                return (estado, Json(cuerpo)).into_response();
+            }
+            _ => {}
+        }
         let cuerpo = match &self {
             Self::Validacion(campos) => json!({
                 "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",

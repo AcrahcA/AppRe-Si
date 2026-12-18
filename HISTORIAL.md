@@ -12,6 +12,50 @@ Formato de cada entrada:
 
 ---
 
+## v3.4 — 2026-12-18 · Minijuegos, tema persistente, tipografía Nunito, limpieza y API en Rust (etapas 0 y 1)
+
+### Acción necesaria después de `git pull`
+1. **Rama `migracion-rust`:** todo esto está en esa rama, no en la principal. La API de Rust **no se despliega en Render**
+   todavía: Render sigue usando la API de C#.
+2. **Base de datos (importante):** se agregó la columna `TemaPreferido` a `Estudiantes` (migración
+   `20261218000000_AgregarTemaPreferido`). La API de C# aplica sus migraciones al arrancar, así que **el primer deploy de
+   C# con este código modifica la base de Supabase** (agrega una columna vacía; no toca ni borra datos). Hacerlo a propósito.
+3. En `mobile/` y `admin/`: `npm install` (cambiaron dependencias: Nunito en lugar de Buenard/Arimo, Expo 58 alineado).
+4. Volver a generar el sitio con `cd admin && npm run publicar` antes del deploy (la PWA incluye la fuente y los juegos).
+5. Para la API en Rust (opcional): ver la sección 14 de `GUIA_DE_EJECUCION.md`.
+
+### Nuevo
+- **Minijuegos** (tarjeta en Inicio, código 100 % propio y textos en español):
+  - **Palabra Secreta**: adivinar la palabra del día (diccionario propio, con Ñ) más modo práctica.
+  - **Lobos en la Costa**: puzzle de ubicación por filas, columnas y playas, con solución única.
+  - No dan XP ni usan el servidor; el progreso queda en el celular. Pruebas de la lógica: `npm run test:juegos`.
+  - El botón de **pista** tiene una espera de 8 s con animación (barra que se llena y foco que late), para que no se use todo el tiempo.
+- **Tema claro/oscuro persistente:** la app siempre arranca en **claro**; la elección del alumno (claro, oscuro o
+  automático) se guarda en el celular **y en su cuenta** (`PUT /api/me/tema`), así sigue igual al cerrar sesión,
+  reinstalar la app o entrar desde otro celular.
+- **`backend-rust/`**: la API reescrita en Rust (Axum, SQLx, Tokio, Serde, Utoipa, Validator), con las mismas rutas,
+  JSON y códigos HTTP que la de C#.
+  - **Etapa 0:** configuración, pool de PostgreSQL con reintentos, migraciones SQL versionadas (esquema idéntico al de
+    EF Core, verificado con `pg_dump`), errores centralizados, cabeceras de seguridad, CORS, OpenAPI y `/api/health`.
+  - **Etapa 1:** `POST /api/auth/register`, `/login`, `/admin/login`, `GET /admin/sesion`, `POST /admin/logout`; JWT
+    compatible (un token de una API lo acepta la otra), BCrypt, cookie del panel, protección anti-CSRF y los mismos
+    límites de intentos. Comparada contra la API de C# con las dos corriendo a la vez: 42 verificaciones sin diferencias.
+  - 50 pruebas (unitarias y de integración contra PostgreSQL local) + `cargo fmt` y `cargo clippy` sin advertencias.
+- `consigna.md` con los requisitos y reglas de la migración.
+
+### Mejorado
+- **Tipografía:** toda la app usa **Nunito** (redonda, números claros).
+- **Palabra Secreta más rápida:** teclado y tablero memoizados, vibración al tocar y animaciones cortas; las letras
+  aparecen al instante y todo tiene más aire entre elementos.
+- Expo SDK 58 con las dependencias alineadas (`expo install --fix`).
+
+### Eliminado
+- **`vision-yolo/`** (servicio local de IA en Python con `yolo26n.pt`): no se usaba, la IA corre en Roboflow por API key.
+  También se quitaron sus referencias en el código, los comentarios, la documentación y `.gitignore`.
+- `mobile/dist-test/` (exportación de prueba que se había subido por error) y un archivo suelto llamado `git`.
+
+---
+
 ## v3.3 — 2026-12-04 · La app se descarga e instala de verdad en Android (APK de la app web)
 
 ### Acción necesaria después de `git pull`

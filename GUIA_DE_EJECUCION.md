@@ -2,6 +2,7 @@
 
 Esta guía explica **desde cero** cómo poner en marcha todo el proyecto en tu computadora:
 la base de datos, la API (backend en C#), el panel web del administrador y la app móvil en tu celular.
+La API en Rust (`backend-rust/`, en migración) se explica aparte en la [sección 14](#14-api-en-rust-en-migración).
 Al final también explica cómo generar el **APK** para instalar la app en Android.
 
 > Si algo falla, mirá la sección **"Si algo no funciona"** al final.
@@ -23,6 +24,7 @@ Al final también explica cómo generar el **APK** para instalar la app en Andro
 11. [Uso diario (resumen rápido)](#11-uso-diario-resumen-rápido)
 12. [Si algo no funciona](#12-si-algo-no-funciona)
 13. [Sitio web: inicio + panel + app instalable (PWA)](#13-sitio-web-inicio--panel--app-instalable-pwa)
+14. [API en Rust (en migración)](#14-api-en-rust-en-migración)
 
 ---
 
@@ -122,6 +124,7 @@ Adentro vas a ver estas carpetas:
 ```
 AppRe-Si/
 ├── backend/   ← API en C#
+├── backend-rust/ ← API en Rust (en migración, opcional; ver sección 14)
 ├── admin/     ← panel web del administrador
 ├── mobile/    ← app móvil Expo
 ├── docs/      ← logo
@@ -188,7 +191,7 @@ openssl rand -base64 48
 
 > Si instalaste PostgreSQL directamente (opción B), `POSTGRES_USER`, `POSTGRES_PASSWORD` y `POSTGRES_DB` tienen que coincidir con el usuario y la base que vas a crear en el paso 5.
 
-**Inteligencia artificial (modelo YOLO entrenado):** para validar las fotos con el modelo real completá:
+**Inteligencia artificial (modelo entrenado en Roboflow):** para validar las fotos con el modelo real completá:
 
 ```ini
 VISION_API_URL=https://serverless.roboflow.com/<tu-modelo>/<versión>
@@ -197,7 +200,7 @@ VISION_API_KEY=tu_api_key_de_roboflow
 
 - La API key va **sólo** en el `.env` de la raíz. Nunca la pongas en `appsettings.json`, en `mobile/.env` ni en el código.
 - Si dejás `VISION_API_URL` vacío, la API usa un **validador simulado** que aprueba cualquier foto (sirve para probar sin internet).
-- Al arrancar, la API avisa en la consola cuál está usando: `Visión artificial: modelo YOLO remoto` o `validador SIMULADO`.
+- Al arrancar, la API avisa en la consola cuál está usando: `Visión artificial: modelo de visión remoto (Roboflow)` o `validador SIMULADO`.
 
 ### 4.3 `admin/.env`
 
@@ -448,13 +451,16 @@ Con todo corriendo (base + API + panel + app):
 1. **Registrarse** en la app: nombre, usuario, contraseña → escuela *"Escuela Técnica Demo"*, curso y turno → elegí tu avatar (es permanente).
 2. En el **Inicio** vas a ver tu avatar, nivel, progreso del día, racha y totales.
 3. Tocá el **botón central** (escanear). Como la escuela demo tiene un recreo abierto todo el día, se habilita la cámara.
-4. Sacale una foto a una botella / lata / cartón. La IA (el modelo YOLO, o el simulado si `VISION_API_URL` está vacío) la analiza → si la aprueba queda **"Por validar"**.
+4. Sacale una foto a una botella / lata / cartón. La IA (el modelo de Roboflow, o el simulado si `VISION_API_URL` está vacío) la analiza → si la aprueba queda **"Por validar"**.
 5. Tocá **"Validar en el tacho"** → **"Escanear QR"** (o **"Acercar al sticker"** si usás el APK con NFC).
 6. En la computadora, en el panel admin entrá a **Tachos → QR** del tacho *"Patio central"* y escaneá ese QR con la app.
 7. Aparece la celebración **+50 XP** con confeti.
 8. Andá a **Avatares** y usá **+50 XP** para invertir en tu avatar. Al subir de nivel aparece la animación.
 9. En **Grupos** creá un grupo, agregá a otro compañero por su usuario y chateá.
 10. En el panel admin, en **Entregas**, vas a ver la foto y el canje registrados.
+11. En **Inicio → Minijuegos** probá **Palabra Secreta** y **Lobos en la Costa** (no dan XP; el botón de pista espera unos segundos).
+12. En **Perfil → Apariencia** elegí el tema (la app siempre arranca en claro). La elección queda guardada en tu cuenta:
+    si cerrás sesión, reinstalás la app o entrás desde otro celular, vuelve a estar el tema que dejaste.
 
 Tachos de la escuela demo (para probar sin imprimir):
 
@@ -697,11 +703,11 @@ Agregá `http://localhost:8090` a `CORS_ORIGINS` en tu `.env` para que la app pu
 
 ### 13.4 ¿Y el APK?
 
-Sigue funcionando igual que siempre (sección 10, `npm run build:apk`). Además, la PWA se puede empaquetar como APK
-con **PWABuilder** (https://www.pwabuilder.com → pegás `https://<tu-sitio>/app/` → *Android*). Si lo publican en
-Play Store, PWABuilder les da un archivo `assetlinks.json` que hay que poner en `admin/public/.well-known/`.
-Si suben el APK a algún lado, pongan su dirección en `APK_URL` (`admin/src/pages/inicio/contenido.js`) y aparece
-el botón "Descargar APK" en la página.
+Hay dos APK distintos:
+- **APK de la app web** (`android-pwa/`, el que baja el botón **Descargar** de la página, ver 13.3): < 1 MB, siempre muestra
+  la última versión publicada. Su dirección está en `APK_URL` (`admin/src/pages/inicio/contenido.js`). Se recompila con
+  `android-pwa/construir.sh` sólo si cambia el envoltorio (nombre, ícono, colores o dirección).
+- **APK nativo de Expo** (sección 10, `npm run build:apk`): la app completa compilada con EAS Build.
 
 ### 13.5 Seguridad del sitio
 
@@ -714,3 +720,53 @@ el botón "Descargar APK" en la página.
   sólo la puede usar la propia app.
 - **Cookies:** no hay cookies de publicidad ni de seguimiento. La única es la de la sesión del admin.
 - Las fotos del equipo se publicaron **sin datos de ubicación (GPS/EXIF)**.
+
+---
+
+## 14. API en Rust (en migración)
+
+`backend-rust/` es el reemplazo de la API de C#, migrado por etapas con **las mismas rutas, los mismos JSON y la misma
+base de datos**. Hoy responde `/api/health` y `/api/auth/*` (etapas 0 y 1); lo demás sigue en la API de C#, que es la
+oficial. **No hace falta instalarla para usar la app.** Se instala sólo si vas a trabajar en la migración.
+
+### 14.1 Instalar (una sola vez, Windows)
+
+1. **Visual Studio 2022 Build Tools** con la carga de trabajo *Desarrollo para el escritorio con C++*.
+2. **Rustup**: `winget install Rustlang.Rustup` (trae `rustc`, `cargo`, `clippy` y `rustfmt`). Abrí una terminal nueva.
+3. Verificá: `rustc --version` y `cargo --version`.
+
+### 14.2 Configurar y correr
+
+Usa **una base local aparte** (nunca la de Supabase) y su **propio** `.env`, no el de la raíz:
+
+```bash
+cd backend-rust
+```
+
+```bash
+cp .env.example .env
+```
+
+Completá en `backend-rust/.env` la contraseña de tu PostgreSQL local y un `JWT_SECRET` de al menos 32 caracteres, y creá la base:
+
+```bash
+psql -U postgres -c "CREATE DATABASE resi_pruebas;"
+```
+
+```bash
+cargo run
+```
+
+Al arrancar aplica sus migraciones y escucha en el puerto `API_PORT` (5090 en el ejemplo, para poder tener a la vez la
+API de C# en el 5080). Probá http://localhost:5090/api/health.
+
+### 14.3 Probar
+
+```bash
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+Las pruebas usan la base del `.env` y **se niegan a correr si `POSTGRES_HOST` no es local**. Si en Windows aparece
+`LNK1105: no se puede cerrar el archivo`, es el antivirus revisando el `.exe`: volvé a correr el comando.
+
+Más detalle (etapas, endpoints migrados, autenticación, migraciones) en [`backend-rust/README.md`](backend-rust/README.md).
