@@ -1,12 +1,11 @@
 //! Entidades de usuarios: las filas de las tablas `Estudiantes` y `Administradores`.
 
-use std::fmt;
-
 use chrono::NaiveDate;
-use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
+
+use crate::utils::enumeracion::{self, EnumDotnet};
 
 /// Rol de la sesión. Los nombres son los mismos que los de la API de C# (van dentro del JWT).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,30 +56,18 @@ impl Turno {
     }
 }
 
-/// Como el conversor de enums de .NET: acepta el nombre sin importar mayúsculas, o el número (0 / 1).
+impl EnumDotnet for Turno {
+    const VALORES: &'static [Self] = &[Self::Manana, Self::Tarde];
+    const DESCRIPCION: &'static str = "\"Manana\" o \"Tarde\"";
+    fn nombre(self) -> &'static str {
+        self.como_texto()
+    }
+}
+
+/// Como el conversor de enums de la API de C# (ver `utils::enumeracion`).
 impl<'de> Deserialize<'de> for Turno {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl Visitor<'_> for V {
-            type Value = Turno;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("\"Manana\" o \"Tarde\"")
-            }
-
-            fn visit_str<E: de::Error>(self, v: &str) -> Result<Turno, E> {
-                Turno::desde_texto(v).ok_or_else(|| E::custom("turno desconocido"))
-            }
-
-            fn visit_u64<E: de::Error>(self, v: u64) -> Result<Turno, E> {
-                match v {
-                    0 => Ok(Turno::Manana),
-                    1 => Ok(Turno::Tarde),
-                    _ => Err(E::custom("turno desconocido")),
-                }
-            }
-        }
-        d.deserialize_any(V)
+        enumeracion::deserializar(d)
     }
 }
 

@@ -18,7 +18,7 @@ fn normalizar(username: &str) -> String {
 
 /// Registro de un alumno. La elección del avatar inicial es permanente.
 pub async fn registrar(app: &EstadoApp, solicitud: SolicitudRegistro) -> Resultado<RespuestaAuth> {
-    let username = normalizar(&solicitud.username);
+    let username = normalizar(solicitud.username.as_deref().unwrap_or_default());
     if usuarios::username_existe(&app.pool, &username).await? {
         return Err(conflicto_de_usuario());
     }
@@ -32,8 +32,12 @@ pub async fn registrar(app: &EstadoApp, solicitud: SolicitudRegistro) -> Resulta
         return Err(ErrorApi::Solicitud("El avatar elegido no existe".into()));
     }
 
-    let hash = contrasena::hashear(solicitud.password).await?;
-    let nombre_completo = solicitud.nombre_completo.trim();
+    let hash = contrasena::hashear(solicitud.password.unwrap_or_default()).await?;
+    let nombre_completo = solicitud
+        .nombre_completo
+        .as_deref()
+        .unwrap_or_default()
+        .trim();
 
     // Alumno, colección de avatares y avatar activo se crean juntos o no se crea nada.
     let mut tx = app.pool.begin().await?;

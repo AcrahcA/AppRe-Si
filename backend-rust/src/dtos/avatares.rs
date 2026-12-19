@@ -1,10 +1,12 @@
 //! Formatos JSON de avatares (DTOs `AvatarDto` y `AvatarColeccionDto` de la API de C#).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use validator::{Validate, ValidationErrors};
 
 use crate::models::{Avatar, Estudiante, EstudianteAvatar};
-use crate::services::progresion;
+use crate::services::progresion::{self, ResultadoInversion};
+use crate::utils::validacion::rango;
 
 /// Un avatar del catálogo.
 #[derive(Debug, Serialize, ToSchema)]
@@ -81,4 +83,74 @@ impl AvatarColeccionDto {
             es_activo: Some(ea.id) == e.avatar_activo_id,
         }
     }
+}
+
+/// `GET /api/avatares`: la colección del alumno y los avatares que todavía puede desbloquear.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ColeccionDto {
+    pub xp_banco: i32,
+    pub coleccion: Vec<AvatarColeccionDto>,
+    pub bloqueados: Vec<AvatarDto>,
+}
+
+/// `POST /api/avatares/{id}/invertir`: XP del banco a invertir en el avatar.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SolicitudInversion {
+    /// De 1 a 1.000.000. Si falta, 0 (y no pasa la validación).
+    #[serde(default)]
+    pub xp: i32,
+}
+
+/// `[Range(1, 1_000_000)] Xp`.
+impl Validate for SolicitudInversion {
+    fn validate(&self) -> Result<(), ValidationErrors> {
+        let mut errores = ValidationErrors::new();
+        rango(&mut errores, "xp", self.xp.into(), 1, 1_000_000);
+        if errores.is_empty() {
+            Ok(())
+        } else {
+            Err(errores)
+        }
+    }
+}
+
+/// Qué pasó al invertir (`Progresion.ResultadoInversion` en C#).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoInversionDto {
+    pub xp_usada: i32,
+    pub nivel_anterior: i32,
+    pub nivel_nuevo: i32,
+    pub subio_nivel: bool,
+    pub cambio_etapa: bool,
+}
+
+impl From<ResultadoInversion> for ResultadoInversionDto {
+    fn from(r: ResultadoInversion) -> Self {
+        Self {
+            xp_usada: r.xp_usada,
+            nivel_anterior: r.nivel_anterior,
+            nivel_nuevo: r.nivel_nuevo,
+            subio_nivel: r.subio_nivel,
+            cambio_etapa: r.cambio_etapa,
+        }
+    }
+}
+
+/// Respuesta de la inversión: el resultado, el avatar como quedó y el banco de XP.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InversionDto {
+    pub resultado: ResultadoInversionDto,
+    pub avatar: AvatarColeccionDto,
+    pub xp_banco: i32,
+}
+
+/// Respuesta del desbloqueo: el banco de XP que queda.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DesbloqueoDto {
+    pub xp_banco: i32,
 }

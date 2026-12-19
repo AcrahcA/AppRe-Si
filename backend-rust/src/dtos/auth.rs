@@ -7,7 +7,7 @@ use validator::{Validate, ValidationErrors};
 
 use crate::models::Turno;
 use crate::utils::json::texto_o_vacio;
-use crate::utils::validacion::{agregar, largo, requerido};
+use crate::utils::validacion::{agregar, requerido, requerido_con_largo};
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -35,12 +35,13 @@ impl Validate for SolicitudLogin {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SolicitudRegistro {
-    #[serde(default, deserialize_with = "texto_o_vacio")]
-    pub nombre_completo: String,
-    #[serde(default, deserialize_with = "texto_o_vacio")]
-    pub username: String,
-    #[serde(default, deserialize_with = "texto_o_vacio")]
-    pub password: String,
+    /// `None` si vino `null` o no vino (`[StringLength]` no revisa null, pero sí el texto vacío).
+    #[serde(default)]
+    pub nombre_completo: Option<String>,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
     #[serde(default)]
     pub escuela_id: i32,
     #[serde(default)]
@@ -52,36 +53,28 @@ pub struct SolicitudRegistro {
 }
 
 /// Mismas reglas que `RegisterRequest` en C#: obligatorio + largo, y el usuario sólo con
-/// `^[a-zA-Z0-9_.]+$`.
+/// `^[a-zA-Z0-9_.]+$` (como `[RegularExpression]`, no se revisa si falta o está vacío, pero sí si tiene
+/// espacios).
 impl Validate for SolicitudRegistro {
     fn validate(&self) -> Result<(), ValidationErrors> {
         let mut errores = ValidationErrors::new();
-        if requerido(&mut errores, "nombre_completo", &self.nombre_completo) {
-            largo(
+        let nombre = self.nombre_completo.as_deref();
+        requerido_con_largo(&mut errores, "nombre_completo", nombre, 3, 120);
+        let username = self.username.as_deref();
+        requerido_con_largo(&mut errores, "username", username, 3, 40);
+        let username = username.unwrap_or_default();
+        let valido = username
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.');
+        if !username.is_empty() && !valido {
+            agregar(
                 &mut errores,
-                "nombre_completo",
-                &self.nombre_completo,
-                3,
-                120,
+                "username",
+                "El usuario sólo puede tener letras, números, punto y guion bajo",
             );
         }
-        if requerido(&mut errores, "username", &self.username) {
-            largo(&mut errores, "username", &self.username, 3, 40);
-            let valido = self
-                .username
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.');
-            if !valido {
-                agregar(
-                    &mut errores,
-                    "username",
-                    "El usuario sólo puede tener letras, números, punto y guion bajo",
-                );
-            }
-        }
-        if requerido(&mut errores, "password", &self.password) {
-            largo(&mut errores, "password", &self.password, 6, 100);
-        }
+        let password = self.password.as_deref();
+        requerido_con_largo(&mut errores, "password", password, 6, 100);
         if errores.is_empty() {
             Ok(())
         } else {

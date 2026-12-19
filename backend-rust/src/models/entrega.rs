@@ -1,12 +1,11 @@
 //! Entidades de entregas: cada intento de reciclaje de un alumno (foto, análisis de la IA y canje en el
 //! tacho) y los tachos donde se canjea (`Entrega.cs`, `Tacho` en `Escuela.cs`).
 
-use std::fmt;
-
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
-use serde::de::{self, Deserializer, Visitor};
+use serde::{Deserialize, Deserializer};
 use sqlx::FromRow;
+
+use crate::utils::enumeracion::{self, EnumDotnet};
 
 /// Estado de una entrega. En la base se guarda con estos mismos nombres.
 /// En análisis → Pendiente (la IA aprobó) → Canjeado (se validó en el tacho) / Rechazado.
@@ -55,40 +54,18 @@ impl MetodoValidacion {
     }
 }
 
-/// Como el conversor de enums de .NET: el nombre sin importar mayúsculas, o el número (0 / 1).
+impl EnumDotnet for MetodoValidacion {
+    const VALORES: &'static [Self] = &[Self::Nfc, Self::Qr];
+    const DESCRIPCION: &'static str = "\"NFC\" o \"QR\"";
+    fn nombre(self) -> &'static str {
+        self.como_texto()
+    }
+}
+
+/// Como el conversor de enums de la API de C# (ver `utils::enumeracion`).
 impl<'de> Deserialize<'de> for MetodoValidacion {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl Visitor<'_> for V {
-            type Value = MetodoValidacion;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("\"NFC\" o \"QR\"")
-            }
-
-            fn visit_str<E: de::Error>(self, v: &str) -> Result<MetodoValidacion, E> {
-                match v.to_ascii_lowercase().as_str() {
-                    "nfc" => Ok(MetodoValidacion::Nfc),
-                    "qr" => Ok(MetodoValidacion::Qr),
-                    _ => Err(E::custom("método de validación desconocido")),
-                }
-            }
-
-            fn visit_u64<E: de::Error>(self, v: u64) -> Result<MetodoValidacion, E> {
-                match v {
-                    0 => Ok(MetodoValidacion::Nfc),
-                    1 => Ok(MetodoValidacion::Qr),
-                    _ => Err(E::custom("método de validación desconocido")),
-                }
-            }
-
-            fn visit_i64<E: de::Error>(self, v: i64) -> Result<MetodoValidacion, E> {
-                u64::try_from(v)
-                    .map_err(|_| E::custom("método de validación desconocido"))
-                    .and_then(|n| self.visit_u64(n))
-            }
-        }
-        d.deserialize_any(V)
+        enumeracion::deserializar(d)
     }
 }
 

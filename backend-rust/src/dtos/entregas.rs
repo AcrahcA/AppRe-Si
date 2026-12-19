@@ -1,7 +1,5 @@
 //! Formatos JSON de `/api/entregas` (los mismos que `EntregaDto` y `CanjeRequest` en C#).
 
-use std::collections::BTreeMap;
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -9,9 +7,9 @@ use validator::{Validate, ValidationErrors};
 
 use crate::errors::ErrorApi;
 use crate::models::{Entrega, EstadoEntrega, MetodoValidacion};
-use crate::utils::fecha;
 use crate::utils::json::{serializar_double_opcional, texto_o_vacio};
 use crate::utils::validacion::requerido;
+use crate::utils::{fecha, query};
 
 /// Una entrega (foto de un residuo) con su análisis y su canje.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -102,29 +100,21 @@ pub struct CanjeDto {
 /// el valor sin importar mayúsculas, el número del estado (0 a 3) o varios separados por coma (se
 /// combinan como banderas); vacío es sin filtro. Si hay varios `estado`, vale el primero.
 pub fn estado_desde_query(pares: &[(String, String)]) -> Result<Option<EstadoEntrega>, ErrorApi> {
-    let valores: Vec<&str> = pares
-        .iter()
-        .filter(|(clave, _)| clave.eq_ignore_ascii_case("estado"))
-        .map(|(_, valor)| valor.as_str())
-        .collect();
-    let Some(primero) = valores.first() else {
+    let Some(valor) = query::valor(pares, "estado") else {
         return Ok(None);
     };
-    if primero.trim().is_empty() {
-        return Ok(None);
-    }
-    // El mensaje muestra todos los valores recibidos, separados por coma.
-    let intentado = valores.join(",");
-    let error = |mensaje: String| {
-        ErrorApi::Validacion(BTreeMap::from([("estado".to_string(), vec![mensaje])]))
-    };
-    let numero = valor_de_enum(primero)
-        .ok_or_else(|| error(format!("The value '{intentado}' is not valid.")))?;
+    let numero =
+        valor_de_enum(valor.primero).ok_or_else(|| query::no_valido("estado", &valor.intentado))?;
     usize::try_from(numero)
         .ok()
         .and_then(|i| EstadoEntrega::TODOS.get(i).copied())
         .map(Some)
-        .ok_or_else(|| error(format!("The value '{intentado}' is invalid.")))
+        .ok_or_else(|| {
+            query::error(
+                "estado",
+                format!("The value '{}' is invalid.", valor.intentado),
+            )
+        })
 }
 
 /// Como `Enum.Parse(tipo, valor, ignoreCase: true)` de .NET: un número, o nombres separados por coma.

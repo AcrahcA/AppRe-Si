@@ -15,13 +15,13 @@ use crate::utils::fecha;
 
 /// El alumno de la sesión. Si el token es válido pero el alumno ya no existe, la API de C# falla con
 /// un error 500 (no lo encuentra); acá también es un error interno.
-async fn yo(app: &EstadoApp, id: i32) -> Resultado<Estudiante> {
+pub(crate) async fn yo(app: &EstadoApp, id: i32) -> Resultado<Estudiante> {
     usuarios::estudiante_por_id(&app.pool, id)
         .await?
         .ok_or_else(|| alumno_inexistente(id))
 }
 
-fn alumno_inexistente(id: i32) -> ErrorApi {
+pub(crate) fn alumno_inexistente(id: i32) -> ErrorApi {
     ErrorApi::Interno(format!("el alumno {id} de la sesión no existe"))
 }
 

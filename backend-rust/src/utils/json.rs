@@ -1,18 +1,26 @@
 //! Lectura y validación del cuerpo JSON de los pedidos, con los mismos errores que ASP.NET.
 
-use std::collections::BTreeMap;
+use indexmap::IndexMap;
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, Request};
+use axum::http::StatusCode;
+use axum::http::header::CONTENT_LENGTH;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 use validator::Validate;
 
 use crate::errors::ErrorApi;
+use crate::utils::json_web;
 
-/// Cuerpo JSON ya leído y validado. Si el JSON está mal formado o falta el Content-Type, responde
-/// como ASP.NET (400 con `errors`, o 415).
+/// Tamaño máximo de un pedido, el mismo que trae Kestrel por defecto (`MaxRequestBodySize`).
+pub const LIMITE_CUERPO: usize = 30_000_000;
+
+/// Cuerpo JSON ya leído (con las reglas de System.Text.Json de ASP.NET: ver `json_web`) y validado.
+/// Si el JSON está mal formado o falta el Content-Type, responde como ASP.NET (400 con `errors`, o
+/// 415); si pasa de `LIMITE_CUERPO`, 413 sin cuerpo (Kestrel corta la lectura).
 pub struct JsonSolicitud<T>(pub T);
 
 impl<S, T> FromRequest<S> for JsonSolicitud<T>
@@ -23,18 +31,34 @@ where
     type Rejection = ErrorApi;
 
     async fn from_request(req: Request, estado: &S) -> Result<Self, ErrorApi> {
-        match Json::<T>::from_request(req, estado).await {
-            Ok(Json(valor)) => {
-                valor.validate()?;
-                Ok(Self(valor))
-            }
-            Err(JsonRejection::MissingJsonContentType(_)) => Err(ErrorApi::TipoNoSoportado),
-            Err(_) => Err(ErrorApi::Validacion(BTreeMap::from([(
-                "$".to_string(),
-                vec!["El cuerpo del pedido no es un JSON válido.".to_string()],
-            )]))),
+        let declarado = req
+            .headers()
+            .get(CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok());
+        if declarado.is_some_and(|largo| largo > LIMITE_CUERPO as u64) {
+            return Err(ErrorApi::CuerpoMuyGrande);
         }
+        let json = match Json::<Value>::from_request(req, estado).await {
+            Ok(Json(json)) => json,
+            Err(JsonRejection::MissingJsonContentType(_)) => return Err(ErrorApi::TipoNoSoportado),
+            Err(e) if e.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+                return Err(ErrorApi::CuerpoMuyGrande);
+            }
+            Err(_) => return Err(json_ilegible()),
+        };
+        let valor: T = json_web::leer(json).map_err(|_| json_ilegible())?;
+        valor.validate()?;
+        Ok(Self(valor))
     }
+}
+
+/// Cuerpo que no se puede leer como el JSON esperado (roto, vacío o con un tipo equivocado).
+fn json_ilegible() -> ErrorApi {
+    ErrorApi::Validacion(IndexMap::from([(
+        "$".to_string(),
+        vec!["El cuerpo del pedido no es un JSON válido.".to_string()],
+    )]))
 }
 
 /// Un texto que falta o es `null` se lee como vacío: la validación lo marca como obligatorio,

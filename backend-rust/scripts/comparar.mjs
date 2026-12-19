@@ -354,7 +354,9 @@ async function comparar(nombre, opciones) {
       const d = diferencias(a, b);
       problemas.push(...d.slice(0, 12));
       if (d.length > 12) problemas.push(`… y ${d.length - 12} diferencias más`);
-      if (!d.length && JSON.stringify(a) !== JSON.stringify(b)) problemas.push('mismo contenido pero distinto orden de claves');
+      if (!d.length && JSON.stringify(a) !== JSON.stringify(b)) {
+        problemas.push(`mismo contenido pero distinto orden de claves: C#=${JSON.stringify(a).slice(0, 400)} Rust=${JSON.stringify(b).slice(0, 400)}`);
+      }
     }
   }
 
@@ -454,7 +456,10 @@ function prepararAlumnos(ana, beto) {
 }
 
 function limpiarDatos() {
+  // Los mensajes no tienen clave foránea hacia los grupos: se borran antes que ellos.
   sql(`
+    DELETE FROM "Mensajes" WHERE "GrupoId" IN (SELECT "Id" FROM "Grupos" WHERE "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %'));
+    DELETE FROM "Grupos" WHERE "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %');
     DELETE FROM "Entregas" WHERE "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %')
        OR "EstudianteId" IN (SELECT "Id" FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%');
     DELETE FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%' OR "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %');
@@ -464,7 +469,9 @@ function limpiarDatos() {
     SELECT (SELECT count(*) FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %')
          + (SELECT count(*) FROM "Avatares" WHERE "Nombre" LIKE '${MARCA} %')
          + (SELECT count(*) FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%')
-         + (SELECT count(*) FROM "Tachos" WHERE "QrCodigo" LIKE '%${MARCA}');`);
+         + (SELECT count(*) FROM "Tachos" WHERE "QrCodigo" LIKE '%${MARCA}')
+         + (SELECT count(*) FROM "Grupos" WHERE "Nombre" LIKE '${MARCA}%')
+         + (SELECT count(*) FROM "Mensajes" WHERE "Texto" LIKE '%${MARCA}%');`);
 }
 
 // ---------- las pruebas ----------
@@ -489,6 +496,21 @@ async function pruebas(ids) {
     alumnos[nombre] = { id: r.json.usuario.id, cs: `Bearer ${r.json.token}`, rs: `Bearer ${l.json.token}` };
   }
   prepararAlumnos(alumnos.ana.id, alumnos.beto.id);
+
+  console.log('\n— registro que no pasa la validación (no crea alumnos)');
+  // Cada caso tiene algo inválido: si un campo se lee mal, la diferencia se ve en los errores.
+  for (const [nombre, cambios] of [
+    ['textos vacíos', { nombreCompleto: '', username: '', password: '' }],
+    ['textos con espacios', { nombreCompleto: '   ', username: '   ', password: '     ' }],
+    ['textos null', { nombreCompleto: null, username: null, password: null }],
+    ['usuario con espacios en el medio', { username: 'con espacio', password: 'x' }],
+    ['turno " Tarde " (con espacios)', { turno: ' Tarde ', password: 'x' }],
+    ['turno "1" (número como texto)', { turno: '1', password: 'x' }],
+    ['turno "Manana, Tarde" (0 | 1 = Tarde)', { turno: 'Manana, Tarde', password: 'x' }],
+    ['propiedades en PascalCase', { NombreCompleto: 'ab', Password: 'x' }],
+  ]) {
+    await comparar(`POST /api/auth/register ${nombre}`, { pedido: { metodo: 'POST', ruta: '/api/auth/register', cuerpo: { ...registro('nadie'), ...cambios } }, esperado: 400 });
+  }
   sql(`DELETE FROM "Estudiantes" WHERE "Id" = ${alumnos.caro.id};`); // su token sigue vigente
 
   const con = (alumno, pedido) => (api) => ({ ...pedido, cabeceras: { ...pedido.cabeceras, authorization: alumnos[alumno][api] } });
@@ -589,6 +611,7 @@ async function pruebas(ids) {
   });
 
   await etapa3(ids, alumnos, admin, CUERPO_ILEGIBLE);
+  await etapa4(ids, alumnos, admin, CUERPO_ILEGIBLE);
 
   console.log('\n— límites');
   // En ASP.NET la autorización corre antes que el limitador: sin sesión es siempre 401, nunca 429.
@@ -628,16 +651,16 @@ function formulario(partes) {
 }
 
 /** Un alumno creado por SQL (sin pasar por el registro), con su token firmado como el de las APIs. */
-function crearAlumno(nombre, escuela, curso, avatar, { turno = 'Manana', ultimoDia = LOCAL_HOY, vidas = 1 } = {}) {
+function crearAlumno(nombre, escuela, curso, avatar, { turno = 'Manana', ultimoDia = LOCAL_HOY, vidas = 1, nombreCompleto = `Prueba ${nombre}`, activo = true } = {}) {
   const username = `${MARCA}_${nombre}`;
   const id = Number(sql(`
     INSERT INTO "Estudiantes" ("NombreCompleto", "Username", "PasswordHash", "EscuelaId", "CursoId", "Turno",
                                "XpBanco", "TotalReciclajes", "RachaActual", "RachaMaxima", "UltimoDiaRacha",
                                "VidasRacha", "AvatarBaseId", "Activo", "CreadoEn")
-    VALUES ('Prueba ${nombre}', '${username}', 'sin-clave', ${escuela}, ${curso}, '${turno}', 120, 7, 4, 9, ${ultimoDia},
-            ${vidas}, ${avatar}, TRUE, now())
+    VALUES ('${nombreCompleto}', '${username}', 'sin-clave', ${escuela}, ${curso}, '${turno}', 120, 7, 4, 9, ${ultimoDia},
+            ${vidas}, ${avatar}, ${activo}, now())
     RETURNING "Id";`));
-  return { id, token: `Bearer ${firmarJwt(id, username, 'Estudiante')}` };
+  return { id, username, token: `Bearer ${firmarJwt(id, username, 'Estudiante')}` };
 }
 
 /** Dos alumnos iguales, uno para cada API: así las operaciones que cambian datos parten del mismo estado. */
@@ -672,9 +695,12 @@ function ajustarEntrega(a, b) {
 }
 const ajustarCanje = (a, b) => (a.entrega && b.entrega ? ajustarEntrega(a.entrega, b.entrega) : []);
 
-function verificar(nombre, ok, detalle = '') {
-  resultados.push({ nombre, estado: ok ? 'ok' : 'dif', problemas: ok ? [] : [detalle] });
-  console.log(`${ok ? '✓' : '✗'} ${nombre}${ok ? '' : `\n      ${detalle}`}`);
+/** conocida: si no da ok, explicación de una diferencia conocida y aceptada (queda como ≈ y no como ✗). */
+function verificar(nombre, ok, detalle = '', conocida = undefined) {
+  const estado = ok ? 'ok' : conocida ? 'conocida' : 'dif';
+  resultados.push({ nombre, estado, problemas: ok ? [] : [detalle], conocida });
+  const marca = { ok: '✓', conocida: '≈', dif: '✗' }[estado];
+  console.log(`${marca} ${nombre}${ok ? '' : `\n      ${detalle}`}${estado === 'conocida' ? `\n      (conocida: ${conocida})` : ''}`);
 }
 
 async function etapa3(ids, alumnos, admin, CUERPO_ILEGIBLE) {
@@ -699,6 +725,7 @@ async function etapa3(ids, alumnos, admin, CUERPO_ILEGIBLE) {
   await comparar('DELETE /api/entregas sin token (método no permitido)', { pedido: { metodo: 'DELETE', ruta: '/api/entregas' }, esperado: 405, cabecerasConocidas: allow });
   await comparar('GET /api/auth/login (método no permitido, sin límite de acceso)', { pedido: { ruta: '/api/auth/login' }, esperado: 405, cabecerasConocidas: allow });
   await comparar('GET /api/entregas/abc sin token (id no numérico)', { pedido: { ruta: '/api/entregas/abc' }, esperado: 404 });
+  await comparar('DELETE /api/entregas/abc sin token (el 405 gana al id no numérico)', { pedido: { metodo: 'DELETE', ruta: '/api/entregas/abc' }, esperado: 405, cabecerasConocidas: allow });
   await comparar('POST /api/entregas/abc/canje sin token', { pedido: { metodo: 'POST', ruta: '/api/entregas/abc/canje', cuerpo: { codigo: 'x' } }, esperado: 404 });
   await comparar('POST /api/entregas JSON sin token', { pedido: { metodo: 'POST', ruta: '/api/entregas', cuerpo: {} } });
   await comparar('POST /api/entregas sin Content-Type ni token', { pedido: { metodo: 'POST', ruta: '/api/entregas', cuerpo: Buffer.from('x') } });
@@ -809,6 +836,9 @@ async function etapa3(ids, alumnos, admin, CUERPO_ILEGIBLE) {
     ['sin código', { metodo: 'QR' }],
     ['código con espacios', { codigo: '   ' }],
     ['código null', { codigo: null }],
+    ['método "1" (número como texto)', { metodo: '1', codigo: 'NO-EXISTE' }],
+    ['método " qr " (con espacios)', { metodo: ' qr ', codigo: 'NO-EXISTE' }],
+    ['método "NFC, QR" (0 | 1 = QR)', { metodo: 'NFC, QR', codigo: 'NO-EXISTE' }],
     ['método desconocido', { metodo: 'BLE', codigo: 'x' }, CUERPO_ILEGIBLE],
     ['método 5', { metodo: 5, codigo: 'x' }, 'metodo con un número que no es 0 ni 1: ASP.NET lo acepta (lo trata como QR y guardaría "5"); Rust lo rechaza con 400 de validación'],
     ['método null', { metodo: null, codigo: 'x' }, CUERPO_ILEGIBLE],
@@ -829,6 +859,462 @@ async function etapa3(ids, alumnos, admin, CUERPO_ILEGIBLE) {
       esperado: 500,
       conocida: 'error 500: ASP.NET (Production) responde sin cuerpo; Rust responde {"mensaje": ...}, como en todos sus errores internos',
     });
+  }
+}
+
+// ---------- Etapa 4: avatares y grupos ----------
+
+const IMAGEN_GRUPO = /^\/uploads\/grupos\/[0-9a-f]{32}\.(jpg|png|webp)$/;
+const FECHAS = ['unidoEn', 'enviadoEn', 'ultimoMensajeEn'];
+const CUERPO_INTERNO = 'error 500: ASP.NET (Production) responde sin cuerpo; Rust responde {"mensaje": ...}, como en todos sus errores internos';
+const ROL_INDEFINIDO =
+  'rol con un número que no es 1 ni 2 (o nombres que suman otro valor): ASP.NET lo acepta con 204 y guarda el número como texto en GrupoMiembros.Rol; Rust lo rechaza con 400 de validación y no cambia el rol';
+const SIN_CABECERAS_413 = 'el 413 de C# lo arma Kestrel y sale sin las cabeceras de seguridad; Rust las manda en todas sus respuestas';
+
+/**
+ * Normaliza lo que es propio de cada gemelo: `pares` = { clave: [{ cs, rs, como }] } (se reemplaza sólo si
+ * C# tiene el valor de su gemelo y Rust el del suyo en el mismo lugar), las fechas (formato y cercanía) y
+ * la ruta de una imagen subida.
+ */
+function ajustarGemelos(pares = {}) {
+  return (a, b) => {
+    const problemas = [];
+    const andar = (x, y, ruta) => {
+      if (Array.isArray(x) && Array.isArray(y)) {
+        for (let i = 0; i < Math.min(x.length, y.length); i++) andar(x[i], y[i], `${ruta}[${i}]`);
+        return;
+      }
+      if (!x || !y || typeof x !== 'object' || typeof y !== 'object') return;
+      for (const k of Object.keys(x)) {
+        if (!(k in y)) continue;
+        if (FECHAS.includes(k) && typeof x[k] === 'string' && typeof y[k] === 'string') {
+          for (const [quien, v] of [['C#', x[k]], ['Rust', y[k]]]) if (!FORMATO_UTC.test(v)) problemas.push(`${ruta}.${k} de ${quien} con otro formato: ${v}`);
+          const segundos = Math.abs(new Date(x[k]) - new Date(y[k])) / 1000;
+          if (!(segundos < 20)) problemas.push(`${ruta}.${k} difiere ${segundos} s`);
+          x[k] = y[k] = '(fecha)';
+        } else if (pares[k]?.some((p) => p.cs === x[k] && p.rs === y[k])) {
+          x[k] = y[k] = pares[k].find((p) => p.cs === x[k] && p.rs === y[k]).como;
+        } else if (k === 'imagen' && IMAGEN_GRUPO.test(x[k]) && IMAGEN_GRUPO.test(y[k]) && x[k].split('.').pop() === y[k].split('.').pop()) {
+          x[k] = y[k] = '(imagen subida)';
+        } else {
+          andar(x[k], y[k], `${ruta}.${k}`);
+        }
+      }
+    };
+    andar(a, b, '$');
+    return problemas;
+  };
+}
+
+/** Pone el avatar en la colección del alumno; con `activo`, lo deja como avatar activo. Devuelve el id de la fila. */
+function darAvatar(alumno, avatar, { nivel = 1, xp = 0, activo = false } = {}) {
+  const id = Number(sql(`
+    INSERT INTO "EstudianteAvatares" ("EstudianteId", "AvatarId", "Nivel", "XpEnNivel", "XpTotalInvertida", "DesbloqueadoEn")
+    VALUES (${alumno.id}, ${avatar}, ${nivel}, ${xp}, 0, now()) RETURNING "Id";`));
+  if (activo) sql(`UPDATE "Estudiantes" SET "AvatarActivoId" = ${id} WHERE "Id" = ${alumno.id};`);
+  return id;
+}
+
+/** Estado de un alumno en la base, para comparar gemelos: banco, avatar activo y colección. */
+function estadoAvatares(alumno) {
+  return sql(`
+    SELECT s."XpBanco" || ';' || coalesce((SELECT ea."AvatarId"::text FROM "EstudianteAvatares" ea WHERE ea."Id" = s."AvatarActivoId"), '-') || ';' ||
+           coalesce((SELECT string_agg(concat_ws(',', ea."AvatarId", ea."Nivel", ea."XpEnNivel", ea."XpTotalInvertida"), '|' ORDER BY ea."Id")
+                     FROM "EstudianteAvatares" ea WHERE ea."EstudianteId" = s."Id"), '')
+    FROM "Estudiantes" s WHERE s."Id" = ${alumno.id};`);
+}
+
+function verificarGemelos(nombre, gemelo, leer) {
+  const [a, b] = [leer(gemelo.cs), leer(gemelo.rs)];
+  verificar(nombre, a === b, `C#=${a} Rust=${b}`);
+}
+
+async function etapa4(ids, alumnos, admin, CUERPO_ILEGIBLE) {
+  const { escuela, curso, avatar, otraEscuela } = ids;
+  const token = (alumno) => ({ authorization: alumno.token });
+  const con = (nombre, pedido) => (api) => ({ ...pedido, cabeceras: { ...pedido.cabeceras, authorization: alumnos[nombre][api] } });
+  const allow = { allow: CON_HEAD };
+  const [girasol, oculto] = sql(`
+    INSERT INTO "Avatares" ("Nombre", "Clase", "Descripcion", "Clave", "NombresEtapas", "CostoDesbloqueo", "Activo")
+    VALUES ('${MARCA} Girasol', 'Planta', 'De prueba', 'girasol', ARRAY['Semilla', 'Brote', 'Flor'], 300, TRUE);
+    SELECT (SELECT "Id" FROM "Avatares" WHERE "Nombre" = '${MARCA} Girasol') || '|' || (SELECT "Id" FROM "Avatares" WHERE "Nombre" = '${MARCA} Oculto');`)
+    .split('|')
+    .map(Number);
+
+  console.log('\n— /api/avatares y /api/grupos sin sesión o con otro rol');
+  for (const [metodo, ruta] of [
+    ['GET', '/api/avatares'],
+    ['POST', '/api/avatares/1/invertir'],
+    ['POST', '/api/avatares/1/activar'],
+    ['POST', '/api/avatares/desbloquear/1'],
+    ['GET', '/api/grupos'],
+    ['POST', '/api/grupos'],
+    ['GET', '/api/grupos/1'],
+    ['PUT', '/api/grupos/1'],
+    ['POST', '/api/grupos/1/imagen'],
+    ['PUT', '/api/grupos/1/permisos'],
+    ['POST', '/api/grupos/1/miembros'],
+    ['DELETE', '/api/grupos/1/miembros/2'],
+    ['PUT', '/api/grupos/1/miembros/2/rol'],
+    ['GET', '/api/grupos/1/mensajes'],
+    ['POST', '/api/grupos/1/mensajes'],
+  ]) {
+    const cuerpo = ruta.endsWith('/imagen') ? formulario([{ campo: 'imagen', archivo: 'a.jpg', contenido: jpeg(10) }]) : ['POST', 'PUT'].includes(metodo) ? { xp: 0 } : undefined;
+    await comparar(`${metodo} ${ruta} sin token`, { pedido: () => ({ metodo, ruta, cuerpo }), esperado: 401 });
+    await comparar(`${metodo} ${ruta} token de admin`, { pedido: () => ({ metodo, ruta, cuerpo, cabeceras: { authorization: admin } }), esperado: 403 });
+  }
+
+  console.log('\n— orden del ruteo frente a la autenticación (sin token)');
+  for (const [metodo, ruta, esperado] of [
+    ['POST', '/api/avatares/abc/invertir', 404],
+    ['GET', '/api/avatares/abc/invertir', 405],
+    ['POST', '/api/avatares/1.5/activar', 404],
+    ['POST', '/api/avatares/desbloquear/abc', 404],
+    ['POST', '/api/avatares/desbloquear/99999999999', 404],
+    ['POST', '/api/avatares/desbloquear/1/2', 404],
+    ['GET', '/api/avatares/1/invertir', 405],
+    ['DELETE', '/api/avatares', 405],
+    ['GET', '/api/grupos/abc', 404],
+    ['DELETE', '/api/grupos/abc', 405],
+    ['PUT', '/api/grupos/x/permisos', 404],
+    ['DELETE', '/api/grupos/1/miembros/abc', 404],
+    ['PUT', '/api/grupos/1/miembros/99999999999/rol', 404],
+    ['GET', '/api/grupos/1/miembros/abc/rol', 405],
+    ['GET', '/api/grupos/abc/mensajes', 404],
+    ['DELETE', '/api/grupos', 405],
+    ['DELETE', '/api/grupos/1', 405],
+    ['GET', '/api/grupos/1/imagen', 405],
+    ['GET', '/api/grupos/1/miembros', 405],
+    ['GET', '/api/grupos/1/miembros/2', 405],
+    ['POST', '/api/grupos/1/miembros/2/rol', 405],
+    ['PUT', '/api/grupos/1/mensajes', 405],
+  ]) {
+    await comparar(`${metodo} ${ruta} sin token`, { pedido: { metodo, ruta }, esperado, cabecerasConocidas: allow });
+  }
+  await comparar('POST /api/grupos/1/imagen JSON sin token (415)', { pedido: { metodo: 'POST', ruta: '/api/grupos/1/imagen', cuerpo: {} }, esperado: 415 });
+  await comparar('POST /api/grupos/abc/imagen JSON sin token (el 415 gana al id no numérico)', { pedido: { metodo: 'POST', ruta: '/api/grupos/abc/imagen', cuerpo: {} }, esperado: 415 });
+
+  // ---------- avatares ----------
+  console.log('\n— colección de avatares');
+  await comparar('GET /api/avatares (ana: registrada, nivel 5)', { pedido: con('ana', { ruta: '/api/avatares' }), esperado: 200 });
+  await comparar('GET /api/avatares (beto: sin avatar activo)', { pedido: con('beto', { ruta: '/api/avatares' }), esperado: 200 });
+
+  console.log('\n— invertir XP');
+  const inv = gemelos('inv', escuela, curso, avatar);
+  const colInv = { cs: darAvatar(inv.cs, avatar, { activo: true }), rs: darAvatar(inv.rs, avatar, { activo: true }) };
+  const paresInv = { id: [{ ...colInv, como: '(colección)' }] };
+  const invertir = (cuerpo, gemelo = inv, col = colInv) => (api) => ({ metodo: 'POST', ruta: `/api/avatares/${col[api]}/invertir`, cuerpo, cabeceras: token(gemelo[api]) });
+  await comparar('GET /api/avatares (gemelos, nivel 1)', { pedido: (api) => ({ ruta: '/api/avatares', cabeceras: token(inv[api]) }), esperado: 200, ajustar: ajustarGemelos(paresInv) });
+  await comparar('POST invertir 100 XP (sube al nivel 2)', { pedido: invertir({ xp: 100 }), esperado: 200, ajustar: ajustarGemelos(paresInv) });
+  await comparar('POST invertir 50 XP con 20 en el banco', { pedido: invertir({ xp: 50 }), esperado: 400 });
+  sql(`UPDATE "Estudiantes" SET "XpBanco" = 5000 WHERE "Id" IN (${inv.cs.id}, ${inv.rs.id});`);
+  await comparar('POST invertir {"XP": "5000"} (completa el avatar; sobra XP)', { pedido: invertir({ XP: '5000' }), esperado: 200, ajustar: ajustarGemelos(paresInv) });
+  await comparar('POST invertir en un avatar completo', { pedido: invertir({ xp: 1 }), esperado: 400 });
+  verificarGemelos('invertir: los gemelos quedan igual en la base', inv, estadoAvatares);
+
+  // Sin cambios en la base: el mismo alumno para las dos APIs, con 120 XP en el banco.
+  const val = crearAlumno('avval', escuela, curso, avatar);
+  const colVal = darAvatar(val, avatar, { activo: true });
+  const invertirVal = (cuerpo, col = colVal) => () => ({ metodo: 'POST', ruta: `/api/avatares/${col}/invertir`, cuerpo, cabeceras: token(val) });
+  for (const [nombre, cuerpo, conocida] of [
+    ['sin xp', {}],
+    ['xp 0', { xp: 0 }],
+    ['xp negativa', { xp: -5 }],
+    ['xp 1000001', { xp: 1_000_001 }],
+    ['xp 500 (más que el banco)', { xp: 500 }],
+    ['xp "500" (número como texto)', { xp: '500' }],
+    ['"Xp" en PascalCase', { Xp: 500 }],
+    ['xp "+500"', { xp: '+500' }],
+    ['xp " 500" (texto con espacio)', { xp: ' 500' }, CUERPO_ILEGIBLE],
+    ['xp "abc"', { xp: 'abc' }, CUERPO_ILEGIBLE],
+    ['xp 1.5', { xp: 1.5 }, CUERPO_ILEGIBLE],
+    ['xp null', { xp: null }, CUERPO_ILEGIBLE],
+    ['JSON roto', '{ roto', CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST invertir: ${nombre}`, { pedido: invertirVal(cuerpo), esperado: 400, conocida });
+  }
+  await comparar('POST invertir sin Content-Type JSON', { pedido: () => ({ ...invertirVal('{"xp":1}')(), cabeceras: { ...token(val), 'content-type': 'text/plain' } }), esperado: 415 });
+  await comparar('POST invertir en un avatar de otro alumno', { pedido: invertirVal({ xp: 1 }, colInv.cs), esperado: 404 });
+  await comparar('POST invertir en la colección 0', { pedido: invertirVal({ xp: 1 }, 0), esperado: 404 });
+  verificar('invertir: el alumno de las validaciones sigue igual', estadoAvatares(val) === `120;${avatar};${avatar},1,0,0`, estadoAvatares(val));
+
+  console.log('\n— activar y desbloquear');
+  const act = gemelos('act', escuela, curso, avatar);
+  const colAct = { cs: darAvatar(act.cs, avatar, { activo: true }), rs: darAvatar(act.rs, avatar, { activo: true }) };
+  const colAct2 = { cs: darAvatar(act.cs, girasol, { nivel: 3, xp: 40 }), rs: darAvatar(act.rs, girasol, { nivel: 3, xp: 40 }) };
+  const paresAct = { id: [{ ...colAct, como: '(colección 1)' }, { ...colAct2, como: '(colección 2)' }] };
+  await comparar('POST activar el segundo avatar', { pedido: (api) => ({ metodo: 'POST', ruta: `/api/avatares/${colAct2[api]}/activar`, cabeceras: token(act[api]) }), esperado: 204 });
+  await comparar('GET /api/avatares después de activar', { pedido: (api) => ({ ruta: '/api/avatares', cabeceras: token(act[api]) }), esperado: 200, ajustar: ajustarGemelos(paresAct) });
+  await comparar('POST activar un avatar de otro alumno', { pedido: { metodo: 'POST', ruta: `/api/avatares/${colInv.cs}/activar`, cabeceras: token(val) }, esperado: 404 });
+  await comparar('POST activar con cuerpo JSON cualquiera', { pedido: { metodo: 'POST', ruta: `/api/avatares/${colVal}/activar`, cuerpo: '{ roto', cabeceras: token(val) }, esperado: 204 });
+  verificarGemelos('activar: los gemelos quedan igual en la base', act, estadoAvatares);
+
+  const des = gemelos('des', escuela, curso, avatar);
+  const colDes = { cs: darAvatar(des.cs, avatar, { activo: true }), rs: darAvatar(des.rs, avatar, { activo: true }) };
+  const desbloquear = (avatarId) => (api) => ({ metodo: 'POST', ruta: `/api/avatares/desbloquear/${avatarId}`, cabeceras: token(des[api]) });
+  await comparar('POST desbloquear con XP insuficiente', { pedido: desbloquear(girasol), esperado: 400 });
+  sql(`UPDATE "Estudiantes" SET "XpBanco" = 350 WHERE "Id" IN (${des.cs.id}, ${des.rs.id});`);
+  await comparar('POST desbloquear el girasol', { pedido: desbloquear(girasol), esperado: 200 });
+  await comparar('POST desbloquear el girasol otra vez (409)', { pedido: desbloquear(girasol), esperado: 409 });
+  await comparar('POST desbloquear un avatar que ya tenía (409 antes que la XP)', { pedido: desbloquear(avatar), esperado: 409 });
+  await comparar('POST desbloquear un avatar inactivo', { pedido: desbloquear(oculto), esperado: 404 });
+  await comparar('POST desbloquear el avatar 0', { pedido: desbloquear(0), esperado: 404 });
+  const colNueva = Object.fromEntries(['cs', 'rs'].map((api) => [api, Number(sql(`SELECT "Id" FROM "EstudianteAvatares" WHERE "EstudianteId" = ${des[api].id} AND "AvatarId" = ${girasol};`))]));
+  await comparar('GET /api/avatares después de desbloquear', {
+    pedido: (api) => ({ ruta: '/api/avatares', cabeceras: token(des[api]) }),
+    esperado: 200,
+    ajustar: ajustarGemelos({ id: [{ ...colDes, como: '(colección 1)' }, { ...colNueva, como: '(colección 2)' }] }),
+  });
+  verificarGemelos('desbloquear: los gemelos quedan igual en la base', des, estadoAvatares);
+
+  // ---------- grupos ----------
+  console.log('\n— crear y ver grupos');
+  const creador = gemelos('gcreador', escuela, curso, avatar, { nombreCompleto: 'Creadora Prueba' });
+  // Integrantes compartidos (los mismos en el grupo de cada API), con nombres para probar el orden.
+  const m = {};
+  for (const [clave, nombre] of [['mario', 'Mario Prueba'], ['beto', 'beto Prueba'], ['angel', 'Ángel Prueba'], ['ana', 'Ana Prueba'], ['angel2', 'angel Prueba'], ['igual1', 'Igual Nombre'], ['igual2', 'Igual Nombre'], ['sale', 'Sale Prueba'], ['echado', 'Echado Prueba'], ['rol', 'Rol Prueba']]) {
+    m[clave] = crearAlumno(`g${clave}`, escuela, curso, avatar, { nombreCompleto: nombre });
+  }
+  const ajeno = crearAlumno('gajeno', escuela, curso, avatar, { nombreCompleto: 'Ajeno Prueba' });
+  const deOtra = crearAlumno('gdeotra', otraEscuela, curso, avatar, { nombreCompleto: 'De Otra Escuela' });
+  const inactivo = crearAlumno('ginactivo', escuela, curso, avatar, { nombreCompleto: 'Inactivo Prueba', activo: false });
+
+  const pares = {
+    id: [],
+    creadorId: [{ cs: creador.cs.id, rs: creador.rs.id, como: '(creador)' }],
+    estudianteId: [{ cs: creador.cs.id, rs: creador.rs.id, como: '(creador)' }],
+    autorId: [{ cs: creador.cs.id, rs: creador.rs.id, como: '(creador)' }],
+    username: [{ cs: creador.cs.username, rs: creador.rs.username, como: '(usuario del creador)' }],
+  };
+  const ajustarGrupo = ajustarGemelos(pares);
+  const delCreador = (metodo, ruta, cuerpo) => (api) => ({ metodo, ruta: ruta(api), cuerpo, cabeceras: token(creador[api]) });
+  const gid = {};
+  const grupo = (resto = '') => (api) => `/api/grupos/${gid[api]}${resto}`;
+
+  const { cs: alta, rs: altaRs } = await comparar('POST /api/grupos (nombre con espacios e imagen del catálogo)', {
+    pedido: delCreador('POST', () => '/api/grupos', { nombre: `  ${MARCA} Club  `, imagen: 'catalogo:hoja' }),
+    esperado: 200,
+    ajustar: (a, b) => {
+      if (a.id && b.id) pares.id.push({ cs: a.id, rs: b.id, como: '(grupo)' });
+      return ajustarGrupo(a, b);
+    },
+  });
+  [gid.cs, gid.rs] = [alta.json?.id, altaRs.json?.id];
+  if (!gid.cs || !gid.rs) throw new Error('no se pudo crear el grupo de prueba');
+  await comparar('POST /api/grupos con propiedades en PascalCase', {
+    pedido: delCreador('POST', () => '/api/grupos', { Nombre: `${MARCA} Pascal`, Descripcion: '  Otra  ' }),
+    esperado: 200,
+    ajustar: (a, b) => {
+      if (a.id && b.id) pares.id.push({ cs: a.id, rs: b.id, como: '(grupo 2)' });
+      return ajustarGrupo(a, b);
+    },
+  });
+  for (const [nombre, cuerpo, conocida] of [
+    ['sin nombre', {}],
+    ['nombre con espacios', { nombre: '   ' }],
+    ['nombre de 1 letra', { nombre: 'a' }],
+    ['nombre de 61 letras', { nombre: 'x'.repeat(61) }],
+    ['descripción de 301 letras', { nombre: 'Club', descripcion: 'x'.repeat(301) }],
+    ['nombre numérico', { nombre: 5 }, CUERPO_ILEGIBLE],
+    ['JSON roto', '{ roto', CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST /api/grupos ${nombre}`, { pedido: { metodo: 'POST', ruta: '/api/grupos', cuerpo, cabeceras: token(ajeno) }, esperado: 400, conocida });
+  }
+  await comparar('POST /api/grupos con Content-Length de 30 MB + 1 (413)', {
+    pedido: { metodo: 'POST', ruta: '/api/grupos', cuerpo: '{}', cabeceras: token(ajeno), crudo: true, largoDeclarado: 30_000_001 },
+    esperado: 413,
+    cabecerasConocidas: { 'x-content-type-options': SIN_CABECERAS_413, 'x-frame-options': SIN_CABECERAS_413, 'referrer-policy': SIN_CABECERAS_413 },
+  });
+  verificar('ningún grupo del alumno ajeno', sql(`SELECT count(*) FROM "Grupos" WHERE "CreadorId" = ${ajeno.id};`) === '0');
+
+  await comparar('GET /api/grupos (creador, dos grupos)', { pedido: delCreador('GET', () => '/api/grupos'), esperado: 200, ajustar: ajustarGrupo });
+  await comparar('GET /api/grupos/{id}', { pedido: delCreador('GET', grupo()), esperado: 200, ajustar: ajustarGrupo });
+  await comparar('GET /api/grupos/{id} de quien no es integrante', { pedido: { ruta: `/api/grupos/${gid.cs}`, cabeceras: token(ajeno) }, esperado: 404 });
+  await comparar('GET /api/grupos/0', { pedido: { ruta: '/api/grupos/0', cabeceras: token(ajeno) }, esperado: 404 });
+  await comparar('GET /api/grupos (sin grupos)', { pedido: { ruta: '/api/grupos', cabeceras: token(ajeno) }, esperado: 200 });
+
+  console.log('\n— integrantes');
+  const agregar = (cuerpo, quien = null) => (api) => ({ metodo: 'POST', ruta: grupo('/miembros')(api), cuerpo, cabeceras: token(quien ?? creador[api]) });
+  await comparar('POST miembros (usuario en mayúsculas y con espacios)', { pedido: agregar({ username: `  ${m.mario.username.toUpperCase()}  ` }), esperado: 200, ajustar: ajustarGrupo });
+  for (const clave of ['beto', 'angel', 'ana', 'angel2', 'igual2', 'igual1', 'sale', 'echado', 'rol']) {
+    await comparar(`POST miembros (${clave})`, { pedido: agregar({ Username: m[clave].username }), esperado: 200, ajustar: ajustarGrupo });
+  }
+  await comparar('POST miembros que ya es integrante (409)', { pedido: agregar({ username: m.beto.username }), esperado: 409 });
+  for (const [nombre, cuerpo, conocida] of [
+    ['usuario inexistente', { username: `${MARCA}_nadie` }],
+    ['alumno de otra escuela', { username: deOtra.username }],
+    ['alumno inactivo', { username: inactivo.username }],
+    ['sin usuario', {}],
+    ['usuario con espacios', { username: '  ' }],
+    ['usuario numérico', { username: 5 }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST miembros: ${nombre}`, { pedido: agregar(cuerpo), esperado: 400, conocida });
+  }
+  await comparar('POST miembros de un miembro (403)', { pedido: agregar({ username: ajeno.username }, m.beto), esperado: 403 });
+  await comparar('POST miembros de quien no es integrante (404)', { pedido: agregar({ username: ajeno.username }, ajeno), esperado: 404 });
+
+  console.log('\n— roles');
+  const rol = (id, cuerpo, quien = null) => (api) => ({ metodo: 'PUT', ruta: grupo(`/miembros/${id}/rol`)(api), cuerpo, cabeceras: token(quien ?? creador[api]) });
+  const rolEnLaBase = (id) => sql(`SELECT string_agg("Rol", '|' ORDER BY "GrupoId") FROM "GrupoMiembros" WHERE "GrupoId" IN (${gid.cs}, ${gid.rs}) AND "EstudianteId" = ${id};`);
+  await comparar('PUT rol "administrador" (minúsculas)', { pedido: rol(m.mario.id, { rol: 'administrador' }), esperado: 204 });
+  verificar('rol guardado: Administrador en los dos grupos', rolEnLaBase(m.mario.id) === 'Administrador|Administrador', rolEnLaBase(m.mario.id));
+  // Lo que cada API hace con otras formas de escribir el rol (siempre sobre el mismo integrante; se repone
+  // como Miembro después de cada caso).
+  for (const [nombre, cuerpo, conocida] of [
+    ['"Rol": 1 (número)', { Rol: 1 }],
+    ['rol "1" (número como texto)', { rol: '1' }],
+    ['rol " Administrador " (con espacios)', { rol: ' Administrador ' }],
+    ['rol "Administrador, Miembro"', { rol: 'Administrador, Miembro' }, ROL_INDEFINIDO],
+    ['rol 5 (fuera del enum)', { rol: 5 }, ROL_INDEFINIDO],
+    ['rol "5"', { rol: '5' }, ROL_INDEFINIDO],
+    ['rol -1', { rol: -1 }, ROL_INDEFINIDO],
+    ['rol "Jefe"', { rol: 'Jefe' }, CUERPO_ILEGIBLE],
+    ['rol null', { rol: null }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`PUT rol ${nombre}`, { pedido: rol(m.rol.id, cuerpo), conocida });
+    const guardado = rolEnLaBase(m.rol.id);
+    const [a, b] = guardado.split('|');
+    // En los roles indefinidos, sólo es la diferencia conocida si Rust dejó el rol como estaba.
+    const rolConocido = conocida === ROL_INDEFINIDO && b === 'Miembro' ? ROL_INDEFINIDO : undefined;
+    verificar(`PUT rol ${nombre}: queda igual en los dos grupos (${a})`, a === b, `C#=${a} Rust=${b}`, rolConocido);
+    sql(`UPDATE "GrupoMiembros" SET "Rol" = 'Miembro' WHERE "GrupoId" IN (${gid.cs}, ${gid.rs}) AND "EstudianteId" = ${m.rol.id};`);
+  }
+  for (const [nombre, cuerpo] of [['"Creador"', { rol: 'Creador' }], ['0', { rol: 0 }], ['ausente', {}]]) {
+    await comparar(`PUT rol ${nombre} (no se puede asignar)`, { pedido: rol(m.beto.id, cuerpo), esperado: 400 });
+  }
+  await comparar('PUT rol del creador por un administrador (400)', { pedido: (api) => rol(creador[api].id, { rol: 'Miembro' }, m.mario)(api), esperado: 400 });
+  await comparar('PUT rol de quien no es integrante (404)', { pedido: rol(ajeno.id, { rol: 'Miembro' }), esperado: 404 });
+  await comparar('PUT rol por un miembro (403)', { pedido: rol(m.ana.id, { rol: 'Administrador' }, m.beto), esperado: 403 });
+  await comparar('GET /api/grupos/{id} (orden: rol y nombre)', { pedido: (api) => ({ ruta: grupo()(api), cabeceras: token(m.mario) }), esperado: 200, ajustar: ajustarGrupo });
+
+  console.log('\n— editar y permisos');
+  const editar = (cuerpo, quien) => (api) => ({ metodo: 'PUT', ruta: grupo()(api), cuerpo, cabeceras: token(quien ?? creador[api]) });
+  const permisos = (cuerpo, quien) => (api) => ({ metodo: 'PUT', ruta: grupo('/permisos')(api), cuerpo, cabeceras: token(quien ?? creador[api]) });
+  await comparar('PUT grupo por un miembro sin permiso (403)', { pedido: editar({ nombre: 'Otro' }, m.beto), esperado: 403 });
+  await comparar('PUT permisos por un miembro (403)', { pedido: permisos({ miembrosPuedenEditar: true }, m.beto), esperado: 403 });
+  await comparar('PUT permisos "true" como texto', { pedido: permisos({ miembrosPuedenEditar: 'true' }), esperado: 400, conocida: CUERPO_ILEGIBLE });
+  await comparar('PUT permisos {"MiembrosPuedenEditar": true}', { pedido: permisos({ MiembrosPuedenEditar: true }), esperado: 204 });
+  await comparar('PUT grupo por un miembro con permiso', {
+    pedido: editar({ nombre: '   ', descripcion: '  Para reciclar  ', imagen: 'catalogo:sol' }, m.beto),
+    esperado: 200,
+    ajustar: ajustarGrupo,
+  });
+  await comparar('PUT grupo: nombre nuevo', { pedido: editar({ nombre: `  ${MARCA} Club nuevo ` }), esperado: 200, ajustar: ajustarGrupo });
+  for (const [nombre, cuerpo] of [['nombre de 1 letra', { nombre: 'a' }], ['descripción de 301 letras', { descripcion: 'x'.repeat(301) }], ['nombre vacío', { nombre: '' }]]) {
+    await comparar(`PUT grupo: ${nombre}`, { pedido: editar(cuerpo), esperado: 400 });
+  }
+  await comparar('PUT grupo: cuerpo vacío {}', { pedido: editar({}), esperado: 200, ajustar: ajustarGrupo });
+  await comparar('PUT grupo de quien no es integrante (404)', { pedido: { metodo: 'PUT', ruta: `/api/grupos/${gid.cs}`, cuerpo: {}, cabeceras: token(ajeno) }, esperado: 404 });
+  await comparar('PUT permisos de quien no es integrante (404)', { pedido: { metodo: 'PUT', ruta: `/api/grupos/${gid.cs}/permisos`, cuerpo: {}, cabeceras: token(ajeno) }, esperado: 404 });
+
+  console.log('\n— imagen del grupo');
+  const imagen = (cuerpo, quien, cabeceras = {}) => (api) => ({ metodo: 'POST', ruta: grupo('/imagen')(api), cuerpo, cabeceras: { ...cabeceras, ...token(quien ?? creador[api]) } });
+  const archivo = (contenido, campo = 'imagen') => formulario([{ campo, archivo: 'grupo.jpg', contenido }]);
+  const { cs: conImagen, rs: conImagenRs } = await comparar('POST imagen válida (miembro con permiso)', { pedido: imagen(archivo(jpeg(5_000)), m.beto), esperado: 200, ajustar: ajustarGrupo });
+  for (const [api, r] of [['csharp', conImagen], ['rust', conImagenRs]]) {
+    const url = r.json?.imagen ?? '';
+    const ruta = join(CARPETA, api, 'uploads', 'grupos', url.split('/').pop() ?? '');
+    verificar(`imagen guardada por ${api} en uploads/grupos`, IMAGEN_GRUPO.test(url) && existsSync(ruta) && readFileSync(ruta).equals(jpeg(5_000)), `imagen=${url}`);
+  }
+  await comparar('POST imagen sin el campo imagen', { pedido: imagen(archivo(jpeg(5_000), 'foto')), esperado: 400 });
+  await comparar('POST imagen campo IMAGEN en mayúsculas', { pedido: imagen(archivo(jpeg(5_000), 'IMAGEN')), esperado: 200, ajustar: ajustarGrupo });
+  await comparar('POST imagen que no es imagen', { pedido: imagen(archivo(Buffer.from('no es una imagen'))), esperado: 400 });
+  await comparar('POST imagen vacía', { pedido: imagen(archivo(Buffer.alloc(0))), esperado: 400 });
+  await comparar('POST imagen de 8 MB + 1 byte', { pedido: (api) => ({ ...imagen(archivo(jpeg(8 * 1024 * 1024 + 1)))(api), crudo: true }), esperado: 400 });
+  await comparar('POST imagen como campo de texto', { pedido: imagen(formulario([{ campo: 'imagen', contenido: 'hola' }])), esperado: 400 });
+  await comparar('POST imagen JSON (415)', { pedido: imagen({}), esperado: 415 });
+  await comparar('POST imagen sin Content-Type', { pedido: imagen(Buffer.from('x')) });
+  await comparar('POST imagen multipart sin boundary', { pedido: imagen(Buffer.from('x'), null, { 'content-type': 'multipart/form-data' }) });
+  await comparar('POST imagen con Content-Length de 31 MB', { pedido: (api) => ({ ...imagen(archivo(jpeg(10)))(api), crudo: true, largoDeclarado: 31_000_000 }) });
+  await comparar('POST imagen de quien no es integrante (404)', { pedido: { metodo: 'POST', ruta: `/api/grupos/${gid.cs}/imagen`, cuerpo: archivo(jpeg(5_000)), cabeceras: token(ajeno) }, esperado: 404 });
+  await comparar('PUT permisos {} (vuelve a false)', { pedido: permisos({}), esperado: 204 });
+  await comparar('POST imagen de un miembro sin permiso (403)', { pedido: imagen(archivo(jpeg(5_000)), m.beto), esperado: 403 });
+  await comparar('PUT grupo por un miembro sin permiso otra vez (403)', { pedido: editar({}, m.beto), esperado: 403 });
+
+  console.log('\n— mensajes');
+  const enviar = (texto, quien) => (api) => ({ metodo: 'POST', ruta: grupo('/mensajes')(api), cuerpo: { texto }, cabeceras: token(quien ?? creador[api]) });
+  const mensajeIds = [];
+  for (const [texto, quien] of [[`  Hola ${MARCA}  `, null], [`Segundo ${MARCA}`, m.beto], [`Tercero ${MARCA}`, null]]) {
+    await comparar(`POST mensaje "${texto.trim().split(' ')[0]}"`, {
+      pedido: enviar(texto, quien),
+      esperado: 200,
+      ajustar: (a, b) => {
+        if (a.id && b.id) {
+          pares.id.push({ cs: a.id, rs: b.id, como: `(mensaje ${mensajeIds.length + 1})` });
+          mensajeIds.push({ cs: a.id, rs: b.id });
+        }
+        return ajustarGrupo(a, b);
+      },
+    });
+  }
+  const leer = (query, quien = m.ana) => (api) => ({ ruta: grupo(`/mensajes${typeof query === 'function' ? query(api) : query}`)(api), cabeceras: token(quien) });
+  await comparar('GET mensajes', { pedido: leer(''), esperado: 200, ajustar: ajustarGrupo });
+  const primero = (api) => mensajeIds[0]?.[api];
+  for (const [nombre, query] of [
+    ['despuesDe=primero', (api) => `?despuesDe=${primero(api)}`],
+    ['DESPUESDE=primero', (api) => `?DESPUESDE=${primero(api)}`],
+    ['despuesDe=" primero "', (api) => `?despuesDe=%20${primero(api)}%20`],
+    ['despuesDe=primero&despuesDe=abc', (api) => `?despuesDe=${primero(api)}&despuesDe=abc`],
+    ['despuesDe=+primero', (api) => `?despuesDe=%2B${primero(api)}`],
+    ['despuesDe vacío', '?despuesDe='],
+    ['despuesDe=0', '?despuesDe=0'],
+    ['despuesDe=-5', '?despuesDe=-5'],
+    ['despuesDe=0x10', '?despuesDe=0x10'],
+    ['despuesDe=%2310 (#10)', '?despuesDe=%2310'],
+    ['despuesDe=9223372036854775807', '?despuesDe=9223372036854775807'],
+    ['despuesDe=%20 (sólo espacios)', '?despuesDe=%20'],
+  ]) {
+    await comparar(`GET mensajes ?${nombre}`, { pedido: leer(query), esperado: 200, ajustar: ajustarGrupo });
+  }
+  for (const [nombre, query] of [
+    ['despuesDe=abc', '?despuesDe=abc'],
+    ['despuesDe=1.5', '?despuesDe=1.5'],
+    ['despuesDe=1e3', '?despuesDe=1e3'],
+    ['despuesDe=9223372036854775808', '?despuesDe=9223372036854775808'],
+    ['despuesDe=abc&despuesDe=1', '?despuesDe=abc&despuesDe=1'],
+  ]) {
+    await comparar(`GET mensajes ?${nombre}`, { pedido: leer(query) });
+  }
+  await comparar('GET mensajes de quien no es integrante (404)', { pedido: { ruta: `/api/grupos/${gid.cs}/mensajes`, cabeceras: token(ajeno) }, esperado: 404 });
+  await comparar('POST mensaje de quien no es integrante (404)', { pedido: { metodo: 'POST', ruta: `/api/grupos/${gid.cs}/mensajes`, cuerpo: { texto: `hola ${MARCA}` }, cabeceras: token(ajeno) }, esperado: 404 });
+  for (const [nombre, cuerpo, conocida] of [
+    ['vacío', { texto: '' }],
+    ['con espacios', { texto: '   ' }],
+    ['sin texto', {}],
+    ['de 1001 letras', { texto: 'x'.repeat(1001) }],
+    ['numérico', { texto: 5 }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST mensaje ${nombre}`, { pedido: { metodo: 'POST', ruta: `/api/grupos/${gid.cs}/mensajes`, cuerpo, cabeceras: token(m.ana) }, esperado: 400, conocida });
+  }
+  await comparar('GET /api/grupos (con el último mensaje)', { pedido: (api) => ({ ruta: '/api/grupos', cabeceras: token(creador[api]) }), esperado: 200, ajustar: ajustarGrupo });
+
+  console.log('\n— salir y expulsar');
+  const quitar = (id, quien) => (api) => ({ metodo: 'DELETE', ruta: grupo(`/miembros/${typeof id === 'function' ? id(api) : id}`)(api), cabeceras: token(quien ?? creador[api]) });
+  await comparar('DELETE a otro integrante siendo miembro (403)', { pedido: quitar(m.echado.id, m.beto), esperado: 403 });
+  await comparar('DELETE al creador (él mismo, 400)', { pedido: quitar((api) => creador[api].id), esperado: 400 });
+  await comparar('DELETE al creador por un administrador (400)', { pedido: quitar((api) => creador[api].id, m.mario), esperado: 400 });
+  await comparar('DELETE salir del grupo', { pedido: quitar(m.sale.id, m.sale), esperado: 204 });
+  await comparar('DELETE salir otra vez (404)', { pedido: quitar(m.sale.id, m.sale), esperado: 404 });
+  await comparar('DELETE expulsar siendo administrador', { pedido: quitar(m.echado.id, m.mario), esperado: 204 });
+  await comparar('DELETE a quien no es integrante (404)', { pedido: quitar(ajeno.id), esperado: 404 });
+  await comparar('GET /api/grupos/{id} al final', { pedido: (api) => ({ ruta: grupo()(api), cabeceras: token(creador[api]) }), esperado: 200, ajustar: ajustarGrupo });
+
+  const estadoGrupo = (api) =>
+    sql(`
+      SELECT g."Nombre" || ';' || g."Descripcion" || ';' || CASE WHEN g."Imagen" ~ '^/uploads/grupos/[0-9a-f]{32}[.]jpg$' THEN '(subida)' ELSE coalesce(g."Imagen", '-') END
+             || ';' || g."MiembrosPuedenEditar" || ';' ||
+             (SELECT string_agg(CASE WHEN gm."EstudianteId" = g."CreadorId" THEN '(creador)' ELSE gm."EstudianteId"::text END || ':' || gm."Rol", ',' ORDER BY gm."EstudianteId")
+              FROM "GrupoMiembros" gm WHERE gm."GrupoId" = g."Id") || ';' ||
+             (SELECT string_agg(CASE WHEN x."AutorId" = g."CreadorId" THEN '(creador)' ELSE x."AutorId"::text END || ':' || x."Texto", ',' ORDER BY x."Id")
+              FROM "Mensajes" x WHERE x."GrupoId" = g."Id")
+      FROM "Grupos" g WHERE g."Id" = ${gid[api]};`);
+  const [ga, gb] = [estadoGrupo('cs'), estadoGrupo('rs')];
+  verificar('grupos: los dos quedan igual en la base (datos, integrantes, roles y mensajes)', ga === gb, `C#=${ga}\n      Rust=${gb}`);
+
+  console.log('\n— alumno borrado (token vigente)');
+  await comparar('GET /api/grupos de un alumno borrado', { pedido: con('caro', { ruta: '/api/grupos' }) });
+  for (const [metodo, ruta, cuerpo] of [['GET', '/api/avatares'], ['POST', `/api/avatares/${colVal}/invertir`, { xp: 1 }], ['POST', `/api/avatares/${colVal}/activar`], ['POST', `/api/avatares/desbloquear/${girasol}`], ['POST', '/api/grupos', { nombre: 'Club' }]]) {
+    await comparar(`${metodo} ${ruta.replace(/\d+/g, '{id}')} de un alumno borrado`, { pedido: con('caro', { metodo, ruta, cuerpo }), esperado: 500, conocida: CUERPO_INTERNO });
   }
 }
 

@@ -612,7 +612,12 @@ async fn el_ruteo_responde_antes_de_pedir_la_sesion() {
             ("DELETE", "/api/entregas", StatusCode::METHOD_NOT_ALLOWED),
             ("POST", "/api/entregas/1", StatusCode::METHOD_NOT_ALLOWED),
             ("GET", "/api/entregas/abc", StatusCode::NOT_FOUND),
-            ("DELETE", "/api/entregas/abc", StatusCode::NOT_FOUND),
+            // el 405 gana aunque el id no sea un número, como en ASP.NET
+            (
+                "DELETE",
+                "/api/entregas/abc",
+                StatusCode::METHOD_NOT_ALLOWED,
+            ),
             ("POST", "/api/entregas/1.5/canje", StatusCode::NOT_FOUND),
             ("POST", "/api/entregas/%FF/canje", StatusCode::NOT_FOUND),
             ("POST", "/api/entregas", StatusCode::UNSUPPORTED_MEDIA_TYPE),

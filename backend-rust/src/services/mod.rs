@@ -1,11 +1,14 @@
 pub mod archivos;
 pub mod auth;
+pub mod avatares;
 pub mod codigo_tacho;
 pub mod contrasena;
 pub mod entregas;
 pub mod estudiantes;
+pub mod grupos;
 pub mod progresion;
 pub mod publico;
+pub mod push;
 pub mod racha;
 pub mod recreos;
 pub mod salud;

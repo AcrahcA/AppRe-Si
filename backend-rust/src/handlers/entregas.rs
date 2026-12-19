@@ -1,7 +1,7 @@
 //! `/api/entregas`: fotos de residuos, su análisis con la IA y el canje en el tacho. Sólo alumnos: sin
 //! sesión responde 401 y con sesión de administrador 403, antes de leer el pedido.
 
-use std::collections::BTreeMap;
+use indexmap::IndexMap;
 
 use axum::Json;
 use axum::extract::{FromRequest, Path, Query, Request, State};
@@ -11,7 +11,7 @@ use crate::dtos::entregas::{CanjeDto, EntregaDto, SolicitudCanje, estado_desde_q
 use crate::errors::{ErrorApi, Resultado};
 use crate::estado::EstadoApp;
 use crate::middleware::autenticacion::AuthEstudiante;
-use crate::middleware::ruta::entero_como_dotnet;
+use crate::middleware::ruta::id_de_ruta;
 use crate::services;
 use crate::utils::formulario::{self, ArchivoSubido};
 use crate::utils::json::JsonSolicitud;
@@ -105,7 +105,7 @@ pub async fn crear(
     FotoDelFormulario(foto): FotoDelFormulario,
 ) -> Resultado<(StatusCode, Json<EntregaDto>)> {
     let foto = foto.ok_or_else(|| {
-        ErrorApi::Validacion(BTreeMap::from([(
+        ErrorApi::Validacion(IndexMap::from([(
             "foto".to_string(),
             vec!["The foto field is required.".to_string()],
         )]))
@@ -148,10 +148,4 @@ pub async fn canjear(
     services::entregas::canjear(&app, sesion.id, id, solicitud.metodo, &solicitud.codigo)
         .await
         .map(Json)
-}
-
-/// El `{id:int}` de las rutas de C# (la capa `middleware::ruta::id_entero` ya lo revisó antes de pedir la
-/// sesión): si no es un número entero, la ruta no existe (404 sin cuerpo).
-fn id_de_ruta(texto: &str) -> Result<i32, ErrorApi> {
-    entero_como_dotnet(texto).ok_or(ErrorApi::RutaInexistente)
 }

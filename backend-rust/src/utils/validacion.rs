@@ -7,15 +7,16 @@ use validator::{ValidationError, ValidationErrors};
 
 use crate::errors::pascal;
 
+/// Agrega un error al campo. Guarda en `orden` la posición del campo (cuántos campos con errores había
+/// antes), para que la respuesta los liste como ASP.NET (ver `errors::ErrorApi::from`).
 pub fn agregar(
     errores: &mut ValidationErrors,
     campo: &'static str,
     mensaje: impl Into<Cow<'static, str>>,
 ) {
-    errores.add(
-        campo,
-        ValidationError::new("invalido").with_message(mensaje.into()),
-    );
+    let mut error = ValidationError::new("invalido").with_message(mensaje.into());
+    error.add_param("orden".into(), &errores.errors().len());
+    errores.add(campo, error);
 }
 
 /// `[Required]`: un texto vacío o sólo con espacios no vale. Devuelve `true` si el campo está presente
@@ -48,6 +49,50 @@ pub fn largo(
             campo,
             format!(
                 "The field {} must be a string with a minimum length of {min} and a maximum length of {max}.",
+                pascal(campo)
+            ),
+        );
+    }
+}
+
+/// `[Required]` y `[StringLength(max, MinimumLength = min)]` juntos, como los corre ASP.NET (todos los
+/// atributos, uno después del otro): `[Required]` falla con null, vacío o sólo espacios; `[StringLength]` no
+/// revisa null (`None`) pero sí el texto vacío o con espacios ("" da los dos mensajes).
+pub fn requerido_con_largo(
+    errores: &mut ValidationErrors,
+    campo: &'static str,
+    valor: Option<&str>,
+    min: usize,
+    max: usize,
+) {
+    requerido(errores, campo, valor.unwrap_or_default());
+    if let Some(valor) = valor {
+        largo(errores, campo, valor, min, max);
+    }
+}
+
+/// `[StringLength(max)]` (sin mínimo).
+pub fn largo_maximo(errores: &mut ValidationErrors, campo: &'static str, valor: &str, max: usize) {
+    if valor.chars().count() > max {
+        agregar(
+            errores,
+            campo,
+            format!(
+                "The field {} must be a string with a maximum length of {max}.",
+                pascal(campo)
+            ),
+        );
+    }
+}
+
+/// `[Range(min, max)]` de enteros.
+pub fn rango(errores: &mut ValidationErrors, campo: &'static str, valor: i64, min: i64, max: i64) {
+    if valor < min || valor > max {
+        agregar(
+            errores,
+            campo,
+            format!(
+                "The field {} must be between {min} and {max}.",
                 pascal(campo)
             ),
         );
@@ -92,6 +137,24 @@ mod pruebas {
     }
 
     #[test]
+    fn requerido_con_largo_corre_las_dos_reglas() {
+        let corto = "The field Texto must be a string with a minimum length of 1 and a maximum length of 5.";
+        let falta = "The Texto field is required.";
+        for (valor, esperado) in [
+            (None, vec![falta]),
+            (Some(""), vec![falta, corto]),
+            (Some("   "), vec![falta]),
+            (Some("      "), vec![falta, corto]),
+            (Some("hola"), vec![]),
+            (Some("muy largo"), vec![corto]),
+        ] {
+            let mut e = ValidationErrors::new();
+            requerido_con_largo(&mut e, "texto", valor, 1, 5);
+            assert_eq!(mensajes(&e, "texto"), esperado, "{valor:?}");
+        }
+    }
+
+    #[test]
     fn requerido_rechaza_vacios_y_espacios() {
         let mut e = ValidationErrors::new();
         assert!(!requerido(&mut e, "nombre_completo", "   "));
@@ -126,5 +189,23 @@ mod pruebas {
             ["The field Tema must match the regular expression '^(claro|oscuro)$'."]
         );
         assert!(mensajes(&e, "otro").is_empty());
+    }
+
+    #[test]
+    fn largo_maximo_y_rango_con_el_mensaje_de_aspnet() {
+        let mut e = ValidationErrors::new();
+        largo_maximo(&mut e, "descripcion", &"x".repeat(301), 300);
+        largo_maximo(&mut e, "otro", &"x".repeat(300), 300);
+        rango(&mut e, "xp", 0, 1, 1_000_000);
+        rango(&mut e, "bien", 1_000_000, 1, 1_000_000);
+        assert_eq!(
+            mensajes(&e, "descripcion"),
+            ["The field Descripcion must be a string with a maximum length of 300."]
+        );
+        assert_eq!(
+            mensajes(&e, "xp"),
+            ["The field Xp must be between 1 and 1000000."]
+        );
+        assert!(mensajes(&e, "otro").is_empty() && mensajes(&e, "bien").is_empty());
     }
 }

@@ -3,12 +3,11 @@
 //! - errores de negocio: `{ "mensaje": "..." }` con su código HTTP;
 //! - errores de validación: el formato de ASP.NET (`title`, `status`, `errors`).
 
-use std::collections::BTreeMap;
-
 use axum::Json;
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use indexmap::IndexMap;
 use serde_json::json;
 use thiserror::Error;
 use validator::ValidationErrors;
@@ -46,11 +45,15 @@ pub enum ErrorApi {
     /// `NotFound()` de un controller de ASP.NET: 404 con "problem details" (no `{mensaje}`).
     #[error("No encontrado")]
     RecursoNoEncontrado,
+    /// El cuerpo pasa el tamaño máximo de Kestrel: 413 sin cuerpo.
+    #[error("Cuerpo demasiado grande")]
+    CuerpoMuyGrande,
     /// La ruta no existe (por ejemplo, un id que no es un número): 404 sin cuerpo, como el ruteo de ASP.NET.
     #[error("Ruta inexistente")]
     RutaInexistente,
+    /// Campo → mensajes, en el orden en que salen en `errors`.
     #[error("Datos inválidos")]
-    Validacion(BTreeMap<String, Vec<String>>),
+    Validacion(IndexMap<String, Vec<String>>),
     #[error("Error de base de datos: {0}")]
     BaseDeDatos(#[from] sqlx::Error),
     #[error("{0}")]
@@ -71,27 +74,40 @@ impl ErrorApi {
             Self::SinPermiso => StatusCode::FORBIDDEN,
             Self::TipoNoSoportado => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::RecursoNoEncontrado | Self::RutaInexistente => StatusCode::NOT_FOUND,
+            Self::CuerpoMuyGrande => StatusCode::PAYLOAD_TOO_LARGE,
             Self::BaseDeDatos(_) | Self::Interno(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 }
 
+/// Los campos salen al revés del orden en que se validaron, como en ASP.NET (que recorre su
+/// `ModelStateDictionary` con una pila): en el registro, `Password`, `Username` y después `NombreCompleto`.
+/// La posición de cada campo la guarda `utils::validacion::agregar` en el parámetro `orden`.
 impl From<ValidationErrors> for ErrorApi {
     fn from(errores: ValidationErrors) -> Self {
-        let mut campos = BTreeMap::new();
-        for (campo, lista) in errores.field_errors() {
-            let mensajes = lista
-                .iter()
-                .map(|e| {
-                    e.message
-                        .as_ref()
-                        .map(|m| m.to_string())
-                        .unwrap_or_else(|| format!("El campo {} no es válido.", pascal(&campo)))
-                })
-                .collect();
-            campos.insert(pascal(&campo), mensajes);
-        }
-        Self::Validacion(campos)
+        let mut lista: Vec<(u64, String, Vec<String>)> = errores
+            .field_errors()
+            .into_iter()
+            .map(|(campo, lista)| {
+                let orden = lista
+                    .first()
+                    .and_then(|e| e.params.get("orden"))
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or_default();
+                let mensajes = lista
+                    .iter()
+                    .map(|e| {
+                        e.message
+                            .as_ref()
+                            .map(|m| m.to_string())
+                            .unwrap_or_else(|| format!("El campo {} no es válido.", pascal(&campo)))
+                    })
+                    .collect();
+                (orden, pascal(&campo), mensajes)
+            })
+            .collect();
+        lista.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        Self::Validacion(lista.into_iter().map(|(_, c, m)| (c, m)).collect())
     }
 }
 
@@ -126,7 +142,7 @@ impl IntoResponse for ErrorApi {
                     .unwrap_or(HeaderValue::from_static(BASE));
                 return (estado, [(WWW_AUTHENTICATE, valor)]).into_response();
             }
-            Self::SinPermiso | Self::RutaInexistente => {
+            Self::SinPermiso | Self::RutaInexistente | Self::CuerpoMuyGrande => {
                 return estado.into_response();
             }
             Self::RecursoNoEncontrado => {
@@ -218,6 +234,23 @@ mod pruebas {
         let (estado, json) = cuerpo(ErrorApi::Interno("clave filtrada".into())).await;
         assert_eq!(estado, StatusCode::INTERNAL_SERVER_ERROR);
         assert!(!json.to_string().contains("clave filtrada"));
+    }
+
+    #[tokio::test]
+    async fn los_campos_salen_al_reves_del_orden_en_que_se_validaron() {
+        use crate::utils::validacion::{agregar, requerido};
+        let mut e = ValidationErrors::new();
+        requerido(&mut e, "nombre_completo", "");
+        requerido(&mut e, "username", "");
+        agregar(&mut e, "username", "otro mensaje");
+        requerido(&mut e, "password", "");
+        let (_, json) = cuerpo(e.into()).await;
+        let claves: Vec<&String> = json["errors"].as_object().unwrap().keys().collect();
+        assert_eq!(claves, ["Password", "Username", "NombreCompleto"]);
+        assert_eq!(
+            json["errors"]["Username"],
+            json!(["The Username field is required.", "otro mensaje"])
+        );
     }
 
     #[derive(Deserialize, Validate)]

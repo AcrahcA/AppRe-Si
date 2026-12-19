@@ -10,7 +10,7 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 | 1 | Autenticación (JWT compatible, BCrypt, cookie de admin, anti-CSRF, límites de frecuencia) | ✅ |
 | 2 | `/api/public` y `/api/me` (perfil, pantalla de inicio, progresión, recreo, push y tema) | ✅ |
 | 3 | Recreos y entregas (IA, fotos, canje NFC/QR) | ✅ |
-| 4 | Avatares y grupos | pendiente |
+| 4 | Avatares y grupos (colección, XP, desbloqueos, grupos, roles, mensajes, imagen, push) | ✅ |
 | 5 | Panel de administración (`/api/admin`) | pendiente |
 | 6 | Sitio web y PWA, push, perfil de iOS, Swagger UI, datos iniciales | pendiente |
 | 7 | Pruebas completas, comparación con C# y documentación final | pendiente |
@@ -90,15 +90,33 @@ correr a la vez la API de C# en el 5080). Probá http://localhost:5090/api/healt
 | `GET /api/entregas/{id}` | Una entrega del alumno (404 "problem details" si no existe o es de otro) | alumno + general |
 | `POST /api/entregas` | Foto (`multipart/form-data`, campo `foto`, hasta 8 MB) → IA → `Pendiente` o `Rechazado` | alumno + general + escaneo |
 | `POST /api/entregas/{id}/canje` | Canje en el tacho por NFC o QR → `{ entrega, xpBanco, rachaActual, totalReciclajes }` | alumno + general |
+| `GET /api/avatares` | Colección del alumno (por id), banco de XP y avatares activos que le faltan | alumno + general |
+| `POST /api/avatares/{id}/invertir` | Invierte XP del banco (1 a 1.000.000) en un avatar de la colección → `{ resultado, avatar, xpBanco }` | alumno + general |
+| `POST /api/avatares/{id}/activar` | Elige el avatar activo → 204 | alumno + general |
+| `POST /api/avatares/desbloquear/{avatarId}` | Desbloquea un avatar pagando su costo → `{ xpBanco }` | alumno + general |
+| `GET /api/grupos` | Grupos del alumno con su rol, cantidad de integrantes y último mensaje | alumno + general |
+| `POST /api/grupos` | Crea un grupo en la escuela del alumno (queda como creador) | alumno + general |
+| `GET /api/grupos/{id}` | Grupo con sus integrantes (por rol y por nombre) | alumno + general |
+| `PUT /api/grupos/{id}` | Cambia nombre, descripción o imagen (administradores, o todos si el grupo lo permite) | alumno + general |
+| `POST /api/grupos/{id}/imagen` | Imagen propia (`multipart/form-data`, campo `imagen`, hasta 8 MB) | alumno + general |
+| `PUT /api/grupos/{id}/permisos` | Si los miembros pueden editar el grupo → 204 (administradores) | alumno + general |
+| `POST /api/grupos/{id}/miembros` | Suma a un alumno activo de la escuela por su usuario (administradores) | alumno + general |
+| `DELETE /api/grupos/{id}/miembros/{estudianteId}` | Expulsar (administradores) o salir (uno mismo) → 204; al creador no | alumno + general |
+| `PUT /api/grupos/{id}/miembros/{estudianteId}/rol` | `Administrador` o `Miembro` → 204 (administradores; el creador no cambia) | alumno + general |
+| `GET /api/grupos/{id}/mensajes?despuesDe=` | Últimos 100 mensajes (o los posteriores a un id), del más viejo al más nuevo | alumno + general |
+| `POST /api/grupos/{id}/mensajes` | Envía un mensaje y avisa por push al resto de los integrantes | alumno + general |
 
 "Alumno": sin sesión 401, con sesión de admin 403. Como en ASP.NET, eso se revisa **antes** del límite de
 frecuencia (un pedido sin sesión no consume el cupo) y antes de leer el cuerpo. Lo que en ASP.NET resuelve el
-ruteo va **antes** de la sesión y responde sin cuerpo: un método que la ruta no tiene (405), un `{id}` que no es
-un entero (404) y, en `POST /api/entregas`, un pedido con otro Content-Type que no sea `multipart/form-data`
-(415; ASP.NET le infiere `[Consumes]` a la acción por recibir un `IFormFile`). Sin Content-Type el pedido sí
-pasa y, con sesión, responde que falta la foto. Un formulario que no se puede leer (sin `boundary`, cortado
-o de más de 8 MB + 64 KB) da 400 de validación con clave vacía y el mensaje de .NET
-(`"Failed to read the request form. ..."`), como MVC; si el `Content-Length` ya pasa el límite, ni se lee.
+ruteo va **antes** de la sesión y responde sin cuerpo, en este orden: un método que la ruta no tiene (405,
+aunque el id no sea un número); en las rutas que reciben un archivo (`POST /api/entregas` y
+`POST /api/grupos/{id}/imagen`), un pedido con otro Content-Type que no sea `multipart/form-data` (415; ASP.NET
+le infiere `[Consumes]` a la acción por recibir un `IFormFile`); y un parámetro de ruta (`{id}`, `{avatarId}`,
+`{estudianteId}`) que no es un entero (404). Sin Content-Type el pedido sí pasa y, con sesión, responde que falta
+el archivo. Un formulario que no se puede leer (sin `boundary`, cortado o más grande que el límite) da 400 de
+validación con clave vacía y el mensaje de .NET (`"Failed to read the request form. ..."`), como MVC; si el
+`Content-Length` ya pasa el límite, ni se lee. El límite es 8 MB + 64 KB para la foto de una entrega y
+30.000.000 bytes (el de Kestrel) para el resto: un JSON más grande responde 413 sin cuerpo.
 
 **Reglas portadas:** progresión de avatares (`services/progresion.rs`: 4 etapas × 2 niveles, costo
 `100 + 50·(nivel-1)` XP) y estado del recreo (`services/recreos.rs`: recreo en curso, próximo en los 7 días
@@ -123,6 +141,36 @@ recreos salen como `TimeOnly` de .NET (`10:30:00`) y `horaServidor` como fecha l
   por minuto), además del general.
 - Servir las fotos guardadas (`/uploads/...`) queda para la Etapa 6, junto con el resto de los archivos
   estáticos.
+
+**Reglas portadas en la Etapa 4:**
+- *Avatares* (`services/avatares.rs`): la colección va por id de la fila; los bloqueados son los avatares
+  activos que el alumno no tiene, sin orden (como la consulta de C#). Invertir: 404 si el avatar no es de la
+  colección, después "No tenés suficiente XP en el banco" y "Este avatar ya está completo" (400); la XP que
+  sobra al llegar al nivel 8 queda en el banco. Desbloquear: 404 si no existe o está inactivo, 409 si ya lo
+  tiene y 400 si no alcanza la XP. Lo que gasta XP corre en una transacción que bloquea al alumno: dos pedidos
+  a la vez no gastan la misma XP.
+- *Grupos* (`services/grupos.rs`): para todo lo de un grupo hay que ser integrante (si no, 404 como si no
+  existiera). Editar e imagen: administradores (el creador también lo es) o cualquiera si
+  `miembrosPuedenEditar`; permisos, sumar integrantes y roles: sólo administradores (si no, 403 sin cuerpo).
+  Los integrantes salen por rol (creador, administradores, miembros) y después por nombre con la comparación
+  de textos de .NET (ICU, cultura invariante, la que tiene la API de C# en el servidor: "ana" antes que
+  "Beto", "angel" antes que "Ángel"); los de igual nombre, en orden de id. La lista de grupos del alumno sale
+  sin orden, como en C#. Usuario a sumar: recortado y en minúsculas, activo y de la misma escuela.
+- *Mensajes*: el texto se guarda recortado; se leen los últimos 100 (o los de id mayor a `despuesDe`). El
+  parámetro se lee como en ASP.NET: sin distinguir mayúsculas en el nombre, vale el primero si viene repetido,
+  vacío o con espacios es como si no viniera, y acepta los formatos de .NET (`+5`, ` 5 `, hexadecimal `0x10`).
+- *Push* (`services/push.rs`): a Expo (`EXPO_ACCESS_TOKEN` opcional, como `Authorization: Bearer`), en segundo
+  plano (no demora la respuesta), sólo a tokens `ExponentPushToken…`/`ExpoPushToken…`: al sumar a alguien
+  ("Te sumaron al grupo …") y al resto de los integrantes con cada mensaje ("{autor}: {texto}"). Si Expo
+  falla queda en el registro, sin los tokens.
+
+**JSON de los pedidos** (todos los endpoints, `utils/json_web.rs` y `utils/enumeracion.rs`): se lee como
+System.Text.Json en MVC: los nombres de las propiedades sin distinguir mayúsculas (`"Xp"`, `"XP"`), los números
+también escritos como texto (`"10"`) y los enums como `Enum.TryParse` (nombre sin distinguir mayúsculas ni
+espacios alrededor, número como texto o varios nombres separados por comas). `[Required]` y `[StringLength]` se
+revisan los dos, como ASP.NET: un texto vacío da los dos mensajes; uno que falta, sólo el de obligatorio. En
+`errors` los campos salen como en ASP.NET: al revés del orden de las propiedades (en el registro, `Password`,
+`Username`, `NombreCompleto`).
 
 ## Autenticación
 
@@ -160,6 +208,13 @@ Ningún cliente (app ni panel) depende de estas diferencias:
 - Canje con `metodo` numérico que no es 0 (NFC) ni 1 (QR), por ejemplo `5`: ASP.NET lo acepta, lo trata como QR
   y, si el código coincide, guarda `"5"` en `MetodoValidacion`; Rust lo rechaza con 400 de validación. La app
   sólo manda `"NFC"` o `"QR"`.
+- Cambio de rol en un grupo con un valor que no es 1 (Administrador) ni 2 (Miembro), por ejemplo `5`, `"5"`, `-1`
+  o `"Administrador, Miembro"` (que .NET suma y toma como 3): ASP.NET responde 204 y guarda el número como texto
+  en `GrupoMiembros.Rol`; Rust lo rechaza con 400 de validación y no cambia el rol. La app sólo manda
+  `"Administrador"` o `"Miembro"`.
+- Un cuerpo de más de 30 MB da 413 sin cuerpo en las dos, pero el de ASP.NET (lo arma Kestrel) no lleva las
+  cabeceras de seguridad (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`); Rust las manda en
+  todas sus respuestas.
 
 ## Base de datos y migraciones
 
@@ -179,7 +234,8 @@ cargo test
 ```
 
 Las pruebas de integración usan la base del `.env` y **se niegan a correr si `POSTGRES_HOST` no es local**.
-Cada prueba crea su propia escuela, curso, avatar y usuarios, y los borra al terminar.
+Cada prueba crea su propia escuela, curso, avatar y usuarios, y los borra al terminar. Las de grupos levantan
+un servidor local que hace de Expo (nunca se llama al servicio real) y revisan cada notificación.
 
 > Si en Windows aparece `LNK1105: no se puede cerrar el archivo`, es el antivirus revisando el `.exe` mientras
 > se compila: volvé a ejecutar el comando, o agregá la carpeta `backend-rust\target` a las exclusiones de

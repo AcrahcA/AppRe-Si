@@ -24,6 +24,31 @@ macro_rules! seleccion_estudiante {
     };
 }
 
+/// El alumno con su fila bloqueada hasta el final de la transacción (para gastar XP del banco sin que
+/// dos pedidos a la vez la gasten dos veces).
+pub async fn estudiante_para_actualizar(
+    conn: &mut PgConnection,
+    id: i32,
+) -> Result<Option<Estudiante>, sqlx::Error> {
+    sqlx::query_as(seleccion_estudiante!(r#"e."Id" = $1 FOR UPDATE OF e"#))
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
+pub async fn guardar_xp_banco(
+    conn: &mut PgConnection,
+    id: i32,
+    xp_banco: i32,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(r#"UPDATE "Estudiantes" SET "XpBanco" = $2 WHERE "Id" = $1"#)
+        .bind(id)
+        .bind(xp_banco)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Un curso con los datos de su escuela, para validar el registro.
 #[derive(Debug, FromRow)]
 pub struct CursoDeEscuela {

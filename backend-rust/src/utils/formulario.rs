@@ -7,7 +7,7 @@
 //!   validación con clave vacía: 400 `{"errors": {"": ["Failed to read the request form. ..."]}}`, con el
 //!   mensaje de .NET.
 
-use std::collections::BTreeMap;
+use indexmap::IndexMap;
 
 use axum::body::Bytes;
 use axum::extract::multipart::MultipartError;
@@ -99,7 +99,7 @@ fn muy_grande(limite: usize) -> ErrorApi {
 
 /// Error de validación de MVC cuando no puede leer el formulario.
 fn no_se_pudo_leer(detalle: &str) -> ErrorApi {
-    ErrorApi::Validacion(BTreeMap::from([(
+    ErrorApi::Validacion(IndexMap::from([(
         String::new(),
         vec![format!("Failed to read the request form. {detalle}")],
     )]))
