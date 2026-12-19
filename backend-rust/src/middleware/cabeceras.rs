@@ -8,6 +8,8 @@ use axum::middleware::map_response;
 use axum::response::Response;
 use tower_http::set_header::SetResponseHeaderLayer;
 
+use crate::errors::JsonSinCharset;
+
 const CABECERAS: [(&str, &str); 3] = [
     ("x-content-type-options", "nosniff"),
     ("x-frame-options", "DENY"),
@@ -15,12 +17,13 @@ const CABECERAS: [(&str, &str); 3] = [
 ];
 
 /// ASP.NET responde `application/json; charset=utf-8`; algunos clientes viejos sin el charset
-/// leen mal los acentos.
+/// leen mal los acentos. Las respuestas marcadas con `JsonSinCharset` quedan como están.
 async fn json_utf8(mut respuesta: Response) -> Response {
     let es_json = respuesta
         .headers()
         .get(CONTENT_TYPE)
-        .is_some_and(|v| v.as_bytes() == b"application/json");
+        .is_some_and(|v| v.as_bytes() == b"application/json")
+        && respuesta.extensions().get::<JsonSinCharset>().is_none();
     if es_json {
         respuesta.headers_mut().insert(
             CONTENT_TYPE,

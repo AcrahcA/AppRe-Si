@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 
+use crate::models::panel::EntregaDelPanel;
 use crate::models::{Entrega, EstadoEntrega};
 
 /// Consulta de entregas con la ubicación del tacho del canje, más la condición `$donde`. Es una macro
@@ -234,4 +235,130 @@ pub async fn canjear(
     .execute(conn)
     .await
     .map(|r| r.rows_affected())
+}
+
+// ---------- auditoría del panel de administración ----------
+
+/// Filtros de la auditoría: escuela y estado (cada uno opcional).
+pub struct FiltroAuditoria<'a> {
+    pub escuela_id: Option<i32>,
+    pub estado: Option<&'a str>,
+}
+
+/// Una página (50) de la auditoría, de la más nueva a la más vieja, con la condición `$donde` sobre `e`.
+/// Copia la forma de la consulta de EF en C# (primero la página, después el alumno y el tacho).
+macro_rules! pagina_de_auditoria {
+    ($donde:literal, $desde:literal) => {
+        concat!(
+            r#"SELECT e0."Id", e0."FechaHora", e0."Estado", e0."MaterialDetectado", e0."ConfianzaIA",
+                      e0."MotivoRechazo", e0."FotoPath", e1."NombreCompleto" AS "Estudiante",
+                      e1."Username" AS "Usuario",
+                      t."Ubicacion" AS "Tacho",
+                      e0."MetodoValidacion", e0."FechaCanje", e0."XpOtorgada"
+               FROM (
+                   SELECT e."Id", e."ConfianzaIA", e."EscuelaId", e."Estado", e."EstudianteId",
+                          e."ExpiraEn", e."FechaCanje", e."FechaHora", e."FotoPath",
+                          e."MaterialDetectado", e."MetodoValidacion", e."MotivoRechazo",
+                          e."RecreoId", e."TachoId", e."XpOtorgada"
+                   FROM "Entregas" AS e"#,
+            $donde,
+            r#"
+                   ORDER BY e."FechaHora" DESC
+                   LIMIT 50 OFFSET "#,
+            $desde,
+            r#"
+               ) AS e0
+               INNER JOIN "Estudiantes" AS e1 ON e0."EstudianteId" = e1."Id"
+               LEFT JOIN "Tachos" AS t ON e0."TachoId" = t."Id"
+               ORDER BY e0."FechaHora" DESC"#
+        )
+    };
+}
+
+macro_rules! cuenta_de_auditoria {
+    ($donde:literal) => {
+        concat!(r#"SELECT count(*)::int FROM "Entregas" AS e"#, $donde)
+    };
+}
+
+/// Cuántas entregas pasan los filtros.
+pub async fn contar_auditoria(pool: &PgPool, f: &FiltroAuditoria<'_>) -> Result<i32, sqlx::Error> {
+    match (f.escuela_id, f.estado) {
+        (None, None) => {
+            sqlx::query_scalar(cuenta_de_auditoria!(""))
+                .fetch_one(pool)
+                .await
+        }
+        (Some(id), None) => {
+            sqlx::query_scalar(cuenta_de_auditoria!(r#" WHERE e."EscuelaId" = $1"#))
+                .bind(id)
+                .fetch_one(pool)
+                .await
+        }
+        (None, Some(estado)) => {
+            sqlx::query_scalar(cuenta_de_auditoria!(r#" WHERE e."Estado" = $1"#))
+                .bind(estado)
+                .fetch_one(pool)
+                .await
+        }
+        (Some(id), Some(estado)) => {
+            sqlx::query_scalar(cuenta_de_auditoria!(
+                r#" WHERE e."EscuelaId" = $1 AND e."Estado" = $2"#
+            ))
+            .bind(id)
+            .bind(estado)
+            .fetch_one(pool)
+            .await
+        }
+    }
+}
+
+/// Las 50 entregas desde la posición `desde` (puede ser negativa: PostgreSQL da error, como en C#).
+pub async fn pagina_de_auditoria(
+    pool: &PgPool,
+    f: &FiltroAuditoria<'_>,
+    desde: i32,
+) -> Result<Vec<EntregaDelPanel>, sqlx::Error> {
+    match (f.escuela_id, f.estado) {
+        (None, None) => {
+            sqlx::query_as(pagina_de_auditoria!("", "$1"))
+                .bind(desde)
+                .fetch_all(pool)
+                .await
+        }
+        (Some(id), None) => {
+            sqlx::query_as(pagina_de_auditoria!(
+                r#"
+                   WHERE e."EscuelaId" = $1"#,
+                "$2"
+            ))
+            .bind(id)
+            .bind(desde)
+            .fetch_all(pool)
+            .await
+        }
+        (None, Some(estado)) => {
+            sqlx::query_as(pagina_de_auditoria!(
+                r#"
+                   WHERE e."Estado" = $1"#,
+                "$2"
+            ))
+            .bind(estado)
+            .bind(desde)
+            .fetch_all(pool)
+            .await
+        }
+        (Some(id), Some(estado)) => {
+            sqlx::query_as(pagina_de_auditoria!(
+                r#"
+                   WHERE e."EscuelaId" = $1 AND e."Estado" = $2"#,
+                "$3"
+            ))
+            .bind(id)
+            .bind(estado)
+            .bind(desde)
+            .fetch_all(pool)
+            .await
+        }
+    }
 }

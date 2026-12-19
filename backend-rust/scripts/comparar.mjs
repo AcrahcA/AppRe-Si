@@ -13,6 +13,8 @@
 //   COMPARAR_DB        (resi_ef_copia) base: resi_ef_copia, resi_ef_ref o resi_pruebas
 //   COMPARAR_PSQL      ruta a psql si no está en el PATH ni en C:\Program Files\PostgreSQL\*\bin
 //   COMPARAR_RUST_EXE  binario de Rust a usar (por defecto backend-rust/target/debug/resi-api)
+//   COMPARAR_SOLO=5    después de registrar a los alumnos, corre sólo las pruebas de la Etapa 5
+//   COMPARAR_SQL=1     la API de C# anota en su api.log el SQL que arma EF (para copiar la forma de las consultas)
 //
 // Seguridad: se niega a correr contra un host que no sea local o contra otra base. Cada API arranca en una
 // carpeta propia con un .env vacío (la de C# busca un .env hacia arriba y encontraría el de la raíz, que es
@@ -129,12 +131,12 @@ function entornoComun(puerto, carpeta) {
   });
 }
 
-function arrancar(nombre, comando, args, puerto) {
+function arrancar(nombre, comando, args, puerto, extra = {}) {
   const carpeta = join(CARPETA, nombre);
   mkdirSync(join(carpeta, 'uploads'), { recursive: true });
   writeFileSync(join(carpeta, '.env'), '# vacío a propósito: corta la búsqueda de .env hacia arriba\n');
   const log = openSync(join(carpeta, 'api.log'), 'w');
-  const p = spawn(comando, args, { cwd: carpeta, env: entornoComun(puerto, carpeta), stdio: ['ignore', log, log] });
+  const p = spawn(comando, args, { cwd: carpeta, env: { ...entornoComun(puerto, carpeta), ...extra }, stdio: ['ignore', log, log] });
   p.nombre = nombre;
   p.log = join(carpeta, 'api.log');
   procesos.push(p);
@@ -318,6 +320,9 @@ const resultados = [];
 
 /** Diferencia aceptada en Etapa 1: la cabecera `Allow` de un 405. */
 const CON_HEAD = 'Axum agrega HEAD a toda ruta GET (Allow: GET,HEAD); ASP.NET no';
+/** Diferencia aceptada en Etapa 2: el mensaje de un cuerpo que no se puede leer como JSON. */
+const CUERPO_ILEGIBLE =
+  'cuerpo que no se puede leer como JSON: ASP.NET da el mensaje de System.Text.Json y agrega "req"; Rust da un mensaje propio en "$"';
 
 /**
  * Manda el mismo pedido a las dos APIs y compara.
@@ -458,8 +463,8 @@ function prepararAlumnos(ana, beto) {
 function limpiarDatos() {
   // Los mensajes no tienen clave foránea hacia los grupos: se borran antes que ellos.
   sql(`
-    DELETE FROM "Mensajes" WHERE "GrupoId" IN (SELECT "Id" FROM "Grupos" WHERE "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %'));
-    DELETE FROM "Grupos" WHERE "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %');
+    DELETE FROM "Mensajes" WHERE "GrupoId" IN (SELECT "Id" FROM "Grupos" WHERE "Nombre" LIKE '${MARCA}%' OR "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %'));
+    DELETE FROM "Grupos" WHERE "Nombre" LIKE '${MARCA}%' OR "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %');
     DELETE FROM "Entregas" WHERE "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %')
        OR "EstudianteId" IN (SELECT "Id" FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%');
     DELETE FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%' OR "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %');
@@ -496,6 +501,10 @@ async function pruebas(ids) {
     alumnos[nombre] = { id: r.json.usuario.id, cs: `Bearer ${r.json.token}`, rs: `Bearer ${l.json.token}` };
   }
   prepararAlumnos(alumnos.ana.id, alumnos.beto.id);
+  if (env.COMPARAR_SOLO === '5') {
+    await etapa5(ids, alumnos);
+    return undefined;
+  }
 
   console.log('\n— registro que no pasa la validación (no crea alumnos)');
   // Cada caso tiene algo inválido: si un campo se lee mal, la diferencia se ve en los errores.
@@ -559,8 +568,6 @@ async function pruebas(ids) {
 
   console.log('\n— tema y push token');
   const tema = (cuerpo, cabeceras) => con('ana', { metodo: 'PUT', ruta: '/api/me/tema', cuerpo, cabeceras });
-  const CUERPO_ILEGIBLE =
-    'cuerpo que no se puede leer como JSON: ASP.NET da el mensaje de System.Text.Json y agrega "req"; Rust da un mensaje propio en "$"';
   for (const [nombre, cuerpo, conocida] of [
     ['tema "azul"', { tema: 'azul' }],
     ['tema "Oscuro" (mayúscula)', { tema: 'Oscuro' }],
@@ -612,6 +619,7 @@ async function pruebas(ids) {
 
   await etapa3(ids, alumnos, admin, CUERPO_ILEGIBLE);
   await etapa4(ids, alumnos, admin, CUERPO_ILEGIBLE);
+  await etapa5(ids, alumnos);
 
   console.log('\n— límites');
   // En ASP.NET la autorización corre antes que el limitador: sin sesión es siempre 401, nunca 429.
@@ -1318,6 +1326,634 @@ async function etapa4(ids, alumnos, admin, CUERPO_ILEGIBLE) {
   }
 }
 
+// ---------- Etapa 5: panel de administración ----------
+
+const HORA_SIN_ZONA = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,7})?$/; // DateTime "Unspecified" de .NET
+const TURNO_INDEFINIDO =
+  'turno o modalidad de recreo con un número que no es de la enumeración (5, 7, "-1"): ASP.NET responde 200 y guarda el número como texto en Recreos; Rust lo rechaza con 400 y no crea el recreo';
+const CODIGOS_AL_AZAR = [
+  [/^NFC-[0-9A-F]{24}$/, '(código NFC al azar)'],
+  [/^RESI-TACHO-[0-9A-F]{24}$/, '(código QR al azar)'],
+];
+
+/** Las 26 rutas del panel (con id 0 donde va un número). */
+const RUTAS_PANEL = [
+  ['GET', '/api/admin/estadisticas'],
+  ['GET', '/api/admin/escuelas'],
+  ['POST', '/api/admin/escuelas'],
+  ['GET', '/api/admin/escuelas/0'],
+  ['PUT', '/api/admin/escuelas/0'],
+  ['DELETE', '/api/admin/escuelas/0'],
+  ['POST', '/api/admin/escuelas/0/cursos'],
+  ['DELETE', '/api/admin/cursos/0'],
+  ['POST', '/api/admin/escuelas/0/recreos'],
+  ['PUT', '/api/admin/recreos/0'],
+  ['DELETE', '/api/admin/recreos/0'],
+  ['GET', '/api/admin/tachos'],
+  ['POST', '/api/admin/tachos'],
+  ['PUT', '/api/admin/tachos/0'],
+  ['POST', '/api/admin/tachos/0/regenerar'],
+  ['DELETE', '/api/admin/tachos/0'],
+  ['GET', '/api/admin/estudiantes'],
+  ['PUT', '/api/admin/estudiantes/0/activo'],
+  ['PUT', '/api/admin/estudiantes/0/password'],
+  ['GET', '/api/admin/entregas'],
+  ['GET', '/api/admin/avatares'],
+  ['POST', '/api/admin/avatares'],
+  ['PUT', '/api/admin/avatares/0'],
+  ['GET', '/api/admin/grupos'],
+  ['DELETE', '/api/admin/grupos/0'],
+  ['GET', '/api/admin/hora-servidor'],
+];
+
+let adminesFirmados = 0;
+/** Un administrador distinto en cada pedido: el límite general (120 por minuto) cuenta por usuario. */
+function tokenAdmin() {
+  adminesFirmados += 1;
+  return `Bearer ${firmarJwt(900_000 + adminesFirmados, `${MARCA}_admin`, 'Admin')}`;
+}
+
+/**
+ * Como ajustarGemelos y además: los códigos al azar (NFC-…, RESI-TACHO-…) se comparan por su forma, y los
+ * textos propios de cada gemelo (terminan en -cs y -rs) se comparan sin ese final.
+ */
+function ajustarPanel(pares = {}) {
+  const gemelos = ajustarGemelos(pares);
+  return (a, b) => {
+    const andar = (x, y) => {
+      if (!x || !y || typeof x !== 'object' || typeof y !== 'object') return;
+      for (const k of Object.keys(x)) {
+        if (!(k in y)) continue;
+        const [u, v] = [x[k], y[k]];
+        if (typeof u !== 'string' || typeof v !== 'string') {
+          andar(u, v);
+          continue;
+        }
+        const azar = CODIGOS_AL_AZAR.find(([forma]) => forma.test(u) && forma.test(v));
+        if (azar) x[k] = y[k] = azar[1];
+        else if (u.endsWith('-cs') && v.endsWith('-rs') && u.slice(0, -3) === v.slice(0, -3)) x[k] = y[k] = `${u.slice(0, -3)}-(gemelo)`;
+      }
+    };
+    andar(a, b);
+    return gemelos(a, b);
+  };
+}
+
+/** La hora del servidor cambia entre un pedido y otro: se comparan el formato y la cercanía. */
+function ajustarHora(a, b) {
+  const problemas = [];
+  for (const [campo, forma, zona] of [['utc', FORMATO_UTC, ''], ['local', HORA_SIN_ZONA, 'Z']]) {
+    for (const [quien, v] of [['C#', a[campo]], ['Rust', b[campo]]]) if (!forma.test(v)) problemas.push(`${campo} de ${quien} con otro formato: ${v}`);
+    const segundos = Math.abs(new Date(a[campo] + zona) - new Date(b[campo] + zona)) / 1000;
+    if (!(segundos < 10)) problemas.push(`${campo} difiere ${segundos} s`);
+  }
+  const desfase = (r) => Math.round((new Date(r.local + 'Z') - new Date(r.utc)) / 60_000);
+  if (desfase(a) !== desfase(b)) problemas.push(`local - utc: C#=${desfase(a)} min Rust=${desfase(b)} min`);
+  a.utc = b.utc = a.local = b.local = '(hora)';
+  return problemas;
+}
+
+/** Un código de tacho para comparar gemelos: los al azar por su forma, los propios sin el -cs/-rs. */
+const codigoTacho = (col) => `CASE WHEN ${col} ~ '^(NFC|RESI-TACHO)-[0-9A-F]{24}$' THEN '(al azar)' ELSE regexp_replace(${col}, '-(cs|rs)$', '') END`;
+
+/** Estado de una escuela en la base (datos, cursos, recreos y tachos, sin ids), para comparar gemelas. */
+function estadoEscuela(id) {
+  return sql(`
+    SELECT e."Nombre" || ';' || e."Direccion" || ';' || e."Activa" || ';' ||
+           coalesce((SELECT string_agg(c."Nombre", ',' ORDER BY c."Id") FROM "Cursos" c WHERE c."EscuelaId" = e."Id"), '') || ';' ||
+           coalesce((SELECT string_agg(concat_ws('|', r."Nombre", r."Turno", r."Modalidad", r."HoraInicio", r."HoraFin", r."DiasSemana", r."Activo"), ',' ORDER BY r."Id")
+                     FROM "Recreos" r WHERE r."EscuelaId" = e."Id"), '') || ';' ||
+           coalesce((SELECT string_agg(concat_ws('|', t."Ubicacion", ${codigoTacho('t."NfcToken"')}, ${codigoTacho('t."QrCodigo"')}, t."Activo"), ',' ORDER BY t."Id")
+                     FROM "Tachos" t WHERE t."EscuelaId" = e."Id"), '')
+    FROM "Escuelas" e WHERE e."Id" = ${id};`);
+}
+
+function estadoAvatar(id) {
+  return sql(`SELECT concat_ws(';', "Nombre", "Clase", "Descripcion", "Clave", "NombresEtapas"::text, "CostoDesbloqueo", "Activo") FROM "Avatares" WHERE "Id" = ${id};`);
+}
+
+async function etapa5(ids, alumnos) {
+  const { escuela, curso, avatar } = ids;
+  const allow = { allow: CON_HEAD };
+  /** El pedido (objeto o función de la API) con un token de administrador nuevo. */
+  const adm = (pedido) => (api) => {
+    const p = typeof pedido === 'function' ? pedido(api) : pedido;
+    return { ...p, cabeceras: { ...p.cabeceras, authorization: tokenAdmin() } };
+  };
+  const delAlumno = (pedido) => (api) => ({ ...pedido, cabeceras: { ...pedido.cabeceras, authorization: alumnos.ana[api] } });
+  const sinBearer = (token) => token.replace(/^Bearer /, '');
+
+  console.log('\n— /api/admin sin sesión o con otro rol');
+  for (const [metodo, ruta] of RUTAS_PANEL) {
+    const cuerpo = ['POST', 'PUT'].includes(metodo) ? {} : undefined;
+    await comparar(`${metodo} ${ruta} sin token`, { pedido: { metodo, ruta, cuerpo }, esperado: 401 });
+    await comparar(`${metodo} ${ruta} token de alumno`, { pedido: delAlumno({ metodo, ruta, cuerpo }), esperado: 403 });
+    await comparar(`${metodo} ${ruta} alumno en la cookie (sin cabecera anti-CSRF)`, {
+      pedido: (api) => ({ metodo, ruta, cuerpo, cabeceras: { cookie: `resi_admin=${sinBearer(alumnos.ana[api])}` } }),
+      esperado: 403,
+    });
+  }
+
+  console.log('\n— orden del ruteo frente a la autenticación (sin token)');
+  for (const [metodo, ruta, esperado] of [
+    ['GET', '/api/admin/escuelas/abc', 404],
+    ['GET', '/api/admin/escuelas/1.5', 404],
+    ['GET', '/api/admin/escuelas/99999999999', 404],
+    ['GET', '/api/admin/escuelas/-1', 401],
+    ['POST', '/api/admin/escuelas/1', 405],
+    ['PATCH', '/api/admin/escuelas/1', 405],
+    ['DELETE', '/api/admin/escuelas', 405],
+    ['GET', '/api/admin/escuelas/abc/cursos', 405],
+    ['POST', '/api/admin/escuelas/abc/cursos', 404],
+    ['GET', '/api/admin/cursos/1', 405],
+    ['DELETE', '/api/admin/cursos/abc', 404],
+    ['GET', '/api/admin/escuelas/1/recreos', 405],
+    ['GET', '/api/admin/recreos/1', 405],
+    ['PUT', '/api/admin/recreos/x', 404],
+    ['DELETE', '/api/admin/tachos', 405],
+    ['GET', '/api/admin/tachos/1', 405],
+    ['GET', '/api/admin/tachos/1/regenerar', 405],
+    ['POST', '/api/admin/tachos/abc/regenerar', 404],
+    ['POST', '/api/admin/estudiantes', 405],
+    ['GET', '/api/admin/estudiantes/1/activo', 405],
+    ['PUT', '/api/admin/estudiantes/abc/activo', 404],
+    ['PUT', '/api/admin/estudiantes/1.0/password', 404],
+    ['POST', '/api/admin/entregas', 405],
+    ['DELETE', '/api/admin/avatares', 405],
+    ['GET', '/api/admin/avatares/1', 405],
+    ['PUT', '/api/admin/avatares/abc', 404],
+    ['POST', '/api/admin/grupos', 405],
+    ['GET', '/api/admin/grupos/1', 405],
+    ['DELETE', '/api/admin/grupos/99999999999', 404],
+    ['POST', '/api/admin/hora-servidor', 405],
+    ['GET', '/api/admin', 404],
+    ['GET', '/api/admin/no-existe', 404],
+  ]) {
+    await comparar(`${metodo} ${ruta} sin token`, { pedido: { metodo, ruta }, esperado, cabecerasConocidas: allow });
+  }
+  const textoPlano = { 'content-type': 'text/plain' };
+  await comparar('POST /api/admin/escuelas text/plain sin token (401 antes que el 415)', { pedido: { metodo: 'POST', ruta: '/api/admin/escuelas', cuerpo: '{}', cabeceras: textoPlano }, esperado: 401 });
+  await comparar('POST /api/admin/escuelas text/plain (415)', { pedido: adm({ metodo: 'POST', ruta: '/api/admin/escuelas', cuerpo: '{}', cabeceras: textoPlano }), esperado: 415 });
+  await comparar('POST /api/admin/escuelas sin cuerpo ni Content-Type (415)', { pedido: adm({ metodo: 'POST', ruta: '/api/admin/escuelas' }), esperado: 415 });
+  await comparar('PUT /api/admin/escuelas/0 text/plain (415 antes que el 404)', { pedido: adm({ metodo: 'PUT', ruta: '/api/admin/escuelas/0', cuerpo: '{}', cabeceras: textoPlano }), esperado: 415 });
+  await comparar('PUT /api/admin/estudiantes/0/activo con un cuerpo cualquiera (no lee el cuerpo)', { pedido: adm({ metodo: 'PUT', ruta: '/api/admin/estudiantes/0/activo?valor=true', cuerpo: '{ roto', cabeceras: textoPlano }), esperado: 404 });
+
+  console.log('\n— sesión del panel en la cookie y control anti-CSRF');
+  const conCookie = (pedido, nombre = 'resi_admin', extra = {}) => () => ({ ...pedido, cabeceras: { cookie: `${nombre}=${sinBearer(tokenAdmin())}`, ...extra } });
+  const avataresPanel = { ruta: '/api/admin/avatares' };
+  await comparar('GET /api/admin/avatares con la cookie resi_admin', { pedido: conCookie(avataresPanel), esperado: 200 });
+  await comparar('GET /api/admin/avatares con la cookie __Host-resi_admin (por http)', { pedido: conCookie(avataresPanel, '__Host-resi_admin'), esperado: 200 });
+  await comparar('GET /api/admin/avatares con las dos cookies (gana __Host-, que es de alumno)', {
+    pedido: (api) => ({ ...avataresPanel, cabeceras: { cookie: `resi_admin=${sinBearer(tokenAdmin())}; __Host-resi_admin=${sinBearer(alumnos.ana[api])}` } }),
+    esperado: 403,
+  });
+  await comparar('GET /api/admin/avatares con una cookie de token falso', { pedido: { ...avataresPanel, cabeceras: { cookie: 'resi_admin=x.y.z' } }, esperado: 401 });
+  await comparar('GET /api/admin/avatares con la cookie y "Authorization: Basic" (no se usa la cookie)', {
+    pedido: () => ({ ...avataresPanel, cabeceras: { cookie: `resi_admin=${sinBearer(tokenAdmin())}`, authorization: 'Basic eDp5' } }),
+    esperado: 401,
+  });
+  const borrarRecreo0 = { metodo: 'DELETE', ruta: '/api/admin/recreos/0' };
+  await comparar('DELETE con la cookie sin cabecera anti-CSRF', { pedido: conCookie(borrarRecreo0), esperado: 403 });
+  await comparar('DELETE con la cookie y X-ReSi-Csrf: 1', { pedido: conCookie(borrarRecreo0, 'resi_admin', { 'x-resi-csrf': '1' }), esperado: 404 });
+  await comparar('DELETE con la cookie y X-ReSi-Csrf: 0', { pedido: conCookie(borrarRecreo0, 'resi_admin', { 'x-resi-csrf': '0' }), esperado: 403 });
+  await comparar('DELETE con la cookie vacía (resi_admin=)', { pedido: { ...borrarRecreo0, cabeceras: { cookie: 'resi_admin=' } } });
+  await comparar('DELETE con Bearer de admin y cookie de alumno, sin cabecera (vale el Bearer)', {
+    pedido: (api) => ({ ...borrarRecreo0, cabeceras: { authorization: tokenAdmin(), cookie: `resi_admin=${sinBearer(alumnos.ana[api])}` } }),
+    esperado: 404,
+  });
+  await comparar('DELETE con una cookie de otro nombre', { pedido: () => ({ ...borrarRecreo0, cabeceras: { cookie: `otra=${sinBearer(tokenAdmin())}` } }), esperado: 401 });
+  await comparar('PUT /api/admin/estudiantes/0/activo con la cookie y la cabecera', { pedido: conCookie({ metodo: 'PUT', ruta: '/api/admin/estudiantes/0/activo?valor=true' }, 'resi_admin', { 'x-resi-csrf': '1' }), esperado: 404 });
+
+  // ---------- datos para las listas ----------
+  const panel = Number(sql(`INSERT INTO "Escuelas" ("Nombre", "Direccion", "Activa", "CreadaEn") VALUES ('${MARCA} Panel', 'Calle 5', TRUE, now()) RETURNING "Id";`));
+  const cursoPanel = Number(sql(`
+    INSERT INTO "Cursos" ("EscuelaId", "Nombre") SELECT ${panel}, c FROM unnest(ARRAY['b', 'B', 'á', 'a', 'Ñ', 'n', '10°', '2°', 'Z', 'é']) c;
+    SELECT "Id" FROM "Cursos" WHERE "EscuelaId" = ${panel} AND "Nombre" = 'Z';`));
+  sql(`
+    INSERT INTO "Recreos" ("EscuelaId", "Nombre", "Turno", "Modalidad", "HoraInicio", "HoraFin", "DiasSemana", "Activo") VALUES
+      (${panel}, 'Tarde 2', 'Tarde', 'Normal', '15:00', '15:10', ARRAY[1], TRUE),
+      (${panel}, 'Mañana igual 1', 'Manana', 'Normal', '10:00', '10:10', ARRAY[1,2], TRUE),
+      (${panel}, 'Mañana temprano', 'Manana', 'Taller', '08:00:30.25', '08:10', ARRAY[]::integer[], FALSE),
+      (${panel}, 'Mañana igual 2', 'Manana', 'Normal', '10:00', '10:20', ARRAY[3], TRUE),
+      (${panel}, 'Tarde 1', 'Tarde', 'Normal', '13:00', '13:10', ARRAY[0,6], TRUE);
+    INSERT INTO "Tachos" ("EscuelaId", "Ubicacion", "NfcToken", "QrCodigo", "Activo") VALUES
+      (${panel}, 'patio', 'P1${MARCA}', 'QR-P1-${MARCA}', TRUE),
+      (${panel}, 'Patio', 'P2${MARCA}', 'QR-P2-${MARCA}', TRUE),
+      (${panel}, 'Árbol', 'P3${MARCA}', 'QR-P3-${MARCA}', FALSE),
+      (${panel}, 'aula', 'P4${MARCA}', 'QR-P4-${MARCA}', TRUE),
+      (${panel}, 'Aula', 'P5${MARCA}', 'QR-P5-${MARCA}', TRUE);`);
+  const [tachoPatio, tachoArbol] = sql(`SELECT string_agg("Id"::text, '|' ORDER BY "NfcToken") FROM "Tachos" WHERE "NfcToken" IN ('P2${MARCA}', 'P3${MARCA}');`).split('|').map(Number);
+  const p = {};
+  for (const [clave, nombre] of [['barra', 'Con\\Barra Prueba'], ['cien', 'Cien% Prueba'], ['guion', 'Guion_Bajo Prueba'], ['nandu', 'Ñandú Prueba'], ['nandu2', 'nandu prueba'], ['igual1', 'Mismo Nombre'], ['igual2', 'Mismo Nombre']]) {
+    p[clave] = crearAlumno(`p${clave}`, panel, cursoPanel, avatar, { nombreCompleto: nombre });
+  }
+  sql(`
+    INSERT INTO "Entregas" ("EstudianteId", "EscuelaId", "TachoId", "FechaHora", "Estado", "MaterialDetectado", "ConfianzaIA", "MotivoRechazo",
+                            "FotoPath", "MetodoValidacion", "FechaCanje", "XpOtorgada") VALUES
+      (${p.barra.id}, ${panel}, ${tachoPatio}, now() - interval '2 days', 'Canjeado', 'Vidrio', 0.1, NULL, '/uploads/entregas/a.jpg', 'NFC', now() - interval '2 days', 50),
+      (${p.cien.id}, ${panel}, ${tachoPatio}, now() - interval '3 days', 'Canjeado', 'Vidrio', 1e-7, NULL, NULL, 'QR', now() - interval '3 days', 50),
+      (${p.cien.id}, ${panel}, NULL, now() - interval '4 days', 'Canjeado', 'Cartón', 0.123456789012345678, NULL, NULL, NULL, now() - interval '4 days', 50),
+      (${p.guion.id}, ${panel}, NULL, now() - interval '5 days', 'EnAnalisis', NULL, NULL, NULL, NULL, NULL, NULL, 0),
+      (${p.guion.id}, ${panel}, ${tachoArbol}, now() - interval '6 days', 'Rechazado', 'Papel', 2.5, 'No se ve', NULL, NULL, NULL, 0);
+    -- 60 entregas más, de a dos con la misma fecha: empates en el orden y en el corte de cada página
+    INSERT INTO "Entregas" ("EstudianteId", "EscuelaId", "FechaHora", "Estado", "MotivoRechazo", "XpOtorgada")
+    SELECT ${p.nandu.id}, ${panel}, date_trunc('second', now()) - (g / 2) * interval '1 hour', 'Rechazado', 'empate ' || g, 0 FROM generate_series(1, 60) g;
+    INSERT INTO "Grupos" ("EscuelaId", "Nombre", "Descripcion", "Imagen", "CreadorId", "MiembrosPuedenEditar", "CreadoEn") VALUES
+      (${panel}, '${MARCA} Panel club', 'Con mensajes', '/uploads/grupos/x.jpg', ${p.barra.id}, FALSE, date_trunc('second', now()) - interval '1 hour'),
+      (0, '${MARCA} Huérfano', '', NULL, ${p.barra.id}, TRUE, date_trunc('second', now()) - interval '1 hour');
+    INSERT INTO "GrupoMiembros" ("GrupoId", "EstudianteId", "Rol", "UnidoEn")
+    SELECT g."Id", s, CASE WHEN s = ${p.barra.id} THEN 'Creador' ELSE 'Miembro' END, now() FROM "Grupos" g, unnest(ARRAY[${p.barra.id}, ${p.cien.id}]) s
+    WHERE g."Nombre" = '${MARCA} Panel club';
+    INSERT INTO "Mensajes" ("GrupoId", "AutorId", "Texto", "EnviadoEn")
+    SELECT g."Id", ${p.barra.id}, 'hola ' || n || ' ${MARCA}', now() FROM "Grupos" g, generate_series(1, 3) n WHERE g."Nombre" = '${MARCA} Panel club';`);
+
+  console.log('\n— estadísticas y listas');
+  const nombreRuta = (ruta) => ruta.replace(new RegExp(`\\b${panel}\\b`, 'g'), '{panel}').replace(new RegExp(`\\b${escuela}\\b`, 'g'), '{escuela}');
+  const leer = (ruta, opciones = {}) => comparar(`GET ${nombreRuta(ruta)}`, { pedido: adm({ ruta }), esperado: 200, ...opciones });
+  await leer('/api/admin/estadisticas');
+  await leer('/api/admin/escuelas');
+  await leer(`/api/admin/escuelas/${panel}`);
+  await leer(`/api/admin/escuelas/${escuela}`);
+  await leer('/api/admin/escuelas/0', { esperado: 404 });
+  await leer('/api/admin/escuelas/-1', { esperado: 404 });
+  for (const query of ['', `?escuelaId=${panel}`, '?escuelaId=', '?escuelaId=%20', `?escuelaId=0x${panel.toString(16)}`, `?escuelaId=%20${panel}%20`, '?escuelaId=0', `?EscuelaId=${panel}`, `?escuelaId=${panel}&escuelaId=abc`]) {
+    await leer(`/api/admin/tachos${query}`);
+  }
+  for (const query of ['?escuelaId=abc', '?escuelaId=1.5', '?escuelaId=99999999999', `?escuelaId=abc&escuelaId=${panel}`]) {
+    await leer(`/api/admin/tachos${query}`, { esperado: 400 });
+  }
+  for (const query of [
+    '',
+    `?escuelaId=${panel}`,
+    '?buscar=prueba',
+    '?buscar=PRUEBA',
+    '?buscar=%5C',
+    '?buscar=%25',
+    '?buscar=_',
+    '?buscar=%C3%B1and%C3%BA',
+    `?buscar=%20%20${MARCA}_pi%20`,
+    '?buscar=%20',
+    '?buscar=',
+    `?escuelaId=${panel}&buscar=mismo`,
+    '?buscar=mismo&buscar=prueba',
+    '?buscar=nadie-se-llama-asi',
+  ]) {
+    await leer(`/api/admin/estudiantes${query}`);
+  }
+  await leer('/api/admin/estudiantes?escuelaId=x&buscar=y', { esperado: 400 });
+  for (const query of [
+    '',
+    '?pagina=2',
+    '?pagina=3',
+    '?pagina=0',
+    '?pagina=-3',
+    '?pagina=999',
+    '?pagina=%2B2',
+    '?pagina=0x2',
+    '?pagina=2&pagina=abc',
+    `?escuelaId=${panel}`,
+    `?escuelaId=${panel}&pagina=2`,
+    '?estado=Canjeado',
+    '?estado=canjeado',
+    '?estado=2',
+    '?estado=EnAnalisis',
+    '?estado=',
+    `?estado=Rechazado&escuelaId=${panel}&pagina=2`,
+  ]) {
+    await leer(`/api/admin/entregas${query}`);
+  }
+  for (const query of ['?pagina=', '?pagina=%20', '?pagina=abc', '?pagina=1.5', '?pagina=abc&pagina=2', '?pagina=99999999999', '?estado=x', '?estado=7', '?escuelaId=a&estado=x&pagina=b']) {
+    await leer(`/api/admin/entregas${query}`, { esperado: 400 });
+  }
+  await leer('/api/admin/entregas?pagina=2147483647', { esperado: 500, conocida: CUERPO_INTERNO });
+  await leer('/api/admin/avatares');
+  await leer('/api/admin/grupos');
+  await leer('/api/admin/hora-servidor', { ajustar: ajustarHora });
+
+  // ---------- escuelas ----------
+  const pares = { id: [], escuelaId: [] };
+  const ajustar = ajustarPanel(pares);
+  /** ajustar que guarda en `destino` el id que devolvió cada API (y lo suma a los pares). */
+  const guardarId = (destino, como) => (a, b) => {
+    if (typeof a.id === 'number' && typeof b.id === 'number') {
+      Object.assign(destino, { cs: a.id, rs: b.id });
+      pares.id.push({ cs: a.id, rs: b.id, como });
+    }
+    return ajustar(a, b);
+  };
+  const gemelas = (nombre, a, b) => verificar(nombre, a === b, `C#=${a}\n      Rust=${b}`);
+
+  console.log('\n— escuelas');
+  const crearEscuela = (cuerpo) => adm({ metodo: 'POST', ruta: '/api/admin/escuelas', cuerpo });
+  for (const [nombre, cuerpo, conocida] of [
+    ['{}', {}],
+    ['nombre vacío y sin dirección', { nombre: '' }],
+    ['nombre con espacios y dirección null', { nombre: '   ', direccion: null }],
+    ['nombre de 201 y dirección de 301', { nombre: 'x'.repeat(201), direccion: 'y'.repeat(301) }],
+    ['sin dirección', { nombre: `${MARCA} Sin dirección` }],
+    ['en PascalCase con dirección de 301', { Nombre: `${MARCA} X`, Direccion: 'y'.repeat(301) }],
+    ['nombre numérico', { nombre: 5, direccion: '' }, CUERPO_ILEGIBLE],
+    ['activa null', { nombre: `${MARCA} X`, direccion: '', activa: null }, CUERPO_ILEGIBLE],
+    ['activa "true" (texto)', { nombre: `${MARCA} X`, direccion: '', activa: 'true' }, CUERPO_ILEGIBLE],
+    ['JSON roto', '{ roto', CUERPO_ILEGIBLE],
+    ['cuerpo vacío', '', CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST /api/admin/escuelas ${nombre}`, { pedido: crearEscuela(cuerpo), esperado: 400, conocida });
+  }
+  const esc = {};
+  const escVacia = {};
+  await comparar('POST /api/admin/escuelas (con espacios, inactiva)', {
+    pedido: crearEscuela({ nombre: `  ${MARCA} Gemela  `, direccion: '  Calle 7  ', activa: false }),
+    esperado: 200,
+    ajustar: guardarId(esc, '(escuela gemela)'),
+  });
+  await comparar('POST /api/admin/escuelas (dirección vacía, activa por defecto)', {
+    pedido: crearEscuela({ nombre: `${MARCA} Vacía`, direccion: '' }),
+    esperado: 200,
+    ajustar: guardarId(escVacia, '(escuela vacía)'),
+  });
+  pares.escuelaId.push({ ...esc, como: '(escuela gemela)' });
+  const creadas = sql(`SELECT bool_and(abs(extract(epoch FROM now() - "CreadaEn")) < 60) FROM "Escuelas" WHERE "Id" IN (${esc.cs}, ${esc.rs}, ${escVacia.cs}, ${escVacia.rs});`);
+  verificar('escuelas: CreadaEn es la hora del alta en las dos', creadas === 't', creadas);
+  gemelas('escuelas: las creadas quedan iguales en la base', estadoEscuela(esc.cs), estadoEscuela(esc.rs));
+  gemelas('escuelas: las creadas sin dirección quedan iguales en la base', estadoEscuela(escVacia.cs), estadoEscuela(escVacia.rs));
+
+  const editarEscuela = (cuerpo, destino = esc) => adm((api) => ({ metodo: 'PUT', ruta: `/api/admin/escuelas/${destino[api] ?? destino}`, cuerpo }));
+  await comparar('PUT /api/admin/escuelas/{id} (activa, dirección con espacios)', { pedido: editarEscuela({ nombre: ` ${MARCA} Gemela editada `, direccion: '   ', activa: true }), esperado: 204 });
+  await comparar('PUT /api/admin/escuelas/{id} nombre vacío', { pedido: editarEscuela({ nombre: '', direccion: '' }), esperado: 400 });
+  await comparar('PUT /api/admin/escuelas/0', { pedido: editarEscuela({ nombre: `${MARCA} X`, direccion: '' }, 0), esperado: 404 });
+  await comparar('PUT /api/admin/escuelas/0 {} (la validación antes que el 404)', { pedido: editarEscuela({}, 0), esperado: 400 });
+  gemelas('escuelas: las editadas quedan iguales en la base', estadoEscuela(esc.cs), estadoEscuela(esc.rs));
+
+  console.log('\n— cursos');
+  const cursoA = {};
+  const crearCurso = (cuerpo, destino = esc) => adm((api) => ({ metodo: 'POST', ruta: `/api/admin/escuelas/${destino[api] ?? destino}/cursos`, cuerpo }));
+  await comparar('POST cursos " 3° 1° "', { pedido: crearCurso({ nombre: ' 3° 1° ' }), esperado: 200, ajustar: guardarId({}, '(curso 3° 1°)') });
+  await comparar('POST cursos "3° 1°" otra vez (409)', { pedido: crearCurso({ nombre: '3° 1°' }), esperado: 409 });
+  await comparar('POST cursos "a"', { pedido: crearCurso({ nombre: 'a' }), esperado: 200, ajustar: guardarId(cursoA, '(curso a)') });
+  await comparar('POST cursos "A" (distingue mayúsculas)', { pedido: crearCurso({ Nombre: 'A' }), esperado: 200, ajustar: guardarId({}, '(curso A)') });
+  for (const [nombre, cuerpo, conocida] of [
+    ['vacío', { nombre: '' }],
+    ['sin nombre', {}],
+    ['de 21 letras', { nombre: 'x'.repeat(21) }],
+    ['de 20 letras con espacios alrededor', { nombre: ` ${'x'.repeat(20)} ` }],
+    ['numérico', { nombre: 3 }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST cursos ${nombre}`, { pedido: crearCurso(cuerpo), esperado: 400, conocida });
+  }
+  await comparar('POST cursos en la escuela 0', { pedido: crearCurso({ nombre: 'b' }, 0), esperado: 404 });
+  await comparar('POST cursos en la escuela 0 sin nombre (la validación antes que el 404)', { pedido: crearCurso({}, 0), esperado: 400 });
+  await comparar('DELETE /api/admin/cursos/{id} con alumnos', { pedido: adm({ metodo: 'DELETE', ruta: `/api/admin/cursos/${curso}` }), esperado: 400 });
+  await comparar('DELETE /api/admin/cursos/{id}', { pedido: adm((api) => ({ metodo: 'DELETE', ruta: `/api/admin/cursos/${cursoA[api]}` })), esperado: 204 });
+  await comparar('DELETE /api/admin/cursos/{id} otra vez', { pedido: adm((api) => ({ metodo: 'DELETE', ruta: `/api/admin/cursos/${cursoA[api]}` })), esperado: 404 });
+  await comparar('DELETE /api/admin/cursos/0', { pedido: adm({ metodo: 'DELETE', ruta: '/api/admin/cursos/0' }), esperado: 404 });
+  gemelas('cursos: las gemelas quedan iguales en la base', estadoEscuela(esc.cs), estadoEscuela(esc.rs));
+
+  console.log('\n— recreos');
+  const crearRecreo = (cuerpo, destino = esc) => adm((api) => ({ metodo: 'POST', ruta: `/api/admin/escuelas/${destino[api] ?? destino}/recreos`, cuerpo }));
+  const recreoLargo = {};
+  for (const [nombre, cuerpo, destino] of [
+    ['completo (días repetidos y fuera de rango)', { nombre: ' Largo ', turno: 'Tarde', modalidad: 'Taller', horaInicio: '10:00', horaFin: '10:20:30.5', diasSemana: [5, 5, 1, 7, -1, 3], activo: false }, recreoLargo],
+    ['con lo mínimo (valores por defecto)', { nombre: 'Por defecto', horaFin: '0:01' }],
+    ['sin días (lunes a viernes)', { nombre: 'Días vacíos', horaInicio: '08:00', horaFin: '08:15', diasSemana: [] }],
+    ['con días null', { nombre: 'Días null', horaInicio: '08:00', horaFin: '08:15', diasSemana: null }],
+    ['sólo con días fuera de rango (queda sin días)', { nombre: 'Días raros', horaInicio: '08:00', horaFin: '08:15', diasSemana: [7, 9] }],
+    ['días como texto', { nombre: 'Días texto', horaInicio: '08:00', horaFin: '08:15', diasSemana: ['1', '2'] }],
+    ['turno 1, modalidad "taller" y horas cortas', { nombre: 'Formatos', turno: 1, modalidad: 'taller', horaInicio: '9:5', horaFin: '9:6:7' }],
+    ['turno "Manana, Tarde" (0 | 1 = Tarde)', { nombre: 'Combinado', turno: 'Manana, Tarde', horaInicio: '07:05:00.1234567', horaFin: '23:59:59.9999999' }],
+    ['en PascalCase', { Nombre: 'Pascal', Turno: 'Manana', HoraInicio: '11:00', HoraFin: '11:30', DiasSemana: [0] }],
+  ]) {
+    await comparar(`POST recreos ${nombre}`, { pedido: crearRecreo(cuerpo), esperado: 200, ajustar: guardarId(destino ?? {}, `(recreo ${nombre})`) });
+  }
+  for (const [nombre, cuerpo, conocida] of [
+    ['con la misma hora de inicio y fin', { nombre: 'Igual', horaInicio: '10:00', horaFin: '10:00' }],
+    ['que termina antes de empezar', { nombre: 'Antes', horaInicio: '10:00', horaFin: '09:59:59.9999999' }],
+    ['sin nada (00:00 a 00:00)', { nombre: 'Nada' }],
+    ['sin nombre', { horaInicio: '10:00', horaFin: '11:00' }],
+    ['nombre con espacios', { nombre: '  ', horaInicio: '10:00', horaFin: '11:00' }],
+    ['hora 24:00', { nombre: 'x', horaInicio: '10:00', horaFin: '24:00' }, CUERPO_ILEGIBLE],
+    ['hora con espacio al final', { nombre: 'x', horaInicio: '10:00 ', horaFin: '11:00' }, CUERPO_ILEGIBLE],
+    ['hora con días (1.10:00)', { nombre: 'x', horaInicio: '1.10:00', horaFin: '11:00' }, CUERPO_ILEGIBLE],
+    ['hora numérica', { nombre: 'x', horaInicio: 600, horaFin: '11:00' }, CUERPO_ILEGIBLE],
+    ['hora null', { nombre: 'x', horaInicio: null, horaFin: '11:00' }, CUERPO_ILEGIBLE],
+    ['hora con 8 decimales', { nombre: 'x', horaInicio: '10:00:00.12345678', horaFin: '11:00' }, CUERPO_ILEGIBLE],
+    ['turno "Noche"', { nombre: 'x', turno: 'Noche', horaInicio: '10:00', horaFin: '11:00' }, CUERPO_ILEGIBLE],
+    ['días como número suelto', { nombre: 'x', horaInicio: '10:00', horaFin: '11:00', diasSemana: 1 }, CUERPO_ILEGIBLE],
+    ['activo null', { nombre: 'x', horaInicio: '10:00', horaFin: '11:00', activo: null }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST recreos ${nombre}`, { pedido: crearRecreo(cuerpo), esperado: 400, conocida });
+  }
+  await comparar('POST recreos en la escuela 0', { pedido: crearRecreo({ nombre: 'x', horaInicio: '10:00', horaFin: '11:00' }, 0), esperado: 404 });
+  await comparar('POST recreos en la escuela 0 con horas al revés (el 404 antes)', { pedido: crearRecreo({ nombre: 'x', horaInicio: '11:00', horaFin: '10:00' }, 0), esperado: 404 });
+  await comparar('POST recreos en la escuela 0 sin nombre (la validación antes)', { pedido: crearRecreo({ horaInicio: '10:00', horaFin: '11:00' }, 0), esperado: 400 });
+  gemelas('recreos: las gemelas quedan iguales en la base', estadoEscuela(esc.cs), estadoEscuela(esc.rs));
+
+  const editarRecreo = (cuerpo, destino = recreoLargo) => adm((api) => ({ metodo: 'PUT', ruta: `/api/admin/recreos/${destino[api] ?? destino}`, cuerpo }));
+  await comparar('PUT /api/admin/recreos/{id}', { pedido: editarRecreo({ nombre: ' Editado ', turno: 'Manana', modalidad: 'Normal', horaInicio: '12:00', horaFin: '12:30', diasSemana: [6, 0] }), esperado: 204 });
+  await comparar('PUT /api/admin/recreos/{id} con horas al revés', { pedido: editarRecreo({ nombre: 'x', horaInicio: '12:00', horaFin: '11:00' }), esperado: 400 });
+  await comparar('PUT /api/admin/recreos/{id} sin nombre', { pedido: editarRecreo({ horaInicio: '12:00', horaFin: '13:00' }), esperado: 400 });
+  await comparar('PUT /api/admin/recreos/0', { pedido: editarRecreo({ nombre: 'x', horaInicio: '12:00', horaFin: '13:00' }, 0), esperado: 404 });
+  await comparar('PUT /api/admin/recreos/0 con horas al revés (el 404 antes)', { pedido: editarRecreo({ nombre: 'x', horaInicio: '12:00', horaFin: '11:00' }, 0), esperado: 404 });
+  const recreoPorBorrar = pares.id.find((x) => x.como === '(recreo con lo mínimo (valores por defecto))');
+  await comparar('DELETE /api/admin/recreos/{id}', { pedido: adm((api) => ({ metodo: 'DELETE', ruta: `/api/admin/recreos/${recreoPorBorrar[api]}` })), esperado: 204 });
+  await comparar('DELETE /api/admin/recreos/{id} otra vez', { pedido: adm((api) => ({ metodo: 'DELETE', ruta: `/api/admin/recreos/${recreoPorBorrar[api]}` })), esperado: 404 });
+  gemelas('recreos: las gemelas quedan iguales después de editar y borrar', estadoEscuela(esc.cs), estadoEscuela(esc.rs));
+
+  // Números que no son de la enumeración: en una escuela aparte, que se borra enseguida.
+  const rara = Number(sql(`INSERT INTO "Escuelas" ("Nombre", "Direccion", "Activa", "CreadaEn") VALUES ('${MARCA} Turno raro', '', TRUE, now()) RETURNING "Id";`));
+  for (const [nombre, cuerpo] of [
+    ['turno 5', { nombre: 'Raro', turno: 5, horaInicio: '08:00', horaFin: '08:10' }],
+    ['modalidad 7', { nombre: 'Raro', modalidad: 7, horaInicio: '08:00', horaFin: '08:10' }],
+    ['turno "-1" (texto)', { nombre: 'Raro', turno: '-1', horaInicio: '08:00', horaFin: '08:10' }],
+  ]) {
+    await comparar(`POST recreos con ${nombre}`, { pedido: crearRecreo(cuerpo, rara), conocida: TURNO_INDEFINIDO });
+  }
+  const raros = sql(`SELECT string_agg("Turno" || '/' || "Modalidad", ', ' ORDER BY "Id") FROM "Recreos" WHERE "EscuelaId" = ${rara};`);
+  console.log(`      (recreos guardados en la escuela aparte: ${raros || 'ninguno'})`);
+  sql(`DELETE FROM "Escuelas" WHERE "Id" = ${rara};`);
+
+  console.log('\n— tachos');
+  const crearTacho = (cuerpo) => adm((api) => ({ metodo: 'POST', ruta: '/api/admin/tachos', cuerpo: typeof cuerpo === 'function' ? cuerpo(api) : cuerpo }));
+  const tachoAzar = {};
+  const tachoPropio = {};
+  const tachoTexto = {};
+  await comparar('POST /api/admin/tachos (códigos al azar)', { pedido: crearTacho((api) => ({ escuelaId: esc[api], ubicacion: ' Patio ' })), esperado: 200, ajustar: guardarId(tachoAzar, '(tacho al azar)') });
+  await comparar('POST /api/admin/tachos (códigos propios con espacios, inactivo)', {
+    pedido: crearTacho((api) => ({ escuelaId: esc[api], ubicacion: 'Con códigos', nfcToken: ` NFC-${MARCA}-${api} `, qrCodigo: ` QR-${MARCA}-${api} `, activo: false })),
+    esperado: 200,
+    ajustar: guardarId(tachoPropio, '(tacho propio)'),
+  });
+  await comparar('POST /api/admin/tachos (códigos en blanco y escuelaId como texto)', {
+    pedido: crearTacho((api) => ({ escuelaId: String(esc[api]), ubicacion: 'Espacios', nfcToken: '   ', qrCodigo: '' })),
+    esperado: 200,
+    ajustar: guardarId(tachoTexto, '(tacho texto)'),
+  });
+  await comparar('POST /api/admin/tachos con un token NFC repetido (409)', { pedido: crearTacho((api) => ({ escuelaId: esc[api], ubicacion: 'x', nfcToken: `NFC-${MARCA}-${api}` })), esperado: 409 });
+  await comparar('POST /api/admin/tachos con un QR repetido (409)', { pedido: crearTacho((api) => ({ escuelaId: esc[api], ubicacion: 'x', qrCodigo: `QR-${MARCA}-${api}` })), esperado: 409 });
+  for (const [nombre, cuerpo, conocida] of [
+    ['en la escuela 0', { escuelaId: 0, ubicacion: 'x' }],
+    ['sin escuela', { ubicacion: 'x' }],
+    ['sin ubicación', { escuelaId: escuela }],
+    ['con la ubicación en blanco y sin escuela (la validación antes)', { ubicacion: '  ' }],
+    ['{}', {}],
+    ['escuelaId "abc"', { escuelaId: 'abc', ubicacion: 'x' }, CUERPO_ILEGIBLE],
+    ['activo null', { escuelaId: escuela, ubicacion: 'x', activo: null }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST /api/admin/tachos ${nombre}`, { pedido: crearTacho(cuerpo), esperado: 400, conocida });
+  }
+  const editarTacho = (cuerpo, destino = tachoAzar) => adm((api) => ({ metodo: 'PUT', ruta: `/api/admin/tachos/${destino[api] ?? destino}`, cuerpo: typeof cuerpo === 'function' ? cuerpo(api) : cuerpo }));
+  await comparar('PUT /api/admin/tachos/{id} (sin códigos: quedan los de antes)', { pedido: editarTacho((api) => ({ escuelaId: esc[api], ubicacion: ' Pasillo ', activo: false })), esperado: 204 });
+  await comparar('PUT /api/admin/tachos/{id} (NFC nuevo, QR en blanco)', { pedido: editarTacho((api) => ({ escuelaId: esc[api], ubicacion: 'Pasillo', nfcToken: ` NFC2-${MARCA}-${api}`, qrCodigo: '  ' })), esperado: 204 });
+  await comparar('PUT /api/admin/tachos/{id} con el QR de otro tacho (409)', { pedido: editarTacho((api) => ({ escuelaId: esc[api], ubicacion: 'Pasillo', qrCodigo: `QR-${MARCA}-${api}` })), esperado: 409 });
+  await comparar('PUT /api/admin/tachos/{id} a la escuela 0 (409 por la clave foránea)', { pedido: editarTacho({ escuelaId: 0, ubicacion: 'x' }), esperado: 409 });
+  await comparar('PUT /api/admin/tachos/0', { pedido: editarTacho({ escuelaId: escuela, ubicacion: 'x' }, 0), esperado: 404 });
+  await comparar('PUT /api/admin/tachos/0 {} (la validación antes que el 404)', { pedido: editarTacho({}, 0), esperado: 400 });
+  await comparar('POST /api/admin/tachos/{id}/regenerar', { pedido: adm((api) => ({ metodo: 'POST', ruta: `/api/admin/tachos/${tachoPropio[api]}/regenerar` })), esperado: 200, ajustar });
+  await comparar('POST /api/admin/tachos/0/regenerar', { pedido: adm({ metodo: 'POST', ruta: '/api/admin/tachos/0/regenerar' }), esperado: 404 });
+  gemelas('tachos: las gemelas quedan iguales en la base', estadoEscuela(esc.cs), estadoEscuela(esc.rs));
+  // Las dos APIs leen la misma escuela: los empates (recreos del mismo turno y hora) salen en el orden
+  // físico de la tabla, que no es igual en las dos gemelas (lo igual en la base ya se verificó arriba).
+  const leerGemelas = async (detalle) => {
+    for (const api of ['cs', 'rs']) {
+      await comparar(`GET /api/admin/tachos?escuelaId={gemela de ${api}}${detalle}`, { pedido: adm({ ruta: `/api/admin/tachos?escuelaId=${esc[api]}` }), esperado: 200 });
+      await comparar(`GET /api/admin/escuelas/{gemela de ${api}}${detalle}`, { pedido: adm({ ruta: `/api/admin/escuelas/${esc[api]}` }), esperado: 200 });
+    }
+  };
+  await leerGemelas('');
+
+  // Un tacho con entregas se da de baja; uno sin entregas se borra.
+  const conCanje = crearAlumno('pcanje', escuela, curso, avatar);
+  sql(`
+    INSERT INTO "Entregas" ("EstudianteId", "EscuelaId", "TachoId", "FechaHora", "Estado", "XpOtorgada")
+    VALUES (${conCanje.id}, ${esc.cs}, ${tachoPropio.cs}, now(), 'Canjeado', 50), (${conCanje.id}, ${esc.rs}, ${tachoPropio.rs}, now(), 'Canjeado', 50);`);
+  const borrarTacho = (destino) => adm((api) => ({ metodo: 'DELETE', ruta: `/api/admin/tachos/${destino[api] ?? destino}` }));
+  await comparar('DELETE /api/admin/tachos/{id} con entregas (queda inactivo)', { pedido: borrarTacho(tachoPropio), esperado: 204 });
+  await comparar('DELETE /api/admin/tachos/{id} sin entregas', { pedido: borrarTacho(tachoTexto), esperado: 204 });
+  await comparar('DELETE /api/admin/tachos/{id} otra vez', { pedido: borrarTacho(tachoTexto), esperado: 404 });
+  await comparar('DELETE /api/admin/tachos/0', { pedido: borrarTacho(0), esperado: 404 });
+  gemelas('tachos: las gemelas quedan iguales después de borrar', estadoEscuela(esc.cs), estadoEscuela(esc.rs));
+  await leerGemelas(' (con canjes y un tacho borrado)');
+
+  console.log('\n— borrar escuelas');
+  const borrarEscuela = (destino) => adm((api) => ({ metodo: 'DELETE', ruta: `/api/admin/escuelas/${destino[api] ?? destino}` }));
+  await comparar('DELETE /api/admin/escuelas/{id} con alumnos', { pedido: borrarEscuela(escuela), esperado: 400 });
+  await comparar('DELETE /api/admin/escuelas/{id} con un tacho con entregas (la base lo impide)', { pedido: borrarEscuela(esc), esperado: 500, conocida: CUERPO_INTERNO });
+  await comparar('DELETE /api/admin/escuelas/{id}', { pedido: borrarEscuela(escVacia), esperado: 204 });
+  await comparar('DELETE /api/admin/escuelas/{id} otra vez', { pedido: borrarEscuela(escVacia), esperado: 404 });
+  await comparar('DELETE /api/admin/escuelas/0', { pedido: borrarEscuela(0), esperado: 404 });
+  const quedan = sql(`SELECT count(*) FROM "Escuelas" WHERE "Id" IN (${esc.cs}, ${esc.rs}, ${escVacia.cs}, ${escVacia.rs});`);
+  verificar('escuelas: quedan las dos gemelas con el tacho con entregas y se borraron las vacías', quedan === '2', quedan);
+
+  console.log('\n— estudiantes');
+  const est = gemelos('pest', escuela, curso, avatar);
+  const activo = (query, destino = est) => adm((api) => ({ metodo: 'PUT', ruta: `/api/admin/estudiantes/${destino[api]?.id ?? destino}/activo${query}` }));
+  const estadoActivo = (alumno) => sql(`SELECT "Activo" FROM "Estudiantes" WHERE "Id" = ${alumno.id};`);
+  for (const [query, valor] of [['?valor=false', 'f'], ['?valor=TRUE', 't'], ['?valor=%20false%20', 'f'], ['?valor=true&valor=abc', 't'], ['', 'f'], ['?Valor=True', 't']]) {
+    await comparar(`PUT /api/admin/estudiantes/{id}/activo${query}`, { pedido: activo(query), esperado: 204 });
+    const [a, b] = [estadoActivo(est.cs), estadoActivo(est.rs)];
+    verificar(`estudiantes: Activo queda en ${valor} en los dos`, a === valor && b === valor, `C#=${a} Rust=${b}`);
+  }
+  for (const query of ['?valor=', '?valor=%20', '?valor=abc', '?valor=1', '?valor=abc&valor=true']) {
+    await comparar(`PUT /api/admin/estudiantes/{id}/activo${query}`, { pedido: activo(query), esperado: 400 });
+  }
+  await comparar('PUT /api/admin/estudiantes/0/activo?valor=true', { pedido: activo('?valor=true', 0), esperado: 404 });
+  await comparar('PUT /api/admin/estudiantes/0/activo?valor=abc (el 400 antes que el 404)', { pedido: activo('?valor=abc', 0), esperado: 400 });
+
+  const clave = (cuerpo, destino = est) => adm((api) => ({ metodo: 'PUT', ruta: `/api/admin/estudiantes/${destino[api]?.id ?? destino}/password`, cuerpo }));
+  for (const [nombre, cuerpo, conocida] of [
+    ['corta', { nuevaPassword: 'corta' }],
+    ['sin clave', {}],
+    ['de 101 letras', { nuevaPassword: 'x'.repeat(101) }],
+    ['de 6 espacios', { nuevaPassword: '      ' }],
+    ['numérica', { nuevaPassword: 123456 }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`PUT /api/admin/estudiantes/{id}/password ${nombre}`, { pedido: clave(cuerpo), esperado: 400, conocida });
+  }
+  await comparar('PUT /api/admin/estudiantes/{id}/password', { pedido: clave({ NuevaPassword: 'nueva clave segura' }), esperado: 204 });
+  await comparar('PUT /api/admin/estudiantes/0/password', { pedido: clave({ nuevaPassword: 'nueva clave segura' }, 0), esperado: 404 });
+  sql(`UPDATE "Estudiantes" SET "Activo" = TRUE WHERE "Id" IN (${est.cs.id}, ${est.rs.id});`);
+  const hashes = sql(`SELECT string_agg(left("PasswordHash", 7), ' ' ORDER BY "Id") FROM "Estudiantes" WHERE "Id" IN (${est.cs.id}, ${est.rs.id});`);
+  verificar('estudiantes: las dos claves quedan con bcrypt $2a$11$', hashes === '$2a$11$ $2a$11$', hashes);
+  for (const [quien, api, alumno] of [['la clave de C# entra en Rust', 'rs', est.cs], ['la clave de Rust entra en C#', 'cs', est.rs]]) {
+    const r = await pedir(api, { metodo: 'POST', ruta: '/api/auth/login', cuerpo: { username: alumno.username, password: 'nueva clave segura' } });
+    verificar(`estudiantes: ${quien}`, r.estado === 200, `${r.estado} ${r.texto.slice(0, 120)}`);
+  }
+
+  console.log('\n— avatares');
+  const crearAvatar = (cuerpo) => adm({ metodo: 'POST', ruta: '/api/admin/avatares', cuerpo });
+  const base = { nombre: `${MARCA} Base`, clase: 'Fruta', clave: 'base', descripcion: '', nombresEtapas: ['a', 'b', 'c', 'd'] };
+  for (const [nombre, cuerpo, conocida] of [
+    ['{}', {}],
+    ['textos vacíos y null', { nombre: '', clase: ' ', clave: null, descripcion: null, nombresEtapas: null }],
+    ['con 3 etapas', { ...base, nombresEtapas: ['a', 'b', 'c'] }],
+    ['con 5 etapas', { ...base, nombresEtapas: ['a', 'b', 'c', 'd', 'e'] }],
+    ['sin descripción', { ...base, descripcion: undefined }],
+    ['etapas numéricas', { ...base, nombresEtapas: [1, 2, 3, 4] }, CUERPO_ILEGIBLE],
+    ['etapas como texto suelto', { ...base, nombresEtapas: 'abcd' }, CUERPO_ILEGIBLE],
+    ['costo 1.5', { ...base, costoDesbloqueo: 1.5 }, CUERPO_ILEGIBLE],
+  ]) {
+    await comparar(`POST /api/admin/avatares ${nombre}`, { pedido: crearAvatar(cuerpo), esperado: 400, conocida });
+  }
+  const kiwi = {};
+  const minimo = {};
+  await comparar('POST /api/admin/avatares (espacios, İ, etapa null, costo negativo, inactivo)', {
+    pedido: crearAvatar({ nombre: `  ${MARCA} Kiwi  `, clase: ' Fruta ', clave: ' İSTANBUL Kiwi ', descripcion: '  Verde  ', nombresEtapas: ['Semilla', null, ' Flor ', ''], costoDesbloqueo: -5, activo: false }),
+    esperado: 200,
+    ajustar: guardarId(kiwi, '(avatar kiwi)'),
+  });
+  await comparar('POST /api/admin/avatares (lo mínimo, costo como texto)', {
+    pedido: crearAvatar({ ...base, nombre: `${MARCA} Mínimo`, costoDesbloqueo: '700' }),
+    esperado: 200,
+    ajustar: guardarId(minimo, '(avatar mínimo)'),
+  });
+  gemelas('avatares: los creados quedan iguales en la base', `${estadoAvatar(kiwi.cs)} | ${estadoAvatar(minimo.cs)}`, `${estadoAvatar(kiwi.rs)} | ${estadoAvatar(minimo.rs)}`);
+  const editarAvatar = (cuerpo, destino = kiwi) => adm((api) => ({ metodo: 'PUT', ruta: `/api/admin/avatares/${destino[api] ?? destino}`, cuerpo }));
+  await comparar('PUT /api/admin/avatares/{id}', { pedido: editarAvatar({ ...base, nombre: `${MARCA} Kiwi editado`, clave: 'KIWI', costoDesbloqueo: 300 }), esperado: 204 });
+  await comparar('PUT /api/admin/avatares/{id} con 3 etapas', { pedido: editarAvatar({ ...base, nombresEtapas: ['a', 'b', 'c'] }), esperado: 400 });
+  await comparar('PUT /api/admin/avatares/{id} sin nombre', { pedido: editarAvatar({ ...base, nombre: undefined }), esperado: 400 });
+  await comparar('PUT /api/admin/avatares/0', { pedido: editarAvatar(base, 0), esperado: 404 });
+  await comparar('PUT /api/admin/avatares/0 con 3 etapas (el 404 antes)', { pedido: editarAvatar({ ...base, nombresEtapas: ['a', 'b', 'c'] }, 0), esperado: 404 });
+  gemelas('avatares: los editados quedan iguales en la base', estadoAvatar(kiwi.cs), estadoAvatar(kiwi.rs));
+  await leer('/api/admin/avatares');
+
+  console.log('\n— grupos');
+  const grupoGemelo = {};
+  for (const api of ['cs', 'rs']) {
+    grupoGemelo[api] = Number(sql(`
+      INSERT INTO "Grupos" ("EscuelaId", "Nombre", "Descripcion", "Imagen", "CreadorId", "MiembrosPuedenEditar", "CreadoEn")
+      VALUES (${api === 'cs' ? panel : 0}, '${MARCA} Por borrar', '', NULL, ${p.igual1.id}, FALSE, now()) RETURNING "Id";`));
+    sql(`
+      INSERT INTO "GrupoMiembros" ("GrupoId", "EstudianteId", "Rol", "UnidoEn") VALUES (${grupoGemelo[api]}, ${p.igual1.id}, 'Creador', now());
+      INSERT INTO "Mensajes" ("GrupoId", "AutorId", "Texto", "EnviadoEn")
+      SELECT ${grupoGemelo[api]}, ${p.igual1.id}, 'chau ' || n || ' ${MARCA}', now() FROM generate_series(1, 2) n;`);
+  }
+  await leer('/api/admin/grupos');
+  const borrarGrupo = (destino) => adm((api) => ({ metodo: 'DELETE', ruta: `/api/admin/grupos/${destino[api] ?? destino}` }));
+  await comparar('DELETE /api/admin/grupos/{id} (con integrantes y mensajes)', { pedido: borrarGrupo(grupoGemelo), esperado: 204 });
+  await comparar('DELETE /api/admin/grupos/{id} otra vez', { pedido: borrarGrupo(grupoGemelo), esperado: 404 });
+  await comparar('DELETE /api/admin/grupos/0', { pedido: borrarGrupo(0), esperado: 404 });
+  const restosGrupos = sql(`
+    SELECT (SELECT count(*) FROM "Grupos" WHERE "Id" IN (${grupoGemelo.cs}, ${grupoGemelo.rs})) || ',' ||
+           (SELECT count(*) FROM "GrupoMiembros" WHERE "GrupoId" IN (${grupoGemelo.cs}, ${grupoGemelo.rs})) || ',' ||
+           (SELECT count(*) FROM "Mensajes" WHERE "GrupoId" IN (${grupoGemelo.cs}, ${grupoGemelo.rs}));`);
+  verificar('grupos: no queda nada de los dos grupos borrados (grupo, integrantes, mensajes)', restosGrupos === '0,0,0', restosGrupos);
+  await leer('/api/admin/grupos');
+  await leer('/api/admin/estadisticas');
+
+  console.log('\n— límite del panel');
+  // El límite general cuenta por usuario: el mismo administrador, 125 pedidos seguidos en cada API.
+  const mismo = `Bearer ${firmarJwt(899_999, `${MARCA}_admin`, 'Admin')}`;
+  const cuenta = { cs: {}, rs: {} };
+  for (let i = 0; i < 125; i++) {
+    for (const api of ['cs', 'rs']) {
+      const { estado } = await pedir(api, { ruta: '/api/admin/hora-servidor', cabeceras: { authorization: mismo } });
+      cuenta[api][estado] = (cuenta[api][estado] ?? 0) + 1;
+    }
+  }
+  verificar('125 pedidos del mismo administrador: 120 pasan y 5 dan 429 en las dos', JSON.stringify(cuenta.cs) === JSON.stringify(cuenta.rs) && cuenta.cs[200] === 120, JSON.stringify(cuenta));
+  await comparar('GET /api/admin/hora-servidor pasado el límite', { pedido: { ruta: '/api/admin/hora-servidor', cabeceras: { authorization: mismo } }, esperado: 429 });
+}
+
 // ---------- programa ----------
 
 async function main() {
@@ -1325,7 +1961,8 @@ async function main() {
   for (const puerto of [PUERTO_CS, PUERTO_RS]) {
     if (!(await puertoLibre(puerto))) falla(`El puerto ${puerto} ya está en uso: apagá esa API antes de comparar.`);
   }
-  const cs = arrancar('csharp', 'dotnet', [DLL_CS], PUERTO_CS);
+  const sqlDeEf = env.COMPARAR_SQL ? { 'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command': 'Information' } : {};
+  const cs = arrancar('csharp', 'dotnet', [DLL_CS], PUERTO_CS, sqlDeEf);
   const rs = arrancar('rust', EXE_RS, [], PUERTO_RS);
   let ids;
   let restos = '?';

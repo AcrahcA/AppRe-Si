@@ -11,7 +11,7 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 | 2 | `/api/public` y `/api/me` (perfil, pantalla de inicio, progresión, recreo, push y tema) | ✅ |
 | 3 | Recreos y entregas (IA, fotos, canje NFC/QR) | ✅ |
 | 4 | Avatares y grupos (colección, XP, desbloqueos, grupos, roles, mensajes, imagen, push) | ✅ |
-| 5 | Panel de administración (`/api/admin`) | pendiente |
+| 5 | Panel de administración (`/api/admin`: escuelas, cursos, recreos, tachos, alumnos, auditoría, avatares, grupos) | ✅ |
 | 6 | Sitio web y PWA, push, perfil de iOS, Swagger UI, datos iniciales | pendiente |
 | 7 | Pruebas completas, comparación con C# y documentación final | pendiente |
 
@@ -36,7 +36,7 @@ bcrypt (contraseñas) · reqwest 0.13 (cliente HTTP para Roboflow, con rustls y 
 | `dtos/` | Formatos JSON de entrada y salida |
 | `middleware/` | Cabeceras de seguridad, CORS, anti-CSRF, autenticación (extractores por rol), límites de frecuencia y reglas del ruteo de ASP.NET (`{id:int}`, `[Consumes]`) |
 | `errors/` | Errores centralizados: `{ "mensaje": ... }` y validación con el formato de ASP.NET |
-| `utils/` | Fechas y números con el formato de .NET, lectura del JSON y del formulario con archivo, y reglas de validación con los mensajes de ASP.NET |
+| `utils/` | Fechas, horas y números con el formato de .NET, textos como .NET (orden ICU, `ToLowerInvariant`), lectura del JSON, del formulario con archivo y del query string, y reglas de validación con los mensajes de ASP.NET |
 | `docs.rs` | Documento OpenAPI en `/swagger/v1/swagger.json` |
 
 ## Instalación (Windows)
@@ -105,6 +105,32 @@ correr a la vez la API de C# en el 5080). Probá http://localhost:5090/api/healt
 | `PUT /api/grupos/{id}/miembros/{estudianteId}/rol` | `Administrador` o `Miembro` → 204 (administradores; el creador no cambia) | alumno + general |
 | `GET /api/grupos/{id}/mensajes?despuesDe=` | Últimos 100 mensajes (o los posteriores a un id), del más viejo al más nuevo | alumno + general |
 | `POST /api/grupos/{id}/mensajes` | Envía un mensaje y avisa por push al resto de los integrantes | alumno + general |
+| `GET /api/admin/estadisticas` | Totales (escuelas, alumnos, tachos, grupos), entregas por estado, reciclajes por material y ranking de escuelas | admin + general |
+| `GET /api/admin/escuelas` | Escuelas (por nombre) con la cantidad de cursos, recreos y tachos | admin + general |
+| `GET /api/admin/escuelas/{id}` | Una escuela con sus cursos, recreos y tachos | admin + general |
+| `POST /api/admin/escuelas` | Crea una escuela → `{ id }` | admin + general |
+| `PUT /api/admin/escuelas/{id}` | Cambia nombre, dirección y si está activa → 204 | admin + general |
+| `DELETE /api/admin/escuelas/{id}` | Borra una escuela sin alumnos (con sus cursos, recreos y tachos) → 204 | admin + general |
+| `POST /api/admin/escuelas/{escuelaId}/cursos` | Agrega un curso → `{ id }` (409 si ya existe) | admin + general |
+| `DELETE /api/admin/cursos/{id}` | Borra un curso sin alumnos → 204 | admin + general |
+| `POST /api/admin/escuelas/{escuelaId}/recreos` | Agrega un recreo → `{ id }` | admin + general |
+| `PUT /api/admin/recreos/{id}` | Cambia un recreo → 204 | admin + general |
+| `DELETE /api/admin/recreos/{id}` | Borra un recreo → 204 | admin + general |
+| `GET /api/admin/tachos?escuelaId=` | Tachos (por escuela y ubicación) con su cantidad de canjes | admin + general |
+| `POST /api/admin/tachos` | Crea un tacho; los códigos que no vienen se generan al azar → `{ id, nfcToken, qrCodigo }` | admin + general |
+| `PUT /api/admin/tachos/{id}` | Cambia un tacho (los códigos, sólo si vienen) → 204 | admin + general |
+| `POST /api/admin/tachos/{id}/regenerar` | Códigos NFC y QR nuevos → `{ nfcToken, qrCodigo }` | admin + general |
+| `DELETE /api/admin/tachos/{id}` | Borra el tacho, o lo desactiva si tiene entregas → 204 | admin + general |
+| `GET /api/admin/estudiantes?escuelaId=&buscar=` | Alumnos (por nombre, hasta 500), por escuela y por nombre o usuario | admin + general |
+| `PUT /api/admin/estudiantes/{id}/activo?valor=` | Activa o desactiva a un alumno → 204 | admin + general |
+| `PUT /api/admin/estudiantes/{id}/password` | Contraseña nueva (6 a 100 caracteres) → 204 | admin + general |
+| `GET /api/admin/entregas?escuelaId=&estado=&pagina=` | Auditoría: 50 entregas por página, la más nueva primero → `{ total, pagina, items }` | admin + general |
+| `GET /api/admin/avatares` | Todos los avatares (por id), también los inactivos | admin + general |
+| `POST /api/admin/avatares` | Crea un avatar con los nombres de sus 4 etapas → `{ id }` | admin + general |
+| `PUT /api/admin/avatares/{id}` | Cambia un avatar → 204 | admin + general |
+| `GET /api/admin/grupos` | Grupos (el más nuevo primero) con su escuela y la cantidad de integrantes y mensajes | admin + general |
+| `DELETE /api/admin/grupos/{id}` | Borra un grupo con sus integrantes y mensajes → 204 | admin + general |
+| `GET /api/admin/hora-servidor` | Hora del servidor → `{ utc, local, zona }` | admin + general |
 
 "Alumno": sin sesión 401, con sesión de admin 403. Como en ASP.NET, eso se revisa **antes** del límite de
 frecuencia (un pedido sin sesión no consume el cupo) y antes de leer el cuerpo. Lo que en ASP.NET resuelve el
@@ -164,13 +190,47 @@ recreos salen como `TimeOnly` de .NET (`10:30:00`) y `horaServidor` como fecha l
   ("Te sumaron al grupo …") y al resto de los integrantes con cada mensaje ("{autor}: {texto}"). Si Expo
   falla queda en el registro, sin los tokens.
 
+**Reglas portadas en la Etapa 5** (`services/admin.rs`):
+- *Panel*: sin sesión 401 y con sesión de alumno 403, sin cuerpo; la sesión puede venir en la cookie del panel
+  (y entonces, para cambiar datos, con `X-ReSi-Csrf: 1`). Como el resto, primero la sesión y después el límite
+  general (120 por minuto por administrador). Las consultas copian la forma de las que arma EF Core (subconsultas,
+  `LIMIT` antes de los `JOIN`): así las filas empatadas en el `ORDER BY` salen en el mismo orden que en C#.
+- *Escuelas*: nombre obligatorio (hasta 200) y dirección (hasta 300), recortados; activa por defecto. La
+  dirección vacía vale, pero `null` o ausente da "The Direccion field is required." (en C# es `string` sin `?`
+  y ASP.NET le agrega `[Required]` con textos vacíos permitidos). No se borra una escuela con alumnos ("…desactivala
+  en lugar de borrarla", 400); si tiene un tacho con entregas la base lo impide (500, como en C#). El detalle ordena
+  los cursos por nombre (ICU, como .NET), los recreos por turno y hora de inicio y los tachos por ubicación; los
+  empates quedan en el orden en que los trae la base.
+- *Cursos*: nombre obligatorio de hasta 20 (cuentan los espacios de antes de recortar); 409 "El curso ya existe"
+  (distingue mayúsculas); no se borra un curso con alumnos (400).
+- *Recreos*: las horas se leen como `TimeOnly` de System.Text.Json (`9:5`, `10:20:30.5`, hasta 7 decimales;
+  `24:00`, con espacios o con días es un JSON inválido); el fin tiene que ser posterior al inicio (400; al editar,
+  primero el 404). Días sin repetir y entre 0 y 6: si no vienen o vienen vacíos, de lunes a viernes; si todos están
+  fuera de rango, queda sin días. Turno `Manana` y modalidad `Normal` por defecto.
+- *Tachos*: un código que no viene o viene en blanco se genera al azar (`NFC-` y `RESI-TACHO-` + 24 hexadecimales
+  en mayúsculas); "Escuela inválida" (400) al crear en una escuela que no existe. Un código repetido da 409 "El
+  token NFC o el código QR ya existen", y también editar hacia una escuela que no existe (como en C#: es la misma
+  falla de la base). Al borrar, un tacho con entregas se desactiva.
+- *Alumnos*: la búsqueda es `ILIKE '%texto%' ESCAPE ''`, como `EF.Functions.ILike` de Npgsql (la barra invertida
+  es una letra más; `%` y `_` siguen siendo comodines). `valor` se lee como el `bool` de ASP.NET: sin él es
+  `false`; vacío o inválido, 400. La contraseña nueva se guarda con BCrypt.
+- *Auditoría*: 50 por página; `pagina` se devuelve como vino (menor que 1 es la primera) y `estado` se lee como
+  enum de ASP.NET. Con una página enorme el salto da negativo y la base lo rechaza (500, igual que en C#).
+- *Avatares*: exactamente 4 nombres de etapa (400 "Debe indicar el nombre de las 4 etapas"; al editar, primero el
+  404), y alguno puede ser `null`. Clave recortada y en minúsculas como `ToLowerInvariant` de .NET (letra por
+  letra; la `İ` queda igual); un costo negativo queda en 0.
+- *Grupos*: borrar un grupo borra sus mensajes (que no tienen clave foránea) y sus integrantes, en una
+  transacción.
+- *Hora del servidor*: `utc` con `Z`, `local` sin zona (la de `SCHOOL_TIMEZONE`) y `zona` con su nombre IANA.
+
 **JSON de los pedidos** (todos los endpoints, `utils/json_web.rs` y `utils/enumeracion.rs`): se lee como
 System.Text.Json en MVC: los nombres de las propiedades sin distinguir mayúsculas (`"Xp"`, `"XP"`), los números
 también escritos como texto (`"10"`) y los enums como `Enum.TryParse` (nombre sin distinguir mayúsculas ni
 espacios alrededor, número como texto o varios nombres separados por comas). `[Required]` y `[StringLength]` se
 revisan los dos, como ASP.NET: un texto vacío da los dos mensajes; uno que falta, sólo el de obligatorio. En
-`errors` los campos salen como en ASP.NET: al revés del orden de las propiedades (en el registro, `Password`,
-`Username`, `NombreCompleto`).
+`errors` los campos salen en el orden de ASP.NET, que los guarda (`ModelStateDictionary`) ordenados por el largo
+del nombre y después alfabéticamente sin distinguir mayúsculas: en el registro, `Password`, `Username`,
+`NombreCompleto`; en la auditoría, `estado`, `pagina`, `escuelaId`.
 
 ## Autenticación
 
@@ -182,7 +242,8 @@ revisan los dos, como ASP.NET: un texto vacío da los dos mensajes; uno que falt
   de relleno, así el tiempo de respuesta no delata qué usuarios existen.
 - **Panel:** cookie `resi_admin` (local) o `__Host-resi_admin` (HTTPS, detectado por `X-Forwarded-Proto`),
   HttpOnly + SameSite=Strict. Todo pedido que modifica datos con esa cookie debe traer `X-ReSi-Csrf: 1`.
-- **Límites:** `acceso` 30/min por IP y `general` 120/min por usuario o IP, con el mismo mensaje 429 que C#.
+- **Límites:** `acceso` 30/min por IP y `general` 120/min por usuario o IP, con el mismo mensaje 429 que C#. El
+  429 y el 403 anti-CSRF van con `Content-Type: application/json` sin charset, como los escribe C#.
   La IP sale del último valor de `X-Forwarded-For` (el que agrega el proxy de Render).
 - Sin sesión, una ruta protegida responde **401 sin cuerpo** con `WWW-Authenticate: Bearer`; con otro rol,
   **403 sin cuerpo** (igual que `[Authorize]` de ASP.NET). Si el pedido traía un token que no sirve, la
@@ -212,6 +273,10 @@ Ningún cliente (app ni panel) depende de estas diferencias:
   o `"Administrador, Miembro"` (que .NET suma y toma como 3): ASP.NET responde 204 y guarda el número como texto
   en `GrupoMiembros.Rol`; Rust lo rechaza con 400 de validación y no cambia el rol. La app sólo manda
   `"Administrador"` o `"Miembro"`.
+- Turno o modalidad de un recreo del panel con un número que no es de la enumeración, por ejemplo `turno: 5`,
+  `modalidad: 7` o `turno: "-1"`: ASP.NET responde 200 y guarda el número como texto en `Recreos`; Rust lo
+  rechaza con 400 de validación y no crea el recreo. El panel sólo manda `"Manana"`/`"Tarde"` y
+  `"Normal"`/`"Taller"`.
 - Un cuerpo de más de 30 MB da 413 sin cuerpo en las dos, pero el de ASP.NET (lo arma Kestrel) no lleva las
   cabeceras de seguridad (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`); Rust las manda en
   todas sus respuestas.
@@ -224,6 +289,10 @@ Ningún cliente (app ni panel) depende de estas diferencias:
 - Todo usa `IF NOT EXISTS`: sobre una base que ya creó la API de C# (como producción) **no cambia nada ni
   borra datos**; sólo registra las migraciones en la tabla `_sqlx_migrations`. La tabla
   `__EFMigrationsHistory` de C# no se toca, así se puede volver a la API de C# en cualquier momento.
+- Cada conexión del pool usa `plan_cache_mode = force_custom_plan`: PostgreSQL planifica cada consulta con los
+  valores del pedido, como con Npgsql (que no prepara las consultas). sqlx sí las prepara y, desde la sexta vez,
+  PostgreSQL puede pasar a un plan genérico que desempata distinto las filas iguales en el `ORDER BY` (se vio en la
+  auditoría del panel, con entregas de la misma fecha).
 
 ## Pruebas
 
@@ -246,7 +315,7 @@ un servidor local que hace de Expo (nunca se llama al servicio real) y revisan c
 
 `scripts/comparar.mjs` levanta las dos APIs a la vez contra la **misma base local** (C# en el 5091, Rust en
 el 5090, con el mismo `JWT_SECRET`), crea datos de prueba (escuelas, cursos, avatares, alumnos, recreos y
-entregas), manda los mismos pedidos a las dos y compara código HTTP, cabeceras relevantes y JSON. Al terminar
+entregas, grupos, tachos), manda los mismos pedidos a las dos y compara código HTTP, cabeceras relevantes y JSON. Al terminar
 borra los datos que creó y apaga las dos APIs.
 
 ```bash
@@ -262,6 +331,8 @@ node backend-rust/scripts/comparar.mjs
   hacia arriba y, desde el repo, encontraría el de la raíz (producción). Tampoco reciben las claves de
   servicios externos (Roboflow, Expo, admin). Los registros de cada API quedan en `target/comparacion/*/api.log`.
 - Termina con código 0 si no hay diferencias nuevas; las diferencias conocidas (de arriba) se marcan con `≈`.
+- `COMPARAR_SOLO=5` corre sólo las pruebas del panel (después de registrar a los alumnos). `COMPARAR_SQL=1` hace
+  que la API de C# anote en su `api.log` el SQL que arma EF Core, para copiar la forma de sus consultas.
 - En Windows, de vez en cuando la API de Rust no arranca con `os error 10048` (puerto en uso) aunque el
   script acababa de comprobar que el 5090 estaba libre. No se encontró qué lo ocupa; volver a correr alcanza.
 - El Web Shield de Avast/AVG puede marcar como "contenido malicioso" (falso positivo) las respuestas de

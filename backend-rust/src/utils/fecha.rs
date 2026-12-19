@@ -8,6 +8,7 @@
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Utc};
 use serde::Serializer;
+use serde::de::{self, Deserialize, Deserializer};
 
 /// `.fffffff` de .NET: ticks de 100 ns, sin ceros al final; vacío si no hay fracción.
 fn fraccion(nanos: u32) -> String {
@@ -75,6 +76,51 @@ pub fn serializar_hora<S: Serializer>(hora: &NaiveTime, s: S) -> Result<S::Ok, S
     s.serialize_str(&texto_hora(hora))
 }
 
+/// Una hora del día (`TimeOnly`) leída como System.Text.Json: "h:m", "h:m:s" o "h:m:s.fffffff" (de 1 a 7
+/// decimales), sin espacios, signo ni días; horas hasta 23, minutos y segundos hasta 59. Cada parte puede
+/// tener ceros adelante ("008:00").
+pub fn hora_de_texto(texto: &str) -> Option<NaiveTime> {
+    let b = texto.as_bytes();
+    if !(3..=96).contains(&b.len())
+        || !b[0].is_ascii_digit()
+        || !b[b.len() - 1].is_ascii_digit()
+        || b[b.iter().position(|&c| c == b'.' || c == b':')?] != b':'
+    {
+        return None;
+    }
+    let numero = |parte: &str| {
+        (!parte.is_empty() && parte.bytes().all(|c| c.is_ascii_digit()))
+            .then(|| parte.parse::<u32>().ok())
+            .flatten()
+    };
+    let (reloj, fraccion) = match texto.split_once('.') {
+        Some((reloj, fraccion)) => (reloj, Some(fraccion)),
+        None => (texto, None),
+    };
+    let (h, m, s) = match reloj.split(':').collect::<Vec<_>>()[..] {
+        [h, m] if fraccion.is_none() => (numero(h)?, numero(m)?, 0),
+        [h, m, s] => (numero(h)?, numero(m)?, numero(s)?),
+        _ => return None,
+    };
+    let ticks = match fraccion {
+        None => 0,
+        Some(f) if (1..=7).contains(&f.len()) => numero(&format!("{f:0<7}"))?,
+        Some(_) => return None,
+    };
+    if h > 23 || m > 59 || s > 59 {
+        return None;
+    }
+    NaiveTime::from_hms_nano_opt(h, m, s, ticks * 100)
+}
+
+/// Para `#[serde(deserialize_with = "fecha::deserializar_hora")]`: sólo un texto con una hora válida
+/// (un número o `null` no sirven, como en System.Text.Json).
+pub fn deserializar_hora<'de, D: Deserializer<'de>>(d: D) -> Result<NaiveTime, D::Error> {
+    let texto = String::deserialize(d)?;
+    hora_de_texto(&texto)
+        .ok_or_else(|| de::Error::invalid_value(de::Unexpected::Str(&texto), &"una hora hh:mm:ss"))
+}
+
 /// La hora actual en UTC con la precisión de `DateTime.UtcNow` en .NET (100 ns).
 pub fn ahora_utc() -> DateTime<Utc> {
     let ahora = Utc::now();
@@ -126,6 +172,37 @@ mod pruebas {
         // valor real devuelto por la API de C# en /api/me/dashboard
         let hora = NaiveTime::from_hms_nano_opt(16, 39, 43, 542_457_000).unwrap();
         assert_eq!(texto_hora(&hora), "16:39:43.5424570");
+    }
+
+    #[test]
+    fn horas_como_time_only_de_system_text_json() {
+        let h = |t: &str| hora_de_texto(t).map(|x| texto_hora(&x));
+        assert_eq!(h("08:30").as_deref(), Some("08:30:00"));
+        assert_eq!(h("8:5").as_deref(), Some("08:05:00"));
+        assert_eq!(h("23:59:59").as_deref(), Some("23:59:59"));
+        assert_eq!(h("08:00:00.5").as_deref(), Some("08:00:00.5000000"));
+        assert_eq!(h("08:00:00.1234567").as_deref(), Some("08:00:00.1234567"));
+        assert_eq!(h("008:00").as_deref(), Some("08:00:00"));
+        for malo in [
+            "24:00",
+            "08:60",
+            "08:00:60",
+            "1.08:00",
+            " 08:00",
+            "08:00 ",
+            "-08:00",
+            "08",
+            "0800",
+            "8:",
+            "8::00",
+            "08:00.5",
+            "08:00:00.12345678",
+            "08:00:00:00",
+            "a8:00",
+            "",
+        ] {
+            assert_eq!(hora_de_texto(malo), None, "{malo:?}");
+        }
     }
 
     #[test]

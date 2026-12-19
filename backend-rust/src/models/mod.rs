@@ -2,6 +2,7 @@ pub mod avatar;
 pub mod entrega;
 pub mod escuela;
 pub mod grupo;
+pub mod panel;
 pub mod recreo;
 pub mod usuario;
 

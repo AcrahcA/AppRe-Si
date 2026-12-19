@@ -144,3 +144,74 @@ pub async fn lo_tiene(
     .fetch_one(conn)
     .await
 }
+
+// ---------- panel de administración ----------
+
+/// Los datos de un avatar que carga el panel.
+pub struct DatosAvatar<'a> {
+    pub nombre: &'a str,
+    pub clase: &'a str,
+    pub clave: &'a str,
+    pub descripcion: &'a str,
+    pub nombres_etapas: &'a [Option<String>],
+    pub costo_desbloqueo: i32,
+    pub activo: bool,
+}
+
+/// Todo el catálogo (activos e inactivos), por id.
+pub async fn todos(pool: &PgPool) -> Result<Vec<Avatar>, sqlx::Error> {
+    sqlx::query_as(
+        r#"SELECT a."Id", a."Activo", a."Clase", a."Clave", a."CostoDesbloqueo", a."Descripcion",
+                  a."Nombre", a."NombresEtapas"
+           FROM "Avatares" AS a
+           ORDER BY a."Id""#,
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn existe(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "Avatares" AS a WHERE a."Id" = $1)"#)
+        .bind(id)
+        .fetch_one(pool)
+        .await
+}
+
+/// Crea un avatar y devuelve su id.
+pub async fn crear(pool: &PgPool, a: &DatosAvatar<'_>) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"INSERT INTO "Avatares" ("Activo", "Clase", "Clave", "CostoDesbloqueo", "Descripcion",
+                                   "Nombre", "NombresEtapas")
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING "Id""#,
+    )
+    .bind(a.activo)
+    .bind(a.clase)
+    .bind(a.clave)
+    .bind(a.costo_desbloqueo)
+    .bind(a.descripcion)
+    .bind(a.nombre)
+    .bind(a.nombres_etapas)
+    .fetch_one(pool)
+    .await
+}
+
+/// Cambia los datos de un avatar; devuelve cuántas filas cambió (0 si no existe).
+pub async fn editar(pool: &PgPool, id: i32, a: &DatosAvatar<'_>) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        r#"UPDATE "Avatares" SET "Activo" = $2, "Clase" = $3, "Clave" = $4, "CostoDesbloqueo" = $5,
+                  "Descripcion" = $6, "Nombre" = $7, "NombresEtapas" = $8
+           WHERE "Id" = $1"#,
+    )
+    .bind(id)
+    .bind(a.activo)
+    .bind(a.clase)
+    .bind(a.clave)
+    .bind(a.costo_desbloqueo)
+    .bind(a.descripcion)
+    .bind(a.nombre)
+    .bind(a.nombres_etapas)
+    .execute(pool)
+    .await
+    .map(|r| r.rows_affected())
+}

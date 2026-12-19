@@ -1,9 +1,11 @@
 //! Entidades de recreos: las filas de la tabla `Recreos`.
 
 use chrono::NaiveTime;
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
+
+use crate::utils::enumeracion::{self, EnumDotnet};
 
 /// Modalidad del recreo. En la base y en el JSON se llama "Normal" / "Taller".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, ToSchema)]
@@ -27,6 +29,21 @@ impl ModalidadRecreo {
             "taller" => Some(Self::Taller),
             _ => None,
         }
+    }
+}
+
+impl EnumDotnet for ModalidadRecreo {
+    const VALORES: &'static [Self] = &[Self::Normal, Self::Taller];
+    const DESCRIPCION: &'static str = "\"Normal\" o \"Taller\"";
+    fn nombre(self) -> &'static str {
+        self.como_texto()
+    }
+}
+
+/// Como el conversor de enums de la API de C# (ver `utils::enumeracion`).
+impl<'de> Deserialize<'de> for ModalidadRecreo {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        enumeracion::deserializar(d)
     }
 }
 

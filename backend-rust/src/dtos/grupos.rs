@@ -10,15 +10,7 @@ use crate::models::{GrupoResumen, Mensaje, Miembro, RolGrupo};
 use crate::utils::fecha;
 use crate::utils::json::texto_o_vacio;
 use crate::utils::query;
-use crate::utils::validacion::{largo, largo_maximo, requerido, requerido_con_largo};
-
-fn resultado(errores: ValidationErrors) -> Result<(), ValidationErrors> {
-    if errores.is_empty() {
-        Ok(())
-    } else {
-        Err(errores)
-    }
-}
+use crate::utils::validacion::{largo, largo_maximo, requerido, requerido_con_largo, resultado};
 
 /// `POST /api/grupos`.
 #[derive(Debug, Deserialize, ToSchema)]

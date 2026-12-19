@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
-use sqlx::PgPool;
 use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{Executor, PgPool};
 
 use crate::config::ConfigBase;
 
@@ -27,11 +27,23 @@ pub fn opciones(cfg: &ConfigBase) -> PgConnectOptions {
         .application_name("resi-api-rust")
 }
 
+/// Que PostgreSQL planifique cada consulta con los valores del pedido, como en C#: Npgsql no prepara
+/// las consultas, pero sqlx sí, y desde la sexta ejecución PostgreSQL puede pasar a un plan genérico que
+/// desempata distinto las filas con el mismo valor en el `ORDER BY` (por ejemplo, dos entregas con la
+/// misma fecha en la auditoría del panel).
+const PLANES_CON_VALORES: &str = "SET plan_cache_mode = force_custom_plan";
+
 fn opciones_pool(cfg: &ConfigBase) -> PgPoolOptions {
     PgPoolOptions::new()
         .max_connections(cfg.max_conexiones)
         .acquire_timeout(Duration::from_secs(15))
         .idle_timeout(Duration::from_secs(300))
+        .after_connect(|conexion, _| {
+            Box::pin(async move {
+                conexion.execute(PLANES_CON_VALORES).await?;
+                Ok(())
+            })
+        })
 }
 
 /// Abre el pool comprobando que la base responde; reintenta si la red falla.

@@ -3,6 +3,7 @@
 use chrono::NaiveDate;
 use sqlx::{FromRow, PgConnection, PgPool};
 
+use crate::models::panel::EstudianteDelPanel;
 use crate::models::{Administrador, Estudiante};
 
 /// Consulta de un alumno con los nombres de su escuela y su curso, más la condición `$donde`.
@@ -283,4 +284,104 @@ pub async fn administrador_por_id(
     .bind(id)
     .fetch_optional(pool)
     .await
+}
+
+// ---------- panel de administración ----------
+
+/// Lista de alumnos del panel (hasta 500, por nombre), con la condición `$donde` sobre `e`. Copia la
+/// forma de la consulta de EF en C# (primero los 500, después los nombres de escuela y curso), así las
+/// filas empatadas salen en el mismo orden.
+macro_rules! lista_de_estudiantes {
+    ($donde:literal) => {
+        concat!(
+            r#"SELECT e0."Id", e0."NombreCompleto", e0."Username", e1."Nombre" AS "Escuela",
+                      c."Nombre" AS "Curso", e0."Turno", e0."XpBanco", e0."TotalReciclajes",
+                      e0."RachaActual", e0."VidasRacha", e0."Activo", e0."CreadoEn"
+               FROM (
+                   SELECT e."Id", e."Activo", e."CreadoEn", e."CursoId", e."EscuelaId",
+                          e."NombreCompleto", e."RachaActual", e."TotalReciclajes", e."Turno",
+                          e."Username", e."VidasRacha", e."XpBanco"
+                   FROM "Estudiantes" AS e"#,
+            $donde,
+            r#"
+                   ORDER BY e."NombreCompleto"
+                   LIMIT 500
+               ) AS e0
+               INNER JOIN "Escuelas" AS e1 ON e0."EscuelaId" = e1."Id"
+               INNER JOIN "Cursos" AS c ON e0."CursoId" = c."Id"
+               ORDER BY e0."NombreCompleto""#
+        )
+    };
+}
+
+/// Alumnos de todas las escuelas o de una, y que contengan `patron` (ILIKE, con `%` alrededor) en el
+/// nombre completo o en el usuario. Como `EF.Functions.ILike` de Npgsql, con `ESCAPE ''`: la barra
+/// invertida es una letra más (`%` y `_` del texto buscado siguen siendo comodines).
+pub async fn del_panel(
+    pool: &PgPool,
+    escuela_id: Option<i32>,
+    patron: Option<&str>,
+) -> Result<Vec<EstudianteDelPanel>, sqlx::Error> {
+    match (escuela_id, patron) {
+        (None, None) => {
+            sqlx::query_as(lista_de_estudiantes!(""))
+                .fetch_all(pool)
+                .await
+        }
+        (Some(id), None) => {
+            sqlx::query_as(lista_de_estudiantes!(
+                r#"
+                   WHERE e."EscuelaId" = $1"#
+            ))
+            .bind(id)
+            .fetch_all(pool)
+            .await
+        }
+        (None, Some(patron)) => {
+            sqlx::query_as(lista_de_estudiantes!(
+                r#"
+                   WHERE e."NombreCompleto" ILIKE $1 ESCAPE '' OR e."Username" ILIKE $1 ESCAPE ''"#
+            ))
+            .bind(patron)
+            .fetch_all(pool)
+            .await
+        }
+        (Some(id), Some(patron)) => {
+            sqlx::query_as(lista_de_estudiantes!(
+                r#"
+                   WHERE e."EscuelaId" = $1 AND (e."NombreCompleto" ILIKE $2 ESCAPE '' OR e."Username" ILIKE $2 ESCAPE '')"#
+            ))
+            .bind(id)
+            .bind(patron)
+            .fetch_all(pool)
+            .await
+        }
+    }
+}
+
+pub async fn estudiante_existe(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "Estudiantes" AS e WHERE e."Id" = $1)"#)
+        .bind(id)
+        .fetch_one(pool)
+        .await
+}
+
+/// Activa o desactiva a un alumno; devuelve cuántas filas cambió (0 si no existe).
+pub async fn fijar_activo(pool: &PgPool, id: i32, activo: bool) -> Result<u64, sqlx::Error> {
+    sqlx::query(r#"UPDATE "Estudiantes" SET "Activo" = $2 WHERE "Id" = $1"#)
+        .bind(id)
+        .bind(activo)
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected())
+}
+
+/// Cambia el hash de la contraseña de un alumno; devuelve cuántas filas cambió (0 si no existe).
+pub async fn cambiar_password(pool: &PgPool, id: i32, hash: &str) -> Result<u64, sqlx::Error> {
+    sqlx::query(r#"UPDATE "Estudiantes" SET "PasswordHash" = $2 WHERE "Id" = $1"#)
+        .bind(id)
+        .bind(hash)
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected())
 }

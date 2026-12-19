@@ -58,6 +58,14 @@ pub async fn solo_estudiantes(req: Request, next: Next) -> Response {
     }
 }
 
+/// Lo mismo que `solo_estudiantes`, para las rutas del panel de administración.
+pub async fn solo_admins(req: Request, next: Next) -> Response {
+    match sesion_con_rol(req.extensions(), Rol::Admin) {
+        Ok(_) => next.run(req).await,
+        Err(e) => e.into_response(),
+    }
+}
+
 /// Sesión de un administrador. Sin sesión: 401; con sesión de alumno: 403.
 pub struct AuthAdmin(pub Sesion);
 

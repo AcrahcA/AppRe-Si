@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection, PgPool};
 
+use crate::models::panel::GrupoDelPanel;
 use crate::models::{Grupo, GrupoResumen, Mensaje, Miembro, RolGrupo};
 
 /// Los grupos del alumno con la cantidad de integrantes, su rol y el último mensaje. Sin `ORDER BY`,
@@ -248,4 +249,41 @@ pub async fn insertar_mensaje(
     .bind(ahora)
     .fetch_one(pool)
     .await
+}
+
+// ---------- moderación del panel de administración ----------
+
+/// Todos los grupos, del más nuevo al más viejo, con su escuela y cuántos integrantes y mensajes tienen.
+pub async fn del_panel(pool: &PgPool) -> Result<Vec<GrupoDelPanel>, sqlx::Error> {
+    sqlx::query_as(
+        r#"SELECT g."Id", g."Nombre", g."Descripcion", g."EscuelaId", (
+               SELECT e."Nombre"
+               FROM "Escuelas" AS e
+               WHERE e."Id" = g."EscuelaId"
+               LIMIT 1) AS "Escuela", (
+               SELECT count(*)::int
+               FROM "GrupoMiembros" AS g0
+               WHERE g."Id" = g0."GrupoId") AS "Miembros", (
+               SELECT count(*)::int
+               FROM "Mensajes" AS m
+               WHERE m."GrupoId" = g."Id") AS "Mensajes", g."CreadoEn"
+           FROM "Grupos" AS g
+           ORDER BY g."CreadoEn" DESC"#,
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// Borra un grupo con sus mensajes (los mensajes no tienen clave foránea hacia el grupo; los integrantes
+/// se borran en cascada). Devuelve cuántos grupos borró (0 si no existe).
+pub async fn borrar(conn: &mut PgConnection, id: i32) -> Result<u64, sqlx::Error> {
+    sqlx::query(r#"DELETE FROM "Mensajes" WHERE "GrupoId" = $1"#)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(r#"DELETE FROM "Grupos" WHERE "Id" = $1"#)
+        .bind(id)
+        .execute(conn)
+        .await
+        .map(|r| r.rows_affected())
 }

@@ -157,6 +157,90 @@ pub fn crear_router(estado: EstadoApp) -> Router {
             )),
         );
 
+    // Panel de administración: como las de alumnos, primero la sesión (401/403) y después el límite.
+    let de_admin = |metodos: MethodRouter<EstadoApp>| {
+        metodos
+            .route_layer(from_fn_with_state(estado.clone(), limite::general))
+            .route_layer(from_fn(autenticacion::solo_admins))
+    };
+    use handlers::admin;
+    let panel = Router::new()
+        .route(
+            "/api/admin/estadisticas",
+            de_admin(get(admin::estadisticas)),
+        )
+        .route(
+            "/api/admin/escuelas",
+            de_admin(get(admin::escuelas).post(admin::crear_escuela)),
+        )
+        .route(
+            "/api/admin/escuelas/{id}",
+            enteros(de_admin(
+                get(admin::escuela)
+                    .put(admin::editar_escuela)
+                    .delete(admin::borrar_escuela),
+            )),
+        )
+        .route(
+            "/api/admin/escuelas/{id}/cursos",
+            enteros(de_admin(post(admin::crear_curso))),
+        )
+        .route(
+            "/api/admin/cursos/{id}",
+            enteros(de_admin(delete(admin::borrar_curso))),
+        )
+        .route(
+            "/api/admin/escuelas/{id}/recreos",
+            enteros(de_admin(post(admin::crear_recreo))),
+        )
+        .route(
+            "/api/admin/recreos/{id}",
+            enteros(de_admin(
+                put(admin::editar_recreo).delete(admin::borrar_recreo),
+            )),
+        )
+        .route(
+            "/api/admin/tachos",
+            de_admin(get(admin::tachos).post(admin::crear_tacho)),
+        )
+        .route(
+            "/api/admin/tachos/{id}",
+            enteros(de_admin(
+                put(admin::editar_tacho).delete(admin::borrar_tacho),
+            )),
+        )
+        .route(
+            "/api/admin/tachos/{id}/regenerar",
+            enteros(de_admin(post(admin::regenerar_tacho))),
+        )
+        .route("/api/admin/estudiantes", de_admin(get(admin::estudiantes)))
+        .route(
+            "/api/admin/estudiantes/{id}/activo",
+            enteros(de_admin(put(admin::activar_estudiante))),
+        )
+        .route(
+            "/api/admin/estudiantes/{id}/password",
+            enteros(de_admin(put(admin::cambiar_password))),
+        )
+        .route("/api/admin/entregas", de_admin(get(admin::entregas)))
+        .route(
+            "/api/admin/avatares",
+            de_admin(get(admin::avatares).post(admin::crear_avatar)),
+        )
+        .route(
+            "/api/admin/avatares/{id}",
+            enteros(de_admin(put(admin::editar_avatar))),
+        )
+        .route("/api/admin/grupos", de_admin(get(admin::grupos)))
+        .route(
+            "/api/admin/grupos/{id}",
+            enteros(de_admin(delete(admin::borrar_grupo))),
+        )
+        .route(
+            "/api/admin/hora-servidor",
+            de_admin(get(admin::hora_servidor)),
+        );
+
     // Sin límites, como `[DisableRateLimiting]` en C#.
     let mut rutas = Router::new()
         .route("/api/auth/admin/sesion", get(handlers::auth::sesion_admin))
@@ -165,7 +249,8 @@ pub fn crear_router(estado: EstadoApp) -> Router {
             post(handlers::auth::cerrar_sesion_admin),
         )
         .merge(limitadas)
-        .merge(alumnos);
+        .merge(alumnos)
+        .merge(panel);
 
     if estado.config.swagger {
         rutas = rutas.route("/swagger/v1/swagger.json", get(docs::documento));

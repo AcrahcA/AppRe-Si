@@ -17,7 +17,7 @@ pub struct AvatarDto {
     pub clase: String,
     pub clave: String,
     pub descripcion: String,
-    pub nombres_etapas: Vec<String>,
+    pub nombres_etapas: Vec<Option<String>>,
     pub costo_desbloqueo: i32,
 }
 
@@ -44,7 +44,8 @@ pub struct AvatarColeccionDto {
     pub avatar: AvatarDto,
     pub nivel: i32,
     pub etapa: i32,
-    pub nombre_etapa: String,
+    /// `null` si el avatar tiene esa etapa sin nombre.
+    pub nombre_etapa: Option<String>,
     /// `null` en la última etapa.
     pub proxima_etapa: Option<String>,
     pub xp_en_nivel: i32,
@@ -57,16 +58,13 @@ pub struct AvatarColeccionDto {
 
 impl AvatarColeccionDto {
     /// Igual que `Mapper.ToDto(EstudianteAvatar, Estudiante)` en C#: si al avatar le falta el nombre
-    /// de una etapa, se usa "Etapa N".
+    /// de una etapa (la lista es más corta), se usa "Etapa N"; si está pero es `null`, queda `null`.
     pub fn desde(ea: &EstudianteAvatar, e: &Estudiante) -> Self {
         let etapa = progresion::etapa_de(ea.nivel);
         let nombres = &ea.avatar.nombres_etapas;
-        let nombre = |i: i32| {
-            usize::try_from(i - 1)
-                .ok()
-                .and_then(|indice| nombres.get(indice))
-                .cloned()
-                .unwrap_or_else(|| format!("Etapa {i}"))
+        let nombre = |i: i32| match usize::try_from(i - 1).ok().and_then(|j| nombres.get(j)) {
+            Some(nombre) => nombre.clone(),
+            None => Some(format!("Etapa {i}")),
         };
         Self {
             id: ea.id,
@@ -74,7 +72,9 @@ impl AvatarColeccionDto {
             nivel: ea.nivel,
             etapa,
             nombre_etapa: nombre(etapa),
-            proxima_etapa: (etapa < progresion::ETAPAS).then(|| nombre(etapa + 1)),
+            proxima_etapa: (etapa < progresion::ETAPAS)
+                .then(|| nombre(etapa + 1))
+                .flatten(),
             xp_en_nivel: ea.xp_en_nivel,
             xp_para_siguiente: progresion::xp_para_siguiente(ea.nivel),
             xp_total_invertida: ea.xp_total_invertida,

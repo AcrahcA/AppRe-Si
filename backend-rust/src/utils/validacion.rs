@@ -7,16 +7,38 @@ use validator::{ValidationError, ValidationErrors};
 
 use crate::errors::pascal;
 
-/// Agrega un error al campo. Guarda en `orden` la posición del campo (cuántos campos con errores había
-/// antes), para que la respuesta los liste como ASP.NET (ver `errors::ErrorApi::from`).
+/// Agrega un error al campo (los campos salen en el orden de ASP.NET, ver `errors::orden_de_claves`).
 pub fn agregar(
     errores: &mut ValidationErrors,
     campo: &'static str,
     mensaje: impl Into<Cow<'static, str>>,
 ) {
-    let mut error = ValidationError::new("invalido").with_message(mensaje.into());
-    error.add_param("orden".into(), &errores.errors().len());
-    errores.add(campo, error);
+    errores.add(
+        campo,
+        ValidationError::new("invalido").with_message(mensaje.into()),
+    );
+}
+
+/// El resultado de validar: `Ok` si no hubo errores.
+pub fn resultado(errores: ValidationErrors) -> Result<(), ValidationErrors> {
+    if errores.is_empty() {
+        Ok(())
+    } else {
+        Err(errores)
+    }
+}
+
+/// El `[Required]` que ASP.NET agrega solo a una propiedad que en C# no acepta null (`string Direccion`,
+/// `string[] NombresEtapas`): falla sólo si vino `null` o no vino; un texto vacío vale (lo crea con
+/// `AllowEmptyStrings = true`).
+pub fn no_nulo(errores: &mut ValidationErrors, campo: &'static str, presente: bool) {
+    if !presente {
+        agregar(
+            errores,
+            campo,
+            format!("The {} field is required.", pascal(campo)),
+        );
+    }
 }
 
 /// `[Required]`: un texto vacío o sólo con espacios no vale. Devuelve `true` si el campo está presente

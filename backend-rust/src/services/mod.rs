@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod archivos;
 pub mod auth;
 pub mod avatares;

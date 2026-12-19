@@ -3,6 +3,8 @@
 //! - errores de negocio: `{ "mensaje": "..." }` con su código HTTP;
 //! - errores de validación: el formato de ASP.NET (`title`, `status`, `errors`).
 
+use std::cmp::Ordering;
+
 use axum::Json;
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
@@ -80,20 +82,13 @@ impl ErrorApi {
     }
 }
 
-/// Los campos salen al revés del orden en que se validaron, como en ASP.NET (que recorre su
-/// `ModelStateDictionary` con una pila): en el registro, `Password`, `Username` y después `NombreCompleto`.
-/// La posición de cada campo la guarda `utils::validacion::agregar` en el parámetro `orden`.
+/// Los campos con errores, en PascalCase (el orden en que salen lo pone `orden_de_claves`).
 impl From<ValidationErrors> for ErrorApi {
     fn from(errores: ValidationErrors) -> Self {
-        let mut lista: Vec<(u64, String, Vec<String>)> = errores
+        let campos = errores
             .field_errors()
             .into_iter()
             .map(|(campo, lista)| {
-                let orden = lista
-                    .first()
-                    .and_then(|e| e.params.get("orden"))
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or_default();
                 let mensajes = lista
                     .iter()
                     .map(|e| {
@@ -103,13 +98,31 @@ impl From<ValidationErrors> for ErrorApi {
                             .unwrap_or_else(|| format!("El campo {} no es válido.", pascal(&campo)))
                     })
                     .collect();
-                (orden, pascal(&campo), mensajes)
+                (pascal(&campo), mensajes)
             })
             .collect();
-        lista.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-        Self::Validacion(lista.into_iter().map(|(_, c, m)| (c, m)).collect())
+        Self::Validacion(campos)
     }
 }
+
+/// Orden de las claves de `errors`: el de `ModelStateDictionary` de ASP.NET, que guarda las claves
+/// ordenadas primero por largo y después sin distinguir mayúsculas (`OrdinalIgnoreCase`). Así, en el
+/// registro sale `Password`, `Username`, `NombreCompleto`, y en la auditoría `estado`, `pagina`,
+/// `escuelaId`. Las claves son nombres de campos o parámetros, en ASCII.
+pub(crate) fn orden_de_claves(a: &str, b: &str) -> Ordering {
+    let largo = |t: &str| t.encode_utf16().count();
+    largo(a).cmp(&largo(b)).then_with(|| {
+        a.bytes()
+            .map(|c| c.to_ascii_uppercase())
+            .cmp(b.bytes().map(|c| c.to_ascii_uppercase()))
+    })
+}
+
+/// Marca de una respuesta cuyo `Content-Type` es exactamente `application/json`, sin el charset que
+/// `middleware::cabeceras` agrega a los demás JSON: ASP.NET escribe a mano el 403 anti-CSRF y el 429
+/// del limitador, sin charset.
+#[derive(Clone, Copy)]
+pub struct JsonSinCharset;
 
 /// ASP.NET nombra los campos de los errores de validación en PascalCase ("NombreCompleto").
 pub(crate) fn pascal(campo: &str) -> String {
@@ -162,6 +175,12 @@ impl IntoResponse for ErrorApi {
                 return problema(estado, cuerpo);
             }
             Self::Validacion(campos) => {
+                let mut ordenados: Vec<_> = campos.iter().collect();
+                ordenados.sort_by(|a, b| orden_de_claves(a.0, b.0));
+                let campos: serde_json::Map<String, serde_json::Value> = ordenados
+                    .into_iter()
+                    .map(|(campo, mensajes)| (campo.clone(), json!(mensajes)))
+                    .collect();
                 let cuerpo = json!({
                     "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                     "title": "One or more validation errors occurred.",
@@ -184,7 +203,11 @@ impl IntoResponse for ErrorApi {
             }
             otro => json!({ "mensaje": otro.to_string() }),
         };
-        (estado, Json(cuerpo)).into_response()
+        let mut respuesta = (estado, Json(cuerpo)).into_response();
+        if matches!(self, Self::Prohibido(_) | Self::DemasiadosIntentos) {
+            respuesta.extensions_mut().insert(JsonSinCharset);
+        }
+        respuesta
     }
 }
 
@@ -237,7 +260,7 @@ mod pruebas {
     }
 
     #[tokio::test]
-    async fn los_campos_salen_al_reves_del_orden_en_que_se_validaron() {
+    async fn los_campos_salen_en_el_orden_de_aspnet() {
         use crate::utils::validacion::{agregar, requerido};
         let mut e = ValidationErrors::new();
         requerido(&mut e, "nombre_completo", "");
@@ -251,6 +274,49 @@ mod pruebas {
             json["errors"]["Username"],
             json!(["The Username field is required.", "otro mensaje"])
         );
+
+        // Primero por largo y después sin distinguir mayúsculas, en el orden en que lleguen.
+        let mut campos = IndexMap::new();
+        for clave in [
+            "escuelaId",
+            "pagina",
+            "estado",
+            "NombresEtapas",
+            "Clave",
+            "clase",
+        ] {
+            campos.insert(clave.to_string(), vec!["x".to_string()]);
+        }
+        let (_, json) = cuerpo(ErrorApi::Validacion(campos)).await;
+        let claves: Vec<&String> = json["errors"].as_object().unwrap().keys().collect();
+        assert_eq!(
+            claves,
+            [
+                "clase",
+                "Clave",
+                "estado",
+                "pagina",
+                "escuelaId",
+                "NombresEtapas"
+            ]
+        );
+    }
+
+    #[test]
+    fn el_403_anti_csrf_y_el_429_van_sin_charset() {
+        for e in [
+            ErrorApi::Prohibido("x".into()),
+            ErrorApi::DemasiadosIntentos,
+        ] {
+            assert!(
+                e.into_response()
+                    .extensions()
+                    .get::<JsonSinCharset>()
+                    .is_some()
+            );
+        }
+        let r = ErrorApi::Conflicto("x".into()).into_response();
+        assert!(r.extensions().get::<JsonSinCharset>().is_none());
     }
 
     #[derive(Deserialize, Validate)]

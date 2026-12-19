@@ -2,11 +2,6 @@
 //! (`GruposController.cs`). Para todo lo de un grupo hay que ser integrante (si no, 404 como si no
 //! existiera); editar los datos lo hacen los administradores, o cualquiera si el permiso está habilitado.
 
-use std::sync::LazyLock;
-
-use icu_collator::options::CollatorOptions;
-use icu_collator::{Collator, CollatorBorrowed};
-
 use crate::dtos::grupos::{
     GrupoDetalleDto, GrupoResumenDto, MensajeDto, MiembroDto, SolicitudCrearGrupo,
     SolicitudEditarGrupo,
@@ -17,16 +12,8 @@ use crate::models::{Grupo, Miembro, RolDeLaBase, RolGrupo};
 use crate::repositories::grupos::{self, NuevoGrupo};
 use crate::services::archivos::{self, ErrorArchivo};
 use crate::services::estudiantes::yo;
-use crate::utils::fecha;
 use crate::utils::formulario::ArchivoSubido;
-
-/// Comparación de textos de .NET (`string.CompareTo`, cultura invariante con ICU, la que tiene la API de
-/// C# en el servidor): sin distinguir mayúsculas ni acentos en el primer nivel ("ana" antes que "Beto",
-/// "Ángel" junto a "Angel").
-static COMPARADOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
-    Collator::try_new(Default::default(), CollatorOptions::default())
-        .expect("los datos de comparación vienen compilados en el programa")
-});
+use crate::utils::{fecha, texto};
 
 /// Un grupo con sus integrantes, cargado para alguien que es integrante.
 struct Cargado {
@@ -92,7 +79,7 @@ fn detalle(g: &Grupo, miembros: &[Miembro], mi_rol: RolGrupo) -> GrupoDetalleDto
         a.rol
             .0
             .cmp(&b.rol.0)
-            .then_with(|| COMPARADOR.compare(&a.nombre_completo, &b.nombre_completo))
+            .then_with(|| texto::comparar(&a.nombre_completo, &b.nombre_completo))
     });
     GrupoDetalleDto {
         id: g.id,
@@ -362,21 +349,7 @@ pub async fn enviar(app: &EstadoApp, id: i32, grupo_id: i32, texto: &str) -> Res
 
 #[cfg(test)]
 mod pruebas {
-    use std::cmp::Ordering;
-
     use super::*;
-
-    #[test]
-    fn compara_nombres_como_dotnet() {
-        let c = |a: &str, b: &str| COMPARADOR.compare(a, b);
-        assert_eq!(c("ana", "Beto"), Ordering::Less);
-        assert_eq!(c("Ángel", "Beto"), Ordering::Less);
-        assert_eq!(c("Angel", "Ángel"), Ordering::Less);
-        assert_eq!(c("ana", "Ana"), Ordering::Less);
-        assert_eq!(c("Ana María", "Ana Paula"), Ordering::Less);
-        assert_eq!(c("zoe", "Zoe"), Ordering::Less);
-        assert_eq!(c("Prueba ana", "Prueba ana"), Ordering::Equal);
-    }
 
     fn miembro(id: i32, nombre: &str, rol: RolGrupo) -> Miembro {
         Miembro {
