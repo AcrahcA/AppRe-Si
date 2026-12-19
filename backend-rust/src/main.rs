@@ -44,7 +44,9 @@ async fn arrancar() -> Result<(), String> {
     tracing::info!("base de datos lista (migraciones al día)");
 
     let direccion = SocketAddr::from(([0, 0, 0, 0], config.puerto));
-    let app = crear_router(EstadoApp::new(pool, config));
+    let estado = EstadoApp::new(pool, config);
+    tracing::info!("Visión artificial: {}", estado.vision.descripcion());
+    let app = crear_router(estado);
     let escucha = tokio::net::TcpListener::bind(direccion)
         .await
         .map_err(|e| format!("No se pudo abrir el puerto {}: {e}", direccion.port()))?;

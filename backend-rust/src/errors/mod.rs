@@ -43,6 +43,12 @@ pub enum ErrorApi {
     SinPermiso,
     #[error("Content-Type no soportado")]
     TipoNoSoportado,
+    /// `NotFound()` de un controller de ASP.NET: 404 con "problem details" (no `{mensaje}`).
+    #[error("No encontrado")]
+    RecursoNoEncontrado,
+    /// La ruta no existe (por ejemplo, un id que no es un número): 404 sin cuerpo, como el ruteo de ASP.NET.
+    #[error("Ruta inexistente")]
+    RutaInexistente,
     #[error("Datos inválidos")]
     Validacion(BTreeMap<String, Vec<String>>),
     #[error("Error de base de datos: {0}")]
@@ -64,6 +70,7 @@ impl ErrorApi {
             Self::NoAutenticado | Self::TokenInvalido(_) => StatusCode::UNAUTHORIZED,
             Self::SinPermiso => StatusCode::FORBIDDEN,
             Self::TipoNoSoportado => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::RecursoNoEncontrado | Self::RutaInexistente => StatusCode::NOT_FOUND,
             Self::BaseDeDatos(_) | Self::Interno(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -119,7 +126,17 @@ impl IntoResponse for ErrorApi {
                     .unwrap_or(HeaderValue::from_static(BASE));
                 return (estado, [(WWW_AUTHENTICATE, valor)]).into_response();
             }
-            Self::SinPermiso => return estado.into_response(),
+            Self::SinPermiso | Self::RutaInexistente => {
+                return estado.into_response();
+            }
+            Self::RecursoNoEncontrado => {
+                let cuerpo = json!({
+                    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+                    "title": "Not Found",
+                    "status": 404,
+                });
+                return problema(estado, cuerpo);
+            }
             Self::TipoNoSoportado => {
                 let cuerpo = json!({
                     "type": "https://tools.ietf.org/html/rfc9110#section-15.5.16",

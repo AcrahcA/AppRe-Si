@@ -4,14 +4,17 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 bcrypt = "0.19.3"
 chrono = "0.4.46"
 chrono-tz = "0.10.4"
 dotenvy = "0.15.7"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+rand = "0.10"
+reqwest = { version = "0.13.5", default-features = false, features = ["multipart", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = { version = "1.0.157", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "raw_value"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "chrono", "migrate", "macros"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
@@ -19,6 +22,7 @@ tower-http = { version = "0.7.1", features = ["cors", "trace", "set-header"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 utoipa = { version = "6.0.0", features = ["axum_extras", "chrono"] }
+uuid = { version = "1.29.3", features = ["v4"] }
 validator = { version = "0.21.0", features = ["derive"] }
 
 [dev-dependencies]

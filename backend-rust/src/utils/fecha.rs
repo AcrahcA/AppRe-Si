@@ -75,6 +75,14 @@ pub fn serializar_hora<S: Serializer>(hora: &NaiveTime, s: S) -> Result<S::Ok, S
     s.serialize_str(&texto_hora(hora))
 }
 
+/// La hora actual en UTC con la precisión de `DateTime.UtcNow` en .NET (100 ns).
+pub fn ahora_utc() -> DateTime<Utc> {
+    let ahora = Utc::now();
+    ahora
+        .with_nanosecond(ahora.nanosecond() / 100 * 100)
+        .unwrap_or(ahora)
+}
+
 /// Hora local de la escuela (como `AppConfig.AhoraLocal()` en C#), con la precisión de .NET (100 ns).
 pub fn ahora_local(zona: chrono_tz::Tz) -> NaiveDateTime {
     let ahora = Utc::now().with_timezone(&zona).naive_local();

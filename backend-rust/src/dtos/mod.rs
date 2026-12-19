@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod avatares;
+pub mod entregas;
 pub mod estudiante;
 pub mod publico;
 pub mod recreos;

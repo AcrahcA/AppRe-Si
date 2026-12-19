@@ -1,9 +1,45 @@
-//! Consultas SQL de entregas.
+//! Consultas SQL de entregas. Todas son parametrizadas ($1, $2…): nunca se arma SQL con texto del pedido.
 
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
-use crate::models::EstadoEntrega;
+use crate::models::{Entrega, EstadoEntrega};
+
+/// Consulta de entregas con la ubicación del tacho del canje, más la condición `$donde`. Es una macro
+/// para que el SQL quede fijo en el programa (SQLx no acepta SQL armado en tiempo de ejecución).
+macro_rules! seleccion_entrega {
+    ($donde:literal) => {
+        concat!(
+            r#"SELECT e."Id", e."FechaHora", e."FotoPath", e."Estado", e."MaterialDetectado",
+                      e."ConfianzaIA", e."MotivoRechazo", e."MetodoValidacion", e."FechaCanje",
+                      e."ExpiraEn", e."XpOtorgada", t."Ubicacion" AS "TachoUbicacion"
+               FROM "Entregas" e
+               LEFT JOIN "Tachos" t ON t."Id" = e."TachoId"
+               WHERE "#,
+            $donde
+        )
+    };
+}
+
+/// Datos de una entrega nueva (todavía sin análisis de la IA ni canje).
+pub struct NuevaEntrega<'a> {
+    pub estudiante_id: i32,
+    pub escuela_id: i32,
+    pub recreo_id: Option<i32>,
+    pub fecha_hora: DateTime<Utc>,
+    pub estado: EstadoEntrega,
+    pub foto_path: Option<&'a str>,
+    pub motivo_rechazo: Option<&'a str>,
+}
+
+/// Resultado del análisis de la IA que se guarda en la entrega.
+pub struct Analisis<'a> {
+    pub estado: EstadoEntrega,
+    pub material: Option<&'a str>,
+    pub confianza: f64,
+    pub motivo_rechazo: Option<&'a str>,
+    pub expira_en: Option<DateTime<Utc>>,
+}
 
 /// Fechas (UTC) de los canjes de un alumno desde `desde` inclusive.
 pub async fn fechas_de_canje_desde(
@@ -39,4 +75,163 @@ pub async fn pendientes_vigentes(
     .bind(ahora)
     .fetch_one(pool)
     .await
+}
+
+/// Entregas de un alumno en estado pendiente (vencidas o no).
+pub async fn contar_pendientes(pool: &PgPool, estudiante_id: i32) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"SELECT COUNT(*) FROM "Entregas" WHERE "EstudianteId" = $1 AND "Estado" = $2"#,
+    )
+    .bind(estudiante_id)
+    .bind(EstadoEntrega::Pendiente.como_texto())
+    .fetch_one(pool)
+    .await
+}
+
+/// Rechaza, con `motivo`, las entregas pendientes del alumno cuyo plazo de canje venció antes de `ahora`.
+pub async fn expirar_pendientes(
+    pool: &PgPool,
+    estudiante_id: i32,
+    motivo: &str,
+    ahora: DateTime<Utc>,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        r#"UPDATE "Entregas" SET "Estado" = $3, "MotivoRechazo" = $4
+           WHERE "EstudianteId" = $1 AND "Estado" = $2 AND "ExpiraEn" < $5"#,
+    )
+    .bind(estudiante_id)
+    .bind(EstadoEntrega::Pendiente.como_texto())
+    .bind(EstadoEntrega::Rechazado.como_texto())
+    .bind(motivo)
+    .bind(ahora)
+    .execute(pool)
+    .await
+    .map(|r| r.rows_affected())
+}
+
+/// Historial del alumno, de la más nueva a la más vieja (hasta 200), opcionalmente de un solo estado.
+pub async fn historial(
+    pool: &PgPool,
+    estudiante_id: i32,
+    estado: Option<EstadoEntrega>,
+) -> Result<Vec<Entrega>, sqlx::Error> {
+    sqlx::query_as(seleccion_entrega!(
+        r#"e."EstudianteId" = $1 AND ($2::text IS NULL OR e."Estado" = $2)
+           ORDER BY e."FechaHora" DESC
+           LIMIT 200"#
+    ))
+    .bind(estudiante_id)
+    .bind(estado.map(EstadoEntrega::como_texto))
+    .fetch_all(pool)
+    .await
+}
+
+/// Una entrega, sólo si es del alumno.
+pub async fn de_estudiante(
+    pool: &PgPool,
+    id: i32,
+    estudiante_id: i32,
+) -> Result<Option<Entrega>, sqlx::Error> {
+    sqlx::query_as(seleccion_entrega!(
+        r#"e."Id" = $1 AND e."EstudianteId" = $2"#
+    ))
+    .bind(id)
+    .bind(estudiante_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Como `de_estudiante`, pero bloquea la fila hasta el final de la transacción: dos canjes a la vez de la
+/// misma entrega no pueden darle la experiencia dos veces.
+pub async fn de_estudiante_para_canje(
+    conn: &mut PgConnection,
+    id: i32,
+    estudiante_id: i32,
+) -> Result<Option<Entrega>, sqlx::Error> {
+    sqlx::query_as(seleccion_entrega!(
+        r#"e."Id" = $1 AND e."EstudianteId" = $2 FOR UPDATE OF e"#
+    ))
+    .bind(id)
+    .bind(estudiante_id)
+    .fetch_optional(conn)
+    .await
+}
+
+/// Guarda una entrega nueva y devuelve su id.
+pub async fn insertar(pool: &PgPool, nueva: &NuevaEntrega<'_>) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"INSERT INTO "Entregas" ("EstudianteId", "EscuelaId", "RecreoId", "FechaHora", "FotoPath",
+                                   "Estado", "MotivoRechazo", "XpOtorgada")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 0)
+           RETURNING "Id""#,
+    )
+    .bind(nueva.estudiante_id)
+    .bind(nueva.escuela_id)
+    .bind(nueva.recreo_id)
+    .bind(nueva.fecha_hora)
+    .bind(nueva.foto_path)
+    .bind(nueva.estado.como_texto())
+    .bind(nueva.motivo_rechazo)
+    .fetch_one(pool)
+    .await
+}
+
+/// Guarda el resultado del análisis de la IA.
+pub async fn guardar_analisis(
+    pool: &PgPool,
+    id: i32,
+    analisis: &Analisis<'_>,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        r#"UPDATE "Entregas"
+           SET "Estado" = $2, "MaterialDetectado" = $3, "ConfianzaIA" = $4, "MotivoRechazo" = $5,
+               "ExpiraEn" = $6
+           WHERE "Id" = $1"#,
+    )
+    .bind(id)
+    .bind(analisis.estado.como_texto())
+    .bind(analisis.material)
+    .bind(analisis.confianza)
+    .bind(analisis.motivo_rechazo)
+    .bind(analisis.expira_en)
+    .execute(pool)
+    .await
+    .map(|r| r.rows_affected())
+}
+
+/// Rechaza una entrega pendiente (por ejemplo, porque venció el plazo para canjearla).
+pub async fn rechazar(conn: &mut PgConnection, id: i32, motivo: &str) -> Result<u64, sqlx::Error> {
+    sqlx::query(r#"UPDATE "Entregas" SET "Estado" = $2, "MotivoRechazo" = $3 WHERE "Id" = $1"#)
+        .bind(id)
+        .bind(EstadoEntrega::Rechazado.como_texto())
+        .bind(motivo)
+        .execute(conn)
+        .await
+        .map(|r| r.rows_affected())
+}
+
+/// Marca una entrega como canjeada en el tacho `tacho_id`.
+pub async fn canjear(
+    conn: &mut PgConnection,
+    id: i32,
+    tacho_id: i32,
+    metodo: &str,
+    fecha_canje: DateTime<Utc>,
+    xp: i32,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        r#"UPDATE "Entregas"
+           SET "Estado" = $2, "TachoId" = $3, "MetodoValidacion" = $4, "FechaCanje" = $5,
+               "XpOtorgada" = $6
+           WHERE "Id" = $1"#,
+    )
+    .bind(id)
+    .bind(EstadoEntrega::Canjeado.como_texto())
+    .bind(tacho_id)
+    .bind(metodo)
+    .bind(fecha_canje)
+    .bind(xp)
+    .execute(conn)
+    .await
+    .map(|r| r.rows_affected())
 }

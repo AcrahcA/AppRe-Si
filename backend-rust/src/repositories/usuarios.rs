@@ -1,5 +1,6 @@
 //! Consultas SQL de usuarios. Todas son parametrizadas ($1, $2…): nunca se arma SQL con texto del pedido.
 
+use chrono::NaiveDate;
 use sqlx::{FromRow, PgConnection, PgPool};
 
 use crate::models::{Administrador, Estudiante};
@@ -77,6 +78,75 @@ pub async fn guardar_tema(pool: &PgPool, id: i32, tema: &str) -> Result<u64, sql
         .execute(pool)
         .await?;
     Ok(r.rows_affected())
+}
+
+/// Escuela y turno de un alumno (lo que decide si está en el recreo).
+#[derive(Debug, FromRow)]
+pub struct EscuelaYTurno {
+    #[sqlx(rename = "EscuelaId")]
+    pub escuela_id: i32,
+    #[sqlx(rename = "Turno")]
+    pub turno: String,
+}
+
+pub async fn escuela_y_turno(pool: &PgPool, id: i32) -> Result<Option<EscuelaYTurno>, sqlx::Error> {
+    sqlx::query_as(r#"SELECT "EscuelaId", "Turno" FROM "Estudiantes" WHERE "Id" = $1"#)
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+}
+
+/// Lo que cambia en el alumno al canjear una entrega: experiencia, reciclajes y racha.
+#[derive(Debug, Clone, FromRow)]
+#[sqlx(rename_all = "PascalCase")]
+pub struct ProgresoAlumno {
+    pub escuela_id: i32,
+    pub xp_banco: i32,
+    pub total_reciclajes: i32,
+    pub racha_actual: i32,
+    pub racha_maxima: i32,
+    pub vidas_racha: i32,
+    pub ultimo_dia_racha: Option<NaiveDate>,
+}
+
+/// Progreso del alumno, con la fila bloqueada hasta el final de la transacción (dos canjes a la vez no
+/// pisan la experiencia ni la racha que suma el otro).
+pub async fn progreso_para_actualizar(
+    conn: &mut PgConnection,
+    id: i32,
+) -> Result<Option<ProgresoAlumno>, sqlx::Error> {
+    sqlx::query_as(
+        r#"SELECT "EscuelaId", "XpBanco", "TotalReciclajes", "RachaActual", "RachaMaxima",
+                  "VidasRacha", "UltimoDiaRacha"
+           FROM "Estudiantes" WHERE "Id" = $1
+           FOR UPDATE"#,
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+}
+
+pub async fn guardar_progreso(
+    conn: &mut PgConnection,
+    id: i32,
+    progreso: &ProgresoAlumno,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        r#"UPDATE "Estudiantes"
+           SET "XpBanco" = $2, "TotalReciclajes" = $3, "RachaActual" = $4, "RachaMaxima" = $5,
+               "VidasRacha" = $6, "UltimoDiaRacha" = $7
+           WHERE "Id" = $1"#,
+    )
+    .bind(id)
+    .bind(progreso.xp_banco)
+    .bind(progreso.total_reciclajes)
+    .bind(progreso.racha_actual)
+    .bind(progreso.racha_maxima)
+    .bind(progreso.vidas_racha)
+    .bind(progreso.ultimo_dia_racha)
+    .execute(conn)
+    .await
+    .map(|r| r.rows_affected())
 }
 
 pub async fn username_existe(pool: &PgPool, username: &str) -> Result<bool, sqlx::Error> {

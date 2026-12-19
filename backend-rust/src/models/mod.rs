@@ -5,7 +5,7 @@ pub mod recreo;
 pub mod usuario;
 
 pub use avatar::{Avatar, EstudianteAvatar};
-pub use entrega::EstadoEntrega;
+pub use entrega::{Entrega, EstadoEntrega, MetodoValidacion, Tacho};
 pub use escuela::{Curso, Escuela};
 pub use recreo::{ModalidadRecreo, Recreo};
 pub use usuario::{Administrador, Estudiante, Rol, Turno};

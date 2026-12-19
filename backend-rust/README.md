@@ -9,7 +9,7 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 | 0 | Base: configuración, pool de PostgreSQL, migraciones, errores, cabeceras, CORS, `/api/health` | ✅ |
 | 1 | Autenticación (JWT compatible, BCrypt, cookie de admin, anti-CSRF, límites de frecuencia) | ✅ |
 | 2 | `/api/public` y `/api/me` (perfil, pantalla de inicio, progresión, recreo, push y tema) | ✅ |
-| 3 | Recreos y entregas (IA, fotos, canje NFC/QR) | pendiente |
+| 3 | Recreos y entregas (IA, fotos, canje NFC/QR) | ✅ |
 | 4 | Avatares y grupos | pendiente |
 | 5 | Panel de administración (`/api/admin`) | pendiente |
 | 6 | Sitio web y PWA, push, perfil de iOS, Swagger UI, datos iniciales | pendiente |
@@ -19,7 +19,8 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 
 Rust 1.100 (edición 2024) · Axum 0.8 · Tokio · SQLx 0.9 (PostgreSQL) · Serde · Utoipa 6 (OpenAPI) ·
 Tracing · Validator · tower-http (CORS y cabeceras) · chrono / chrono-tz · jsonwebtoken 12 (JWT HS256) ·
-bcrypt (contraseñas).
+bcrypt (contraseñas) · reqwest 0.13 (cliente HTTP para Roboflow, con rustls y el proveedor criptográfico
+`ring`, que compila sin C ni CMake en Windows) · uuid (nombres de las fotos) · rand.
 
 ## Arquitectura (`src/`)
 
@@ -33,9 +34,9 @@ bcrypt (contraseñas).
 | `repositories/` | Consultas SQL parametrizadas (`$1`, `$2`…), escritas como texto fijo |
 | `models/` | Entidades de la base (filas de las tablas) |
 | `dtos/` | Formatos JSON de entrada y salida |
-| `middleware/` | Cabeceras de seguridad, CORS, anti-CSRF, autenticación (extractores por rol) y límites de frecuencia |
+| `middleware/` | Cabeceras de seguridad, CORS, anti-CSRF, autenticación (extractores por rol), límites de frecuencia y reglas del ruteo de ASP.NET (`{id:int}`, `[Consumes]`) |
 | `errors/` | Errores centralizados: `{ "mensaje": ... }` y validación con el formato de ASP.NET |
-| `utils/` | Fechas con el formato de .NET, lectura del JSON y reglas de validación con los mensajes de ASP.NET |
+| `utils/` | Fechas y números con el formato de .NET, lectura del JSON y del formulario con archivo, y reglas de validación con los mensajes de ASP.NET |
 | `docs.rs` | Documento OpenAPI en `/swagger/v1/swagger.json` |
 
 ## Instalación (Windows)
@@ -84,14 +85,44 @@ correr a la vez la API de C# en el 5080). Probá http://localhost:5090/api/healt
 | `GET /api/me/dashboard` | Pantalla de inicio: alumno, avatar activo, progreso de hoy, semana actual (lunes a viernes), pendientes de canje y estado del recreo | alumno + general |
 | `PUT /api/me/push-token` | Guarda el token de notificaciones de Expo → 204 | alumno + general |
 | `PUT /api/me/tema` | Guarda el tema: `claro`, `oscuro` o `sistema` → 204 | alumno + general |
+| `GET /api/recreos/estado` | Estado del recreo de la escuela y el turno del alumno | alumno + general |
+| `GET /api/entregas?estado=` | Historial del alumno (más nueva primero, hasta 200); antes vence las pendientes | alumno + general |
+| `GET /api/entregas/{id}` | Una entrega del alumno (404 "problem details" si no existe o es de otro) | alumno + general |
+| `POST /api/entregas` | Foto (`multipart/form-data`, campo `foto`, hasta 8 MB) → IA → `Pendiente` o `Rechazado` | alumno + general + escaneo |
+| `POST /api/entregas/{id}/canje` | Canje en el tacho por NFC o QR → `{ entrega, xpBanco, rachaActual, totalReciclajes }` | alumno + general |
 
 "Alumno": sin sesión 401, con sesión de admin 403. Como en ASP.NET, eso se revisa **antes** del límite de
-frecuencia (un pedido sin sesión no consume el cupo) y antes de leer el cuerpo.
+frecuencia (un pedido sin sesión no consume el cupo) y antes de leer el cuerpo. Lo que en ASP.NET resuelve el
+ruteo va **antes** de la sesión y responde sin cuerpo: un método que la ruta no tiene (405), un `{id}` que no es
+un entero (404) y, en `POST /api/entregas`, un pedido con otro Content-Type que no sea `multipart/form-data`
+(415; ASP.NET le infiere `[Consumes]` a la acción por recibir un `IFormFile`). Sin Content-Type el pedido sí
+pasa y, con sesión, responde que falta la foto. Un formulario que no se puede leer (sin `boundary`, cortado
+o de más de 8 MB + 64 KB) da 400 de validación con clave vacía y el mensaje de .NET
+(`"Failed to read the request form. ..."`), como MVC; si el `Content-Length` ya pasa el límite, ni se lee.
 
 **Reglas portadas:** progresión de avatares (`services/progresion.rs`: 4 etapas × 2 niveles, costo
 `100 + 50·(nivel-1)` XP) y estado del recreo (`services/recreos.rs`: recreo en curso, próximo en los 7 días
 siguientes, minutos redondeados hacia arriba), todo con la hora local de `SCHOOL_TIMEZONE`. Las horas de los
 recreos salen como `TimeOnly` de .NET (`10:30:00`) y `horaServidor` como fecha local sin zona.
+
+**Reglas portadas en la Etapa 3:**
+- *Foto* (`services/entregas.rs`): máximo 5 pendientes sin canjear (409); fuera del recreo se guarda una entrega
+  `Rechazado` y se responde 422 con ella; la foto se valida por su firma (JPG, PNG o WebP, hasta 8 MB) y se
+  guarda en `uploads/entregas/{uuid}.ext` (`services/archivos.rs`); después la IA decide `Pendiente` (vence a
+  los `CANJE_EXPIRACION_MINUTOS`) o `Rechazado`.
+- *IA* (`services/vision.rs`): con `VISION_API_URL` vacío, el validador simulado de C# (800 ms, una foto de
+  menos de 5000 bytes se rechaza, si no un material al azar con 0.9); si no, Roboflow (campo `file`, `api_key`
+  y `confidence=10` en la URL, 20 s), con el mismo umbral (0.25), lista de no reciclables y nombres de
+  materiales. La clave nunca sale en los registros.
+- *Canje* (`services/entregas.rs` y `services/codigo_tacho.rs`): códigos normalizados (sin espacios, `:` ni
+  `-`, en mayúsculas); primero el código del método elegido y después el otro; sólo tachos activos de la
+  escuela del alumno. Suma `XP_POR_CANJE`, un reciclaje y la racha del día (`services/racha.rs`). Corre en una
+  transacción que bloquea al alumno y a la entrega: dos canjes simultáneos de la misma entrega dan la
+  experiencia una sola vez.
+- *Límite de escaneo:* 6 fotos por minuto por alumno (en C# es un token bucket; acá una ventana fija de 6
+  por minuto), además del general.
+- Servir las fotos guardadas (`/uploads/...`) queda para la Etapa 6, junto con el resto de los archivos
+  estáticos.
 
 ## Autenticación
 
@@ -109,7 +140,8 @@ recreos salen como `TimeOnly` de .NET (`10:30:00`) y `horaServidor` como fecha l
   **403 sin cuerpo** (igual que `[Authorize]` de ASP.NET). Si el pedido traía un token que no sirve, la
   cabecera dice `Bearer error="invalid_token"` y, como ASP.NET, el motivo (`error_description`: firma,
   vencimiento, emisor o audiencia).
-- Los errores de validación (400) y el 415 van con `Content-Type: application/problem+json`, como ASP.NET.
+- Los errores de validación (400) y el 415 de un cuerpo que no es JSON van con
+  `Content-Type: application/problem+json`, como ASP.NET (el 415 de la foto va sin cuerpo; ver arriba).
 - CORS: el preflight responde 204 y devuelve el método y las cabeceras que pidió el navegador.
 
 ## Diferencias conocidas con la API de C#
@@ -125,6 +157,9 @@ Ningún cliente (app ni panel) depende de estas diferencias:
 - Axum responde `HEAD` en las rutas `GET`, así que el 405 dice `Allow: GET,HEAD` (ASP.NET: `Allow: GET`).
 - Un error 500 inesperado: ASP.NET lo devuelve sin cuerpo; Rust con `{ "mensaje": ... }`. Pasa, por ejemplo, con
   el token vigente de un alumno que se borró.
+- Canje con `metodo` numérico que no es 0 (NFC) ni 1 (QR), por ejemplo `5`: ASP.NET lo acepta, lo trata como QR
+  y, si el código coincide, guarda `"5"` en `MetodoValidacion`; Rust lo rechaza con 400 de validación. La app
+  sólo manda `"NFC"` o `"QR"`.
 
 ## Base de datos y migraciones
 
@@ -173,3 +208,7 @@ node backend-rust/scripts/comparar.mjs
 - Termina con código 0 si no hay diferencias nuevas; las diferencias conocidas (de arriba) se marcan con `≈`.
 - En Windows, de vez en cuando la API de Rust no arranca con `os error 10048` (puerto en uso) aunque el
   script acababa de comprobar que el 5090 estaba libre. No se encontró qué lo ocupa; volver a correr alcanza.
+- El Web Shield de Avast/AVG puede marcar como "contenido malicioso" (falso positivo) las respuestas de
+  `http://127.0.0.1:5090/api/entregas` y `:5091` y bloquearlas: responde él un 403 con su propio JSON o corta la
+  conexión, y la comparación muestra diferencias que no son de las APIs. Hace falta una excepción para
+  `127.0.0.1` en el antivirus (lo decide quien administra la máquina).

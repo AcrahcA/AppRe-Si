@@ -1,5 +1,8 @@
+pub mod archivos;
 pub mod auth;
+pub mod codigo_tacho;
 pub mod contrasena;
+pub mod entregas;
 pub mod estudiantes;
 pub mod progresion;
 pub mod publico;
@@ -8,3 +11,4 @@ pub mod recreos;
 pub mod salud;
 pub mod sesion_admin;
 pub mod tokens;
+pub mod vision;

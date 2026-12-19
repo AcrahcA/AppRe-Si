@@ -1,6 +1,7 @@
 //! Límites de frecuencia (seguridad y costos), con los mismos valores que la API de C#:
 //! - `acceso`: login y registro, 30 intentos por minuto por IP (frena la fuerza bruta; no es más bajo
 //!   porque todo un curso sale a internet por la misma IP de la escuela);
+//! - `escaneo`: fotos a la IA, 6 por minuto por alumno (cada análisis tiene costo); se suma al general;
 //! - `general`: el resto de la API, 120 pedidos por minuto por usuario (o por IP si no hay sesión).
 
 use std::collections::HashMap;
@@ -62,6 +63,7 @@ impl VentanaFija {
 /// Los límites de la API, compartidos por todos los pedidos.
 pub struct Limites {
     pub acceso: VentanaFija,
+    pub escaneo: VentanaFija,
     pub general: VentanaFija,
 }
 
@@ -69,6 +71,8 @@ impl Limites {
     pub fn new() -> Self {
         Self {
             acceso: VentanaFija::new(30, Duration::from_secs(60)),
+            // En C# es un "token bucket" que se recarga entero cada minuto: lo mismo que 6 por ventana.
+            escaneo: VentanaFija::new(6, Duration::from_secs(60)),
             general: VentanaFija::new(120, Duration::from_secs(60)),
         }
     }
@@ -109,13 +113,25 @@ pub async fn acceso(State(app): State<EstadoApp>, req: Request, next: Next) -> R
     next.run(req).await
 }
 
+/// Clave de los límites por usuario: el id si hay sesión, si no la IP.
+fn usuario_o_ip(req: &Request) -> String {
+    match req.extensions().get::<Sesion>() {
+        Some(sesion) => format!("u:{}", sesion.id),
+        None => format!("ip:{}", ip_de(req)),
+    }
+}
+
 /// Límite general: por usuario si hay sesión, si no por IP.
 pub async fn general(State(app): State<EstadoApp>, req: Request, next: Next) -> Response {
-    let clave = match req.extensions().get::<Sesion>() {
-        Some(sesion) => format!("u:{}", sesion.id),
-        None => format!("ip:{}", ip_de(&req)),
-    };
-    if !app.limites.general.permitir(&clave) {
+    if !app.limites.general.permitir(&usuario_o_ip(&req)) {
+        return ErrorApi::DemasiadosIntentos.into_response();
+    }
+    next.run(req).await
+}
+
+/// Límite de fotos a la IA: por usuario (o IP).
+pub async fn escaneo(State(app): State<EstadoApp>, req: Request, next: Next) -> Response {
+    if !app.limites.escaneo.permitir(&usuario_o_ip(&req)) {
         return ErrorApi::DemasiadosIntentos.into_response();
     }
     next.run(req).await

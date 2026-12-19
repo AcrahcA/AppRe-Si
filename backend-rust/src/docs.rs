@@ -19,6 +19,11 @@ use utoipa::OpenApi;
         crate::handlers::estudiantes::dashboard,
         crate::handlers::estudiantes::push_token,
         crate::handlers::estudiantes::tema,
+        crate::handlers::recreos::estado,
+        crate::handlers::entregas::historial,
+        crate::handlers::entregas::obtener,
+        crate::handlers::entregas::crear,
+        crate::handlers::entregas::canjear,
     ),
     components(schemas(
         crate::dtos::salud::RespuestaSalud,
@@ -37,6 +42,10 @@ use utoipa::OpenApi;
         crate::dtos::publico::EscuelaPublicaDto,
         crate::dtos::recreos::RecreoInfo,
         crate::dtos::recreos::EstadoRecreo,
+        crate::dtos::entregas::EntregaDto,
+        crate::dtos::entregas::SolicitudCanje,
+        crate::dtos::entregas::CanjeDto,
+        crate::handlers::entregas::FormularioFoto,
         crate::models::Turno,
         crate::models::ModalidadRecreo,
     ))

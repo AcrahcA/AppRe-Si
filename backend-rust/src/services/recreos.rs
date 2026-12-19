@@ -3,10 +3,10 @@
 use chrono::{Datelike, Days, NaiveDateTime, TimeDelta};
 
 use crate::dtos::recreos::{EstadoRecreo, RecreoInfo};
-use crate::errors::Resultado;
+use crate::errors::{ErrorApi, Resultado};
 use crate::estado::EstadoApp;
 use crate::models::Recreo;
-use crate::repositories::recreos;
+use crate::repositories::{recreos, usuarios};
 use crate::utils::fecha;
 
 /// Ticks de .NET (100 ns) en un minuto.
@@ -27,6 +27,16 @@ fn dia_de_semana(fecha: chrono::NaiveDate) -> i32 {
 pub async fn estado(app: &EstadoApp, escuela_id: i32, turno: &str) -> Resultado<EstadoRecreo> {
     let recreos = recreos::activos_de(&app.pool, escuela_id, turno).await?;
     Ok(calcular(&recreos, fecha::ahora_local(app.config.zona)))
+}
+
+/// Estado del recreo de la escuela y el turno del alumno (`GET /api/recreos/estado`).
+pub async fn estado_de_alumno(app: &EstadoApp, estudiante_id: i32) -> Resultado<EstadoRecreo> {
+    let alumno = usuarios::escuela_y_turno(&app.pool, estudiante_id)
+        .await?
+        .ok_or_else(|| {
+            ErrorApi::Interno(format!("el alumno {estudiante_id} de la sesión no existe"))
+        })?;
+    estado(app, alumno.escuela_id, &alumno.turno).await
 }
 
 /// Calcula el estado con los recreos activos de la escuela y la hora local `ahora`. El próximo recreo
