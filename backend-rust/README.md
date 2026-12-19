@@ -484,9 +484,9 @@ Directory** `.` (la raíz). Las variables son las de la tabla de arriba; Render 
 `WWWROOT_PATH=/app/wwwroot` y `UPLOADS_PATH=/app/uploads` (en Render gratis el disco se borra en cada despliegue,
 igual que con la API de C#). El proceso corre sin privilegios (usuario `app`).
 
-> El Dockerfile todavía no se construyó con Docker (no hay Docker en la máquina de desarrollo). Sí se comprobó que
-> `cargo build --release --locked`, el mismo comando que ejecuta, compila, y que el binario release pasa la
-> comparación con C#. Probalo con `docker build` antes de apuntar Render a este Dockerfile.
+> La imagen se construyó con Docker (182 MB) y se probó contra una base local (nunca contra Supabase): arranca como
+> usuario `app`, aplica las migraciones y responde `/api/health`, el sitio, `assetlinks.json`, el perfil de iOS, Swagger
+> y `/api/public/avatares`. El binario release pasó además la comparación con C#.
 
 ### Pasar de C# a Rust
 
@@ -500,5 +500,13 @@ saber que:
   solo (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`) y crea `_sqlx_migrations`. Es el mismo cambio que hoy está
   pendiente de aplicar en Supabase: decidilo antes de apuntar Rust a esa base.
 - Con el mismo `JWT_SECRET`, las sesiones abiertas de la app siguen valiendo.
-- Para volver a C# basta con apuntar de nuevo el servicio a su Dockerfile (`backend/Dockerfile`).
+- **Volver a C# después de Rust falla si la base todavía no tiene la migración `AgregarTemaPreferido` de C#.** Probado
+  en local con la copia del backup de Supabase: Rust agrega la columna `TemaPreferido`, pero no registra esa migración en
+  `__EFMigrationsHistory`; al arrancar, C# intenta agregarla otra vez y muere con `42701: ya existe la columna
+  "TemaPreferido"`. Con la fila cargada a mano en el historial (`INSERT INTO "__EFMigrationsHistory" ("MigrationId",
+  "ProductVersion") VALUES ('20261218000000_AgregarTemaPreferido', '10.0.15')`) C# arranca bien, igual que si C#
+  hubiera migrado primero.
+  **Decisión:** desplegar primero la versión actual de C# en Render, para que aplique `TemaPreferido` y registre su
+  migración en `__EFMigrationsHistory`, y recién después pasar a Rust. No se agrega ningún código en Rust que toque
+  `__EFMigrationsHistory` ni se cargan filas a mano.
 - La API de C# **no se elimina** hasta que se apruebe el reemplazo.

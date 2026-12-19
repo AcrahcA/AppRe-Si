@@ -19,7 +19,8 @@ Formato de cada entrada:
 2. Para probar la app con la API de Rust: sección 14.4 de `GUIA_DE_EJECUCION.md`. Ojo: sin `EXPO_PUBLIC_API_URL` la app
    usa producción.
 3. Antes de apuntar Render a Rust, leer "Pasar de C# a Rust" en `backend-rust/README.md`: al arrancar contra Supabase
-   Rust agrega la columna `TemaPreferido` si falta (el mismo cambio pendiente de la v3.4).
+   Rust agrega la columna `TemaPreferido` si falta (el mismo cambio pendiente de la v3.4) **y después C# ya no arranca**
+   sobre esa base hasta registrar esa migración en `__EFMigrationsHistory` (probado en local con una copia). Decisión: desplegar primero la versión actual de C# para que aplique y registre `TemaPreferido`, y recién después pasar a Rust, sin tocar `__EFMigrationsHistory` desde Rust ni a mano.
 
 ### Nuevo
 - **`backend-rust/` migrada por completo**, con las mismas rutas, JSON, códigos HTTP y base de datos que la de C#:
@@ -43,8 +44,8 @@ Formato de cada entrada:
 ### Pendiente (decisión del equipo)
 - Desplegar Rust en Render, usar Supabase con Rust y aplicar `TemaPreferido` en Supabase.
 - Eliminar el backend de C#: sólo después de aprobar el reemplazo.
-- El `Dockerfile` todavía no se construyó con Docker (no hay Docker en la máquina de desarrollo): probarlo con
-  `docker build` antes de usarlo.
+- El `Dockerfile` se construyó y se probó en local contra una base de prueba; falta probarlo contra una copia de la
+  base de Supabase y en Render.
 
 ---
 
