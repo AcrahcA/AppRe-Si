@@ -13,7 +13,7 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 | 4 | Avatares y grupos (colección, XP, desbloqueos, grupos, roles, mensajes, imagen, push) | ✅ |
 | 5 | Panel de administración (`/api/admin`: escuelas, cursos, recreos, tachos, alumnos, auditoría, avatares, grupos) | ✅ |
 | 6 | Sitio web y PWA, perfil de iOS, fotos subidas, Swagger UI, datos iniciales (el push quedó en la Etapa 4) | ✅ |
-| 7 | Pruebas completas, comparación con C# y documentación final | pendiente |
+| 7 | Cierre: pruebas completas, comparación con C# de todas las etapas, documentación final y Dockerfile | ✅ |
 
 ## Tecnologías
 
@@ -58,6 +58,29 @@ carpeta desde la que se arranca; en C# es la `wwwroot` de la API o `ASPNETCORE_W
 `WWWROOT_PATH=../backend/ReSi.Api/wwwroot`. Si la carpeta no tiene `index.html`, la API funciona sin sitio, como
 la de C#.
 
+### Variables de entorno
+
+| Variable | Por defecto | Qué es |
+|---|---|---|
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | (obligatorias) | Base, usuario y contraseña de PostgreSQL |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | Servidor de PostgreSQL |
+| `POSTGRES_SSL_MODE` | `Prefer` | `Disable`, `Allow`, `Prefer`, `Require` (Supabase), `VerifyCA` o `VerifyFull` |
+| `POSTGRES_MAX_POOL` | `20` | Conexiones del pool (de 1 a 1000) |
+| `JWT_SECRET` | (obligatoria) | Secreto de los tokens, de 32 caracteres o más; el mismo que la API de C# |
+| `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_EXPIRES_HOURS` | `resi-api`, `resi-clients`, `72` | Emisor, audiencia y duración (de alumnos) del token |
+| `PORT` o `API_PORT` | `5080` | Puerto (Render define `PORT`; tiene prioridad) |
+| `CORS_ORIGINS` | `http://localhost:5173` | Orígenes permitidos, separados por comas |
+| `SCHOOL_TIMEZONE` | `America/Argentina/Buenos_Aires` | Zona horaria de las escuelas (una zona que no existe vale UTC) |
+| `META_DIARIA_RESIDUOS`, `XP_POR_CANJE`, `CANJE_EXPIRACION_MINUTOS` | `3`, `50`, `30` | Reglas del reciclaje |
+| `VISION_API_URL`, `VISION_API_KEY` | (vacías) | Roboflow; sin `VISION_API_URL` se usa el validador simulado |
+| `EXPO_ACCESS_TOKEN` | (vacía) | Token opcional para las notificaciones push |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `admin`, (vacía) | Administrador inicial; sólo se crea si hay `ADMIN_PASSWORD` y el usuario no existe |
+| `SEED_DEMO_DATA` | `false` | `true` carga una escuela demo si no hay escuelas |
+| `UPLOADS_PATH` | `uploads` | Carpeta de las fotos subidas (`/uploads/...`) |
+| `WWWROOT_PATH` | `wwwroot` | Carpeta del sitio web (sólo Rust; sin `index.html` la API va sin sitio) |
+| `ENABLE_SWAGGER` | `false` | `true` publica Swagger UI en `/swagger` |
+| `RUST_LOG` | `info,sqlx=warn,tower_http=info` | Filtro de los registros (`tracing`) |
+
 La base de desarrollo es `resi_pruebas` en el PostgreSQL local:
 
 ```sql
@@ -74,6 +97,21 @@ cargo run
 Al arrancar aplica las migraciones pendientes, carga los datos iniciales que falten (ver abajo), crea la
 carpeta de `UPLOADS_PATH` y escucha en `API_PORT` (5090 en el `.env` local, para poder
 correr a la vez la API de C# en el 5080). Probá http://localhost:5090/api/health.
+
+### Probar la app móvil contra esta API
+
+La app lee la URL de la API de `EXPO_PUBLIC_API_URL`; **si falta, usa producción** (`https://appre-si.onrender.com`),
+y `mobile/.env` también apunta ahí. Para probar con la base local hay que definir la variable al arrancar Expo:
+
+```powershell
+# terminal 1, en backend-rust: la API con un administrador y una escuela demo en la base local
+$env:ADMIN_PASSWORD = "una-clave-de-prueba"; $env:SEED_DEMO_DATA = "true"; cargo run
+# terminal 2, en mobile: la app apuntando a la API local (la IP de tu PC en la red; ver `ipconfig`)
+$env:EXPO_PUBLIC_API_URL = "http://192.168.0.15:5090"; npx expo start
+```
+
+Con el emulador de Android la dirección es `http://10.0.2.2:5090`, y con la versión web, `http://localhost:5090`.
+No sirvas el sitio compilado de `wwwroot` desde la API local para probar: ese build también apunta a producción.
 
 ## Endpoints migrados
 
@@ -359,9 +397,20 @@ Ningún cliente (app ni panel) depende de estas diferencias:
 
 ```bash
 cargo fmt --check
+cargo check --all-targets
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+- **Unitarias** (`src/`, dentro de cada módulo): configuración, fechas y números con el formato de .NET, textos,
+  JSON, validaciones, contraseñas y tokens, progresión de avatares, recreos, racha, límites de frecuencia,
+  archivos estáticos (ETag, condiciones y rangos), tabla de tipos MIME y ruta de Kestrel.
+- **De integración** (`tests/`, contra PostgreSQL y el router completo, sin abrir puertos): `auth`, `estudiantes`,
+  `publico`, `entregas`, `avatares`, `grupos`, `admin`, `salud` (cabeceras, CORS, 404 y OpenAPI), `sitio` (archivos,
+  navegación, perfil de iOS y Swagger), `semillas` (datos iniciales), `vision` y `base_de_datos` (conexión, pool y
+  migraciones).
+- **De compatibilidad con la app y el panel:** `scripts/comparar.mjs` (ver abajo) manda los mismos pedidos a la
+  API de C# y a la de Rust y compara código, cabeceras y JSON.
 
 Las pruebas de integración usan la base del `.env` y **se niegan a correr si `POSTGRES_HOST` no es local**.
 Cada prueba crea su propia escuela, curso, avatar y usuarios, y los borra al terminar. Las de grupos levantan
@@ -405,3 +454,51 @@ node backend-rust/scripts/comparar.mjs
   `http://127.0.0.1:5090/api/entregas` y `:5091` y bloquearlas: responde él un 403 con su propio JSON o corta la
   conexión, y la comparación muestra diferencias que no son de las APIs. Hace falta una excepción para
   `127.0.0.1` en el antivirus (lo decide quien administra la máquina).
+
+## Compilación y despliegue
+
+### Compilar
+
+```bash
+cargo build --release --locked
+```
+
+Genera `target/release/resi-api` (`resi-api.exe` en Windows): un solo ejecutable que ya incluye las migraciones
+y Swagger UI. Sólo necesita las variables de entorno y, si se quiere servir el sitio, la carpeta de `WWWROOT_PATH`.
+Al arrancar aplica las migraciones pendientes, carga los datos iniciales que falten y escucha en `PORT`/`API_PORT`.
+
+### Docker y Render
+
+El `Dockerfile` está en esta carpeta, pero su contexto es **la raíz del repo**, porque la imagen también lleva el
+sitio web de `backend/ReSi.Api/wwwroot`. `Dockerfile.dockerignore` deja entrar al contexto sólo lo necesario (nada de
+`.env`, `node_modules` ni `target`).
+
+```bash
+# desde la raíz del repo
+docker build -f backend-rust/Dockerfile -t resi-api-rust .
+docker run --rm -p 5090:5090 --env-file backend-rust/.env -e POSTGRES_HOST=host.docker.internal resi-api-rust
+```
+
+En Render, un servicio de tipo Docker con **Dockerfile Path** `backend-rust/Dockerfile` y **Docker Build Context
+Directory** `.` (la raíz). Las variables son las de la tabla de arriba; Render define `PORT` solo. La imagen ya trae
+`WWWROOT_PATH=/app/wwwroot` y `UPLOADS_PATH=/app/uploads` (en Render gratis el disco se borra en cada despliegue,
+igual que con la API de C#). El proceso corre sin privilegios (usuario `app`).
+
+> El Dockerfile todavía no se construyó con Docker (no hay Docker en la máquina de desarrollo). Sí se comprobó que
+> `cargo build --release --locked`, el mismo comando que ejecuta, compila, y que el binario release pasa la
+> comparación con C#. Probalo con `docker build` antes de apuntar Render a este Dockerfile.
+
+### Pasar de C# a Rust
+
+Esta carpeta no cambia nada del servicio que hoy corre en Render. El cambio es una decisión aparte, y conviene
+saber que:
+
+- Rust usa **la misma base** y las mismas variables que C#. Sus migraciones son `IF NOT EXISTS`: no borran ni
+  reinician nada, sólo agregan lo que falta (la columna `TemaPreferido`) y crean la tabla `_sqlx_migrations`. La
+  tabla `__EFMigrationsHistory` de C# no se toca.
+- **Ojo con Supabase:** al arrancar contra una base que todavía no tiene la columna `TemaPreferido`, Rust la agrega
+  solo (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`) y crea `_sqlx_migrations`. Es el mismo cambio que hoy está
+  pendiente de aplicar en Supabase: decidilo antes de apuntar Rust a esa base.
+- Con el mismo `JWT_SECRET`, las sesiones abiertas de la app siguen valiendo.
+- Para volver a C# basta con apuntar de nuevo el servicio a su Dockerfile (`backend/Dockerfile`).
+- La API de C# **no se elimina** hasta que se apruebe el reemplazo.

@@ -1,0 +1,8 @@
+# Lista de archivos que SÍ entran al contexto de construcción de backend-rust/Dockerfile (el contexto es la
+# raíz del repo, con node_modules, builds y secretos que no tienen que viajar a Docker). Nada de .env.
+*
+!backend-rust/Cargo.toml
+!backend-rust/Cargo.lock
+!backend-rust/migrations
+!backend-rust/src
+!backend/ReSi.Api/wwwroot

@@ -98,32 +98,36 @@ Así las reglas se pueden probar en `ReSi.Tests` sin levantar la API ni la base.
 
 ---
 
-## 2b. `backend-rust/` — API REST en Rust (migración en curso)
+## 2b. `backend-rust/` — API REST en Rust (migración terminada, sin desplegar)
 
 Reemplaza, módulo por módulo, a `backend/`: **mismas rutas, mismos JSON, mismos códigos HTTP y la misma base de datos**,
-así la app y el panel no cambian. La API de C# sigue siendo la oficial hasta que todo esté migrado y verificado.
-Etapas hechas: **0** (base, `/api/health`, migraciones) y **1** (autenticación). El plan completo y el estado de
-cada etapa están en [`backend-rust/README.md`](backend-rust/README.md); las reglas, en [`consigna.md`](consigna.md).
+así la app y el panel no cambian. Están migradas **todas las rutas** (etapas 0 a 6: base, autenticación, datos
+públicos y perfil, recreos y entregas, avatares y grupos, panel de administración, sitio web, fotos, perfil de iOS,
+Swagger y datos iniciales) y la etapa 7 cerró las pruebas, la documentación y el Dockerfile. Pero **la API de C# sigue
+siendo la oficial**: Rust todavía no se desplegó ni se eliminó nada de C#. El plan y el estado de cada etapa están en
+[`backend-rust/README.md`](backend-rust/README.md); las reglas, en [`consigna.md`](consigna.md).
 
 ```
 backend-rust/
 ├── Cargo.toml / Cargo.lock       Dependencias (Axum, Tokio, SQLx, Serde, Utoipa, Validator, jsonwebtoken, bcrypt…)
 ├── .env.example                  Variables (las mismas que la API de C#); el .env real no se sube a GitHub
+├── Dockerfile / Dockerfile.dockerignore   Imagen para Render (contexto: la raíz del repo; lleva también el sitio)
+├── scripts/comparar.mjs          Levanta C# y Rust a la vez, manda los mismos pedidos y compara las respuestas
 ├── migrations/                   SQL versionado: 0001 esquema inicial (idéntico al de EF Core), 0002 TemaPreferido
 ├── src/
 │   ├── main.rs / lib.rs          arranque (lee sólo backend-rust/.env) y módulos
 │   ├── config/                   variables de entorno (mismos nombres y valores por defecto que C#)
 │   ├── database/                 pool de conexiones con reintentos y aplicación de las migraciones
 │   ├── routes/                   tabla de rutas y orden de los middlewares
-│   ├── handlers/                 capa HTTP: lee el pedido y arma la respuesta (auth, salud)
-│   ├── services/                 lógica de negocio: auth, tokens JWT, contraseñas BCrypt, racha, sesión del panel
+│   ├── handlers/                 capa HTTP: lee el pedido y arma la respuesta (auth, alumnos, recreos, entregas, avatares, grupos, admin, sitio, swagger, instalar)
+│   ├── services/                 lógica de negocio: auth, JWT, BCrypt, racha, recreos, entregas, visión (Roboflow), avatares, grupos, push, panel, datos iniciales
 │   ├── repositories/             consultas SQL parametrizadas ($1, $2…)
 │   ├── models/                   filas de las tablas (Estudiante, Administrador…)
 │   ├── dtos/                     JSON de entrada y salida
-│   ├── middleware/               cabeceras de seguridad, CORS, anti-CSRF, autenticación por rol, límites de frecuencia
+│   ├── middleware/               cabeceras de seguridad, CORS, anti-CSRF, autenticación por rol, límites de frecuencia, reglas del ruteo y archivos estáticos
 │   ├── errors/                   errores centralizados con el mismo formato que la API de C#
-│   ├── utils/                    fechas con el formato de .NET, lectura del JSON, validación con mensajes de ASP.NET
-│   └── docs.rs                   documento OpenAPI en /swagger/v1/swagger.json
+│   ├── utils/                    fechas con el formato de .NET, lectura del JSON, validación con mensajes de ASP.NET, tipos MIME y ruta de Kestrel
+│   └── docs.rs                   documento OpenAPI (Swagger UI en /swagger con ENABLE_SWAGGER=true)
 └── tests/                        pruebas de integración contra PostgreSQL local (se niegan a correr contra una base remota)
 ```
 

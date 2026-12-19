@@ -127,3 +127,12 @@ Esperá mi aprobación antes de modificar archivos.
 Después realizá la migración por etapas, verificando cada módulo antes de continuar.
 
 El resultado debe ser un backend funcional en Rust, no solamente una estructura de carpetas con archivos vacíos.
+
+## 10. ETAPA 7: CIERRE
+
+Es la última etapa de la migración. Antes de darla por terminada:
+
+- Pruebas completas: `cargo fmt --check`, `cargo check`, `cargo clippy --all-targets -- -D warnings` y `cargo test` en verde. Además, la comparación con la API de C# de todas las etapas, sobre la misma base local, sin diferencias nuevas y sin filas de prueba sobrantes.
+- Documentación final: el README del backend en Rust cubre arquitectura, instalación de Rust, dependencias, variables de entorno, configuración de PostgreSQL, ejecución, endpoints y pruebas. En esta etapa se agrega la sección de compilación y despliegue.
+- Despliegue: un Dockerfile para el backend en Rust. No se cambia el servicio que hoy corre el backend en C#. Desplegar en producción y usar Supabase son decisiones del usuario.
+- El backend en C# no se elimina en esta etapa. Se elimina sólo después de que el usuario apruebe el reemplazo, como indica la sección 7.

@@ -723,11 +723,12 @@ Hay dos APK distintos:
 
 ---
 
-## 14. API en Rust (en migración)
+## 14. API en Rust (migración terminada, sin desplegar)
 
 `backend-rust/` es el reemplazo de la API de C#, migrado por etapas con **las mismas rutas, los mismos JSON y la misma
-base de datos**. Hoy responde `/api/health` y `/api/auth/*` (etapas 0 y 1); lo demás sigue en la API de C#, que es la
-oficial. **No hace falta instalarla para usar la app.** Se instala sólo si vas a trabajar en la migración.
+base de datos**. Hoy responde todas las rutas de la API de C#, además del sitio web, las fotos, el perfil de iOS y Swagger,
+pero **todavía no se desplegó: Render sigue usando la API de C#**. No hace falta instalarla para usar la app. Se instala
+sólo si vas a trabajar en la migración o querés probar la app con ella.
 
 ### 14.1 Instalar (una sola vez, Windows)
 
@@ -763,10 +764,36 @@ API de C# en el 5080). Probá http://localhost:5090/api/health.
 ### 14.3 Probar
 
 ```bash
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo fmt --check && cargo check --all-targets && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
 Las pruebas usan la base del `.env` y **se niegan a correr si `POSTGRES_HOST` no es local**. Si en Windows aparece
 `LNK1105: no se puede cerrar el archivo`, es el antivirus revisando el `.exe`: volvé a correr el comando.
+
+### 14.4 Probar la app con la API de Rust
+
+La app lee la URL de la API de `EXPO_PUBLIC_API_URL`. **Si falta usa producción** (`https://appre-si.onrender.com`), y
+`mobile/.env` también apunta ahí, así que hay que definirla al arrancar Expo. En dos terminales (PowerShell):
+
+```powershell
+cd backend-rust
+$env:ADMIN_PASSWORD = "una-clave-de-prueba"; $env:SEED_DEMO_DATA = "true"; cargo run
+```
+
+```powershell
+cd mobile
+$env:EXPO_PUBLIC_API_URL = "http://192.168.0.15:5090"; npx expo start
+```
+
+Reemplazá `192.168.0.15` por la IP de tu PC en la red (`ipconfig`, "Dirección IPv4"); el celular tiene que estar en el
+mismo Wi-Fi. Con el emulador de Android usá `http://10.0.2.2:5090`. La base es la local (`resi_pruebas`) y el
+administrador del panel es `admin` con la clave que pusiste. **No sirvas el sitio compilado de `wwwroot` desde esta API
+para probar**: ese build también apunta a producción.
+
+### 14.5 Compilar y desplegar
+
+`cargo build --release --locked` genera un solo ejecutable. Para Render hay un `Dockerfile` en `backend-rust/` (su contexto
+es la raíz del repo). Cambiar Render a Rust es una decisión aparte; leé antes la sección "Compilación y despliegue" de
+[`backend-rust/README.md`](backend-rust/README.md) (en especial lo de Supabase y la columna `TemaPreferido`).
 
 Más detalle (etapas, endpoints migrados, autenticación, migraciones) en [`backend-rust/README.md`](backend-rust/README.md).

@@ -13,7 +13,7 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 | App móvil (alumnos) | Expo SDK 58 · React Native · TypeScript · expo-router · Lucide · diseño según Manual de Marca | [`mobile/`](mobile) |
 | Panel web (administrador) | React 19 + Vite · Lucide | [`admin/`](admin) |
 | API REST (oficial) | C# · ASP.NET Core (.NET 10 LTS) · Entity Framework Core · xUnit | [`backend/`](backend) |
-| API REST (en migración) | Rust · Axum · Tokio · SQLx · Serde · Utoipa · jsonwebtoken · bcrypt | [`backend-rust/`](backend-rust) |
+| API REST (migrada a Rust; la oficial en Render sigue siendo la de C#) | Rust · Axum · Tokio · SQLx · Serde · Utoipa · jsonwebtoken · bcrypt | [`backend-rust/`](backend-rust) |
 | Base de datos | PostgreSQL 17 (local, Docker o **Supabase**) | `docker-compose.yml` |
 | Visión artificial | Modelo de detección entrenado, alojado en **Roboflow** (por API key) | `backend/ReSi.Api/Services/Vision/` |
 
@@ -385,8 +385,9 @@ El backend envía la foto como `multipart/form-data` en el campo **`file`** y en
 | GET/POST/PUT | `/api/grupos`, `/api/grupos/{id}`, `/miembros`, `/permisos`, `/mensajes`, `/imagen` | estudiante |
 | * | `/api/admin/...` (escuelas, cursos, recreos, tachos, estudiantes, entregas, avatares, grupos, estadísticas) | admin |
 
-El detalle completo está en Swagger. La API de Rust ya responde `/api/health` y `/api/auth/*` con el mismo formato que la de
-C# (un token emitido por una lo acepta la otra); el resto de las rutas se migra por etapas (ver `backend-rust/README.md`).
+El detalle completo está en Swagger. La API de Rust (`backend-rust/`) ya responde **todas estas rutas**, el sitio web, las
+fotos subidas, el perfil de iOS y Swagger, con el mismo formato que la de C# (un token emitido por una lo acepta la otra).
+Todavía no se desplegó: Render sigue usando la API de C#. Ver `backend-rust/README.md`.
 
 ---
 
@@ -426,7 +427,7 @@ Formato, análisis y pruebas de la API de Rust (las pruebas necesitan un Postgre
 una base remota):
 
 ```bash
-cd backend-rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd backend-rust && cargo fmt --check && cargo check --all-targets && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
 ### Sistema de diseño (Manual de Marca)

@@ -12,6 +12,42 @@ Formato de cada entrada:
 
 ---
 
+## v3.5 — 2026-12-19 · API en Rust terminada (etapas 2 a 7)
+
+### Acción necesaria después de `git pull`
+1. **Ninguna para usar la app:** la API de Rust **no se desplegó**; Render sigue usando la de C# y no se eliminó nada de C#.
+2. Para probar la app con la API de Rust: sección 14.4 de `GUIA_DE_EJECUCION.md`. Ojo: sin `EXPO_PUBLIC_API_URL` la app
+   usa producción.
+3. Antes de apuntar Render a Rust, leer "Pasar de C# a Rust" en `backend-rust/README.md`: al arrancar contra Supabase
+   Rust agrega la columna `TemaPreferido` si falta (el mismo cambio pendiente de la v3.4).
+
+### Nuevo
+- **`backend-rust/` migrada por completo**, con las mismas rutas, JSON, códigos HTTP y base de datos que la de C#:
+  - **Etapa 2:** `/api/public` y `/api/me` (perfil, pantalla de inicio, progresión, recreo, push y tema).
+  - **Etapa 3:** recreos y entregas (foto con IA, canje por NFC o QR).
+  - **Etapa 4:** avatares y grupos (colección, XP, desbloqueos, roles, mensajes, imagen y notificaciones push).
+  - **Etapa 5:** panel de administración (`/api/admin`: escuelas, cursos, recreos, tachos, alumnos, auditoría, avatares, grupos).
+  - **Etapa 6:** sitio web y PWA, fotos subidas (`/uploads`), perfil de iOS, `assetlinks.json`, Swagger UI y datos iniciales
+    (avatares, administrador y escuela demo).
+  - **Etapa 7:** `Dockerfile` para Render (contexto: la raíz del repo), documentación final (variables de entorno, pruebas,
+    compilación y despliegue) y sección 10 de `consigna.md`.
+- **`backend-rust/scripts/comparar.mjs`:** levanta las dos APIs a la vez contra la misma base local y compara código,
+  cabeceras y JSON. Última corrida completa (con el binario release): 807 respuestas iguales, 103 diferencias conocidas
+  y aceptadas, 0 diferencias nuevas y 0 datos de prueba sobrantes.
+- 218 pruebas (127 unitarias y 91 de integración contra PostgreSQL local), con `cargo fmt`, `cargo check` y `cargo clippy`
+  sin advertencias.
+
+### Mejorado
+- Las diferencias conocidas con la API de C# (cosas que ningún cliente usa) están listadas en `backend-rust/README.md`.
+
+### Pendiente (decisión del equipo)
+- Desplegar Rust en Render, usar Supabase con Rust y aplicar `TemaPreferido` en Supabase.
+- Eliminar el backend de C#: sólo después de aprobar el reemplazo.
+- El `Dockerfile` todavía no se construyó con Docker (no hay Docker en la máquina de desarrollo): probarlo con
+  `docker build` antes de usarlo.
+
+---
+
 ## v3.4 — 2026-12-18 · Minijuegos, tema persistente, tipografía Nunito, limpieza y API en Rust (etapas 0 y 1)
 
 ### Acción necesaria después de `git pull`
