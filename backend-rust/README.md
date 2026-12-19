@@ -12,7 +12,7 @@ La API de C# sigue siendo la oficial hasta que todos los módulos estén migrado
 | 3 | Recreos y entregas (IA, fotos, canje NFC/QR) | ✅ |
 | 4 | Avatares y grupos (colección, XP, desbloqueos, grupos, roles, mensajes, imagen, push) | ✅ |
 | 5 | Panel de administración (`/api/admin`: escuelas, cursos, recreos, tachos, alumnos, auditoría, avatares, grupos) | ✅ |
-| 6 | Sitio web y PWA, push, perfil de iOS, Swagger UI, datos iniciales | pendiente |
+| 6 | Sitio web y PWA, perfil de iOS, fotos subidas, Swagger UI, datos iniciales (el push quedó en la Etapa 4) | ✅ |
 | 7 | Pruebas completas, comparación con C# y documentación final | pendiente |
 
 ## Tecnologías
@@ -34,10 +34,10 @@ bcrypt (contraseñas) · reqwest 0.13 (cliente HTTP para Roboflow, con rustls y 
 | `repositories/` | Consultas SQL parametrizadas (`$1`, `$2`…), escritas como texto fijo |
 | `models/` | Entidades de la base (filas de las tablas) |
 | `dtos/` | Formatos JSON de entrada y salida |
-| `middleware/` | Cabeceras de seguridad, CORS, anti-CSRF, autenticación (extractores por rol), límites de frecuencia y reglas del ruteo de ASP.NET (`{id:int}`, `[Consumes]`) |
+| `middleware/` | Cabeceras de seguridad, CORS, anti-CSRF, autenticación (extractores por rol), límites de frecuencia, reglas del ruteo de ASP.NET (`{id:int}`, `[Consumes]`, 405/415 y la navegación del sitio) y archivos estáticos como `StaticFileMiddleware` (ETag, condiciones y rangos) |
 | `errors/` | Errores centralizados: `{ "mensaje": ... }` y validación con el formato de ASP.NET |
-| `utils/` | Fechas, horas y números con el formato de .NET, textos como .NET (orden ICU, `ToLowerInvariant`), lectura del JSON, del formulario con archivo y del query string, y reglas de validación con los mensajes de ASP.NET |
-| `docs.rs` | Documento OpenAPI en `/swagger/v1/swagger.json` |
+| `utils/` | Fechas, horas y números con el formato de .NET, textos como .NET (orden ICU, `ToLowerInvariant`), lectura del JSON, del formulario con archivo y del query string, reglas de validación con los mensajes de ASP.NET, la ruta como la decodifica Kestrel y la tabla de tipos MIME de .NET |
+| `docs.rs` | Documento OpenAPI (en `/swagger/v1/swagger.json`, con Swagger UI en `/swagger`, si `ENABLE_SWAGGER=true`) |
 
 ## Instalación (Windows)
 
@@ -53,6 +53,11 @@ Copiá `.env.example` como `.env` en esta carpeta y completalo. **Sólo se lee e
 (no el de la raíz del repo, que apunta a producción). Las variables ya definidas en el sistema (Render,
 Docker) tienen prioridad sobre el archivo. Las variables son las mismas que las de la API de C#.
 
+Además de las de C#, Rust lee `WWWROOT_PATH`: la carpeta del sitio web (por defecto `wwwroot`, relativa a la
+carpeta desde la que se arranca; en C# es la `wwwroot` de la API o `ASPNETCORE_WEBROOT`). En local,
+`WWWROOT_PATH=../backend/ReSi.Api/wwwroot`. Si la carpeta no tiene `index.html`, la API funciona sin sitio, como
+la de C#.
+
 La base de desarrollo es `resi_pruebas` en el PostgreSQL local:
 
 ```sql
@@ -66,7 +71,8 @@ cd backend-rust
 cargo run
 ```
 
-Al arrancar aplica las migraciones pendientes y escucha en `API_PORT` (5090 en el `.env` local, para poder
+Al arrancar aplica las migraciones pendientes, carga los datos iniciales que falten (ver abajo), crea la
+carpeta de `UPLOADS_PATH` y escucha en `API_PORT` (5090 en el `.env` local, para poder
 correr a la vez la API de C# en el 5080). Probá http://localhost:5090/api/health.
 
 ## Endpoints migrados
@@ -131,6 +137,11 @@ correr a la vez la API de C# en el 5080). Probá http://localhost:5090/api/healt
 | `GET /api/admin/grupos` | Grupos (el más nuevo primero) con su escuela y la cantidad de integrantes y mensajes | admin + general |
 | `DELETE /api/admin/grupos/{id}` | Borra un grupo con sus integrantes y mensajes → 204 | admin + general |
 | `GET /api/admin/hora-servidor` | Hora del servidor → `{ utc, local, zona }` | admin + general |
+| `GET /instalar/ReSi.mobileconfig` | Perfil de iOS que agrega la app a la pantalla de inicio (descarga) | general |
+| `GET /.well-known/assetlinks.json` | Verificación de la app de Android (sólo con el sitio) | sin límite |
+| `GET /uploads/...` | Fotos de entregas y de grupos guardadas en `UPLOADS_PATH` | sin límite |
+| `GET /...` (sitio) | Archivos del sitio (`WWWROOT_PATH`) y navegación: `index.html` o `app/index.html` (sólo con el sitio) | sin límite (un archivo que no existe: general) |
+| `GET /swagger`, `/swagger/v1/swagger.json` | Swagger UI y documento OpenAPI (sólo con `ENABLE_SWAGGER=true`) | sin límite |
 
 "Alumno": sin sesión 401, con sesión de admin 403. Como en ASP.NET, eso se revisa **antes** del límite de
 frecuencia (un pedido sin sesión no consume el cupo) y antes de leer el cuerpo. Lo que en ASP.NET resuelve el
@@ -165,8 +176,7 @@ recreos salen como `TimeOnly` de .NET (`10:30:00`) y `horaServidor` como fecha l
   experiencia una sola vez.
 - *Límite de escaneo:* 6 fotos por minuto por alumno (en C# es un token bucket; acá una ventana fija de 6
   por minuto), además del general.
-- Servir las fotos guardadas (`/uploads/...`) queda para la Etapa 6, junto con el resto de los archivos
-  estáticos.
+- Las fotos guardadas se sirven en `/uploads/...` (Etapa 6).
 
 **Reglas portadas en la Etapa 4:**
 - *Avatares* (`services/avatares.rs`): la colección va por id de la fila; los bloqueados son los avatares
@@ -223,6 +233,49 @@ recreos salen como `TimeOnly` de .NET (`10:30:00`) y `horaServidor` como fecha l
   transacción.
 - *Hora del servidor*: `utc` con `Z`, `local` sin zona (la de `SCHOOL_TIMEZONE`) y `zona` con su nombre IANA.
 
+**Reglas portadas en la Etapa 6:**
+- *Orden de las capas* (`routes/mod.rs`), como el `Program.cs` de C#: primero Swagger, después los archivos del
+  sitio y las fotos (sin las cabeceras de seguridad generales, sin CORS y sin límite), después las cabeceras de
+  seguridad, CORS, anti-CSRF, sesión, límites y rutas. Las cabeceras de seguridad no pisan las que puso el
+  handler (como en C#, que las agrega antes de llamar al resto).
+- *Archivos* (`middleware/archivos.rs`), como `StaticFileMiddleware`: sólo `GET` y `HEAD`; `ETag` (la fecha de
+  modificación en ticks de Windows, en segundos, XOR el largo, en hexadecimal), `Last-Modified` y
+  `Accept-Ranges: bytes`; `If-Match`, `If-None-Match` (las dos con comparación fuerte, como ASP.NET),
+  `If-Modified-Since` e `If-Unmodified-Since` (304 y 412); un solo rango (206 o 416; varios rangos o un rango
+  inválido dan el archivo entero; no se revisa la unidad) e `If-Range`. No se sirven los archivos que empiezan
+  con punto ni los ocultos o de sistema, ni nada fuera de la carpeta. El tipo sale de la tabla de .NET
+  (`utils/tipos_mime.rs`, 382 extensiones); una extensión que no está da 404.
+- *Sitio* (`handlers/sitio.rs`), como `SitioWeb.cs`: los archivos llevan `X-Content-Type-Options`, la CSP del
+  sitio, `Referrer-Policy`, `Permissions-Policy` y `Cross-Origin-Opener-Policy`; lo que empieza con `/app` puede
+  ir en un marco del mismo sitio (`SAMEORIGIN`), el resto no (`DENY`); `/admin…` lleva `X-Robots-Tag`;
+  `/app/sw.js`, `Service-Worker-Allowed: /`; HSTS sólo detrás de HTTPS (`X-Forwarded-Proto`). El caché: un año
+  (`immutable`) para `/assets/` y `/app/_expo/static/` (llevan hash), `no-cache` para las páginas y los
+  `.html`, `.js`, `.css` y `.webmanifest`, y un día para el resto. El `.apk` se
+  descarga como `ReSi.apk` y tiene otros tipos propios (`.webmanifest`, `.wasm`, `.glb`, fuentes, `.webp`).
+- *Navegación*: una ruta que no parece un archivo (su último segmento no tiene un punto seguido de algo) y no es
+  de la API (`/api`, `/uploads`, `/swagger`) responde `app/index.html` si empieza con `/app` y si no
+  `index.html`, sin límite; con otro método que no sea `GET` o `HEAD`, 404. Por eso, **con el sitio, el ruteo ya
+  no responde 405 ni 415** (como en ASP.NET, donde la navegación acepta cualquier método): un método o un
+  Content-Type que no corresponden dan 404 sin cuerpo. Un pedido que no llega a ninguna ruta (o la ruta no
+  acepta el método) consume el límite general, salvo la navegación.
+- *Fotos subidas*: `/uploads/...` desde `UPLOADS_PATH`, con la tabla de tipos de .NET por defecto y sin
+  cabeceras de seguridad ni CORS (como en C#).
+- *Perfil de iOS* (`handlers/instalar.rs`): el mismo plist que C#, con la URL
+  `{esquema}://{host}/app/?origen=ios` (el esquema de `X-Forwarded-Proto`) y el ícono
+  `app/iconos/apple-touch-icon.png` del sitio en base64 (sin sitio, sin ícono); `no-store`, descarga como
+  `ReSi.mobileconfig`.
+- *Swagger* (`handlers/swagger.rs`): en las mismas direcciones que Swashbuckle (`/swagger` y `/swagger/`
+  redirigen a `index.html`; `/swagger/v1/swagger.json`; otro documento da 404), con Swagger UI incluido en el
+  ejecutable (no se descarga nada al compilar) y el esquema `Bearer` para probar con un token.
+- *Datos iniciales* (`services/semillas.rs`), como `Seeder.cs`: los tres avatares si no hay ninguno; el
+  administrador `ADMIN_USERNAME` si hay `ADMIN_PASSWORD` y no existe (BCrypt, nombre "Administrador"); y la
+  escuela demo con cursos, recreos y tachos si `SEED_DEMO_DATA=true` y no hay escuelas.
+- *Kestrel*: una ruta con un carácter nulo (`%00`) da 400 sin cuerpo y cierra la conexión. Los `%XX` se
+  decodifican como Kestrel (salvo `%2F`) y se quitan los segmentos `.` y `..` antes de buscar un archivo.
+- *CORS*: sólo es preflight un `OPTIONS` con `Origin` y `Access-Control-Request-Method`; otro `OPTIONS` sigue al
+  ruteo (405, o 404 con el sitio). `Vary: Origin` sólo con un origen permitido y más de un origen en
+  `CORS_ORIGINS`, como ASP.NET.
+
 **JSON de los pedidos** (todos los endpoints, `utils/json_web.rs` y `utils/enumeracion.rs`): se lee como
 System.Text.Json en MVC: los nombres de las propiedades sin distinguir mayúsculas (`"Xp"`, `"XP"`), los números
 también escritos como texto (`"10"`) y los enums como `Enum.TryParse` (nombre sin distinguir mayúsculas ni
@@ -252,6 +305,8 @@ del nombre y después alfabéticamente sin distinguir mayúsculas: en el registr
 - Los errores de validación (400) y el 415 de un cuerpo que no es JSON van con
   `Content-Type: application/problem+json`, como ASP.NET (el 415 de la foto va sin cuerpo; ver arriba).
 - CORS: el preflight responde 204 y devuelve el método y las cabeceras que pidió el navegador.
+- En las pruebas de integración (`tests/comun`) la API arranca sin sitio, para que las rutas den los 405 y 415
+  de siempre; `tests/sitio.rs` arma un sitio de prueba en una carpeta temporal.
 
 ## Diferencias conocidas con la API de C#
 
@@ -280,6 +335,12 @@ Ningún cliente (app ni panel) depende de estas diferencias:
 - Un cuerpo de más de 30 MB da 413 sin cuerpo en las dos, pero el de ASP.NET (lo arma Kestrel) no lleva las
   cabeceras de seguridad (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`); Rust las manda en
   todas sus respuestas.
+- Con el sitio, un `HEAD` a una ruta `GET` de la API: ASP.NET cae en la navegación y da 404; Rust responde como
+  el `GET` (es la misma diferencia del `HEAD` de arriba).
+- Swagger (sólo para desarrollo, `ENABLE_SWAGGER=true`): Swagger UI viene de otro paquete (utoipa-swagger-ui), con
+  otro HTML y otros recursos, y esos archivos van sin `Cache-Control`, `ETag` ni `Vary`; el documento lo arma
+  utoipa (OpenAPI 3.1.0, con descripciones propias) en lugar de Swashbuckle (3.0.4), con las mismas rutas y
+  métodos; y no hay versión YAML (`/swagger/v1/swagger.yaml` da 404).
 
 ## Base de datos y migraciones
 
@@ -331,6 +392,11 @@ node backend-rust/scripts/comparar.mjs
   hacia arriba y, desde el repo, encontraría el de la raíz (producción). Tampoco reciben las claves de
   servicios externos (Roboflow, Expo, admin). Los registros de cada API quedan en `target/comparacion/*/api.log`.
 - Termina con código 0 si no hay diferencias nuevas; las diferencias conocidas (de arriba) se marcan con `≈`.
+- La Etapa 6 levanta un segundo par (C# en el 5093, Rust en el 5092) con el sitio de `backend/ReSi.Api/wwwroot`,
+  Swagger, dos orígenes de CORS, fotos de prueba en `target/comparacion/sitio-uploads` y un administrador inicial
+  por API (`<marca>_cs` y `<marca>_rs`, con una contraseña al azar de esa corrida, que se borran al final). Los
+  administradores entran cruzados: el que creó una API inicia sesión en la otra. El primer par sigue sin sitio.
+  `COMPARAR_SOLO=6` corre sólo esa parte.
 - `COMPARAR_SOLO=5` corre sólo las pruebas del panel (después de registrar a los alumnos). `COMPARAR_SQL=1` hace
   que la API de C# anote en su `api.log` el SQL que arma EF Core, para copiar la forma de sus consultas.
 - En Windows, de vez en cuando la API de Rust no arranca con `os error 10048` (puerto en uso) aunque el

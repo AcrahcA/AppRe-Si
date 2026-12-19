@@ -1,7 +1,7 @@
 //! Consultas SQL de recreos.
 
 use chrono::NaiveTime;
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 
 use crate::models::Recreo;
 use crate::models::panel::RecreoDeEscuela;
@@ -68,8 +68,8 @@ pub async fn existe(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
 }
 
 /// Crea un recreo y devuelve su id.
-pub async fn crear(
-    pool: &PgPool,
+pub async fn crear<'e>(
+    ejecutor: impl PgExecutor<'e>,
     escuela_id: i32,
     r: &DatosRecreo<'_>,
 ) -> Result<i32, sqlx::Error> {
@@ -87,7 +87,7 @@ pub async fn crear(
     .bind(r.modalidad)
     .bind(r.nombre)
     .bind(r.turno)
-    .fetch_one(pool)
+    .fetch_one(ejecutor)
     .await
 }
 

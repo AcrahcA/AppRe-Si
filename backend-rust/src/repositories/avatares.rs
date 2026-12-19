@@ -1,6 +1,6 @@
 //! Consultas SQL de avatares y de la colección de cada alumno.
 
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 
 use crate::models::{Avatar, EstudianteAvatar};
 
@@ -177,8 +177,18 @@ pub async fn existe(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
         .await
 }
 
+/// ¿Hay algún avatar? (los datos iniciales sólo se cargan en una base sin avatares).
+pub async fn hay_alguno<'e>(ejecutor: impl PgExecutor<'e>) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "Avatares" AS a)"#)
+        .fetch_one(ejecutor)
+        .await
+}
+
 /// Crea un avatar y devuelve su id.
-pub async fn crear(pool: &PgPool, a: &DatosAvatar<'_>) -> Result<i32, sqlx::Error> {
+pub async fn crear<'e>(
+    ejecutor: impl PgExecutor<'e>,
+    a: &DatosAvatar<'_>,
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
         r#"INSERT INTO "Avatares" ("Activo", "Clase", "Clave", "CostoDesbloqueo", "Descripcion",
                                    "Nombre", "NombresEtapas")
@@ -192,7 +202,7 @@ pub async fn crear(pool: &PgPool, a: &DatosAvatar<'_>) -> Result<i32, sqlx::Erro
     .bind(a.descripcion)
     .bind(a.nombre)
     .bind(a.nombres_etapas)
-    .fetch_one(pool)
+    .fetch_one(ejecutor)
     .await
 }
 

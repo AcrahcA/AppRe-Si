@@ -1,3 +1,4 @@
+pub mod archivos;
 pub mod autenticacion;
 pub mod cabeceras;
 pub mod cors;

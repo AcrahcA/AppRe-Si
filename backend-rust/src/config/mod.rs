@@ -67,6 +67,8 @@ pub struct Config {
     pub admin_clave: Option<String>,
     pub datos_demo: bool,
     pub uploads: PathBuf,
+    /// Carpeta del sitio web compilado (inicio, panel y PWA). En C# es la `wwwroot` de la API.
+    pub sitio: PathBuf,
     pub swagger: bool,
 }
 
@@ -81,6 +83,7 @@ impl fmt::Debug for Config {
             .field("zona", &self.zona)
             .field("vision", &self.vision_url.as_ref().map(|_| "configurada"))
             .field("uploads", &self.uploads)
+            .field("sitio", &self.sitio)
             .finish_non_exhaustive()
     }
 }
@@ -152,9 +155,11 @@ impl Config {
             meta_diaria_residuos: entero("META_DIARIA_RESIDUOS", 3) as i32,
             expo_token: valor("EXPO_ACCESS_TOKEN"),
             admin_usuario: texto("ADMIN_USERNAME", "admin"),
-            admin_clave: valor("ADMIN_PASSWORD"),
+            // Como `string.IsNullOrEmpty` de C#: sólo cuenta como vacía si no tiene ningún carácter.
+            admin_clave: leer("ADMIN_PASSWORD").filter(|v| !v.is_empty()),
             datos_demo: texto("SEED_DEMO_DATA", "false").eq_ignore_ascii_case("true"),
             uploads: PathBuf::from(texto("UPLOADS_PATH", "uploads")),
+            sitio: PathBuf::from(texto("WWWROOT_PATH", "wwwroot")),
             swagger: texto("ENABLE_SWAGGER", "false").eq_ignore_ascii_case("true"),
         })
     }
@@ -194,6 +199,20 @@ mod pruebas {
     ];
 
     #[test]
+    fn contrasena_del_admin_y_carpeta_del_sitio() {
+        let mut pares = MINIMO.to_vec();
+        pares.push(("ADMIN_PASSWORD", "   "));
+        pares.push(("WWWROOT_PATH", "../backend/ReSi.Api/wwwroot"));
+        let c = con(&pares).unwrap();
+        // como string.IsNullOrEmpty de C#: espacios cuentan como contraseña
+        assert_eq!(c.admin_clave.as_deref(), Some("   "));
+        assert_eq!(c.sitio, PathBuf::from("../backend/ReSi.Api/wwwroot"));
+        let mut pares = MINIMO.to_vec();
+        pares.push(("ADMIN_PASSWORD", ""));
+        assert_eq!(con(&pares).unwrap().admin_clave, None);
+    }
+
+    #[test]
     fn usa_los_mismos_valores_por_defecto_que_csharp() {
         let c = con(MINIMO).unwrap();
         assert_eq!(c.puerto, 5080);
@@ -210,6 +229,8 @@ mod pruebas {
         assert_eq!(c.xp_por_canje, 50);
         assert_eq!(c.meta_diaria_residuos, 3);
         assert_eq!(c.admin_usuario, "admin");
+        assert_eq!(c.admin_clave, None);
+        assert_eq!(c.sitio, PathBuf::from("wwwroot"));
         assert!(!c.datos_demo);
         assert!(c.vision_url.is_none());
     }

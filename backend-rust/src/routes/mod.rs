@@ -1,8 +1,10 @@
 //! Tabla de rutas de la API. Las rutas son las mismas que en la versión de C#.
 //!
 //! Orden de los middlewares en un pedido (igual que en `Program.cs`):
-//! traza → cabeceras de seguridad → CORS → (ruteo) → anti-CSRF → autenticación → autorización
-//! (rutas de alumnos) → límites → handler.
+//! traza → Swagger (si está activado) → archivos del sitio (si hay sitio) → fotos (`/uploads`) →
+//! cabeceras de seguridad → CORS → (ruteo) → anti-CSRF → autenticación → autorización (rutas de alumnos)
+//! → límites → handler. Lo que no llega a ninguna ruta lo resuelve `ruta::rechazar` (con el sitio, la
+//! navegación de sus páginas).
 //!
 //! En ASP.NET el ruteo decide antes que la autorización y que las políticas de límite de cada endpoint:
 //! un método que la ruta no tiene (405), un Content-Type que la acción no acepta (415) o un `{id:int}`
@@ -13,20 +15,28 @@
 //! Tamaño máximo de un pedido: 30.000.000 bytes, el `MaxRequestBodySize` de Kestrel (la foto de una
 //! entrega tiene uno menor, como su `[RequestSizeLimit]`).
 
+use std::path::Path;
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::http::StatusCode;
-use axum::middleware::{from_fn, from_fn_with_state};
+use axum::middleware::{from_fn, from_fn_with_state, map_response};
 use axum::routing::{MethodRouter, delete, get, post, put};
 use tower_http::trace::TraceLayer;
 
-use crate::docs;
 use crate::estado::EstadoApp;
 use crate::handlers;
 use crate::middleware::{self, autenticacion, csrf, limite, ruta};
 use crate::utils::json::LIMITE_CUERPO;
 
-pub fn crear_router(estado: EstadoApp) -> Router {
+pub fn crear_router(mut estado: EstadoApp) -> Router {
+    // El sitio web se sirve si su carpeta tiene `index.html` al arrancar (`HayCarpeta` en C#).
+    let carpeta = &estado.config.sitio;
+    estado.sitio = Path::new(carpeta)
+        .join("index.html")
+        .is_file()
+        .then(|| Arc::new(carpeta.clone()));
+
     // Login y registro: además del límite general, el de acceso (por IP).
     let con_limite_de_acceso = |metodos: MethodRouter<EstadoApp>| {
         metodos.route_layer(from_fn_with_state(estado.clone(), limite::acceso))
@@ -69,11 +79,12 @@ pub fn crear_router(estado: EstadoApp) -> Router {
             ))
             .route_layer(from_fn_with_state(estado.clone(), limite::escaneo)),
     )
-    .route_layer(from_fn(ruta::solo_formulario));
+    .route_layer(from_fn_with_state(estado.clone(), ruta::solo_formulario));
 
     // Los `{x:int}` de las rutas: 404 antes de pedir la sesión, pero después del 405 (y del 415).
-    let enteros =
-        |metodos: MethodRouter<EstadoApp>| metodos.route_layer(from_fn(ruta::parametros_enteros));
+    let enteros = |metodos: MethodRouter<EstadoApp>| {
+        metodos.route_layer(from_fn_with_state(estado.clone(), ruta::parametros_enteros))
+    };
 
     let alumnos = Router::new()
         .route("/api/me", de_alumno(get(handlers::estudiantes::perfil)))
@@ -132,7 +143,7 @@ pub fn crear_router(estado: EstadoApp) -> Router {
             "/api/grupos/{id}/imagen",
             // Sólo formularios: 415 antes de pedir la sesión.
             enteros(de_alumno(post(handlers::grupos::subir_imagen)))
-                .route_layer(from_fn(ruta::solo_formulario)),
+                .route_layer(from_fn_with_state(estado.clone(), ruta::solo_formulario)),
         )
         .route(
             "/api/grupos/{id}/permisos",
@@ -250,31 +261,69 @@ pub fn crear_router(estado: EstadoApp) -> Router {
         )
         .merge(limitadas)
         .merge(alumnos)
-        .merge(panel);
+        .merge(panel)
+        // El perfil de iOS: una acción de MVC más (límite general, sin sesión), sólo con GET.
+        .route(
+            "/instalar/ReSi.mobileconfig",
+            get(handlers::instalar::perfil_ios)
+                .route_layer(from_fn_with_state(estado.clone(), limite::general))
+                .route_layer(from_fn_with_state(estado.clone(), ruta::sin_head)),
+        );
 
-    if estado.config.swagger {
-        rutas = rutas.route("/swagger/v1/swagger.json", get(docs::documento));
+    if estado.sitio.is_some() {
+        // Verificación de la app de Android: sin límite, como `DisableRateLimiting` en C#.
+        rutas = rutas.route(
+            "/.well-known/assetlinks.json",
+            get(handlers::sitio::assetlinks)
+                .route_layer(from_fn_with_state(estado.clone(), ruta::sin_head)),
+        );
     }
 
-    // Rutas que no existen: 404 sin cuerpo, como en C#.
+    // Lo que no llega a ninguna ruta (otra ruta, otro método): ver `ruta::rechazar`.
     let cors = middleware::cors::capa(&estado.config.cors_origenes);
     let interno = rutas
-        .fallback(|| async { StatusCode::NOT_FOUND })
+        .method_not_allowed_fallback(ruta::metodo_no_permitido)
+        .fallback(ruta::sin_ruta)
         .layer(DefaultBodyLimit::max(LIMITE_CUERPO))
         .layer(from_fn_with_state(
             estado.clone(),
             autenticacion::autenticar,
         ))
         .layer(from_fn(csrf::proteger))
-        .with_state(estado);
+        .with_state(estado.clone());
 
     // CORS corre antes del ruteo, como en ASP.NET: el preflight se responde sin pasar por las rutas
     // (si no, axum le agrega la cabecera `Allow` del método que falta).
     let externo = Router::new()
         .fallback_service(interno)
+        // Por fuera del ruteo interno: axum agrega `Allow` a toda respuesta de la ruta que no
+        // acepta el método, después de las capas de cada ruta.
+        .layer(map_response(ruta::allow_solo_en_405))
+        .layer(from_fn(middleware::cors::restaurar_options))
         .layer(cors)
-        .layer(from_fn(middleware::cors::preflight_sin_contenido));
+        .layer(from_fn_with_state(
+            estado.config.cors_origenes.len() > 1,
+            middleware::cors::preflight_sin_contenido,
+        ));
 
     // Las cabeceras de seguridad van por fuera de CORS: también salen en la respuesta del preflight.
-    middleware::cabeceras::aplicar(externo).layer(TraceLayer::new_for_http())
+    let mut app = middleware::cabeceras::aplicar(externo);
+
+    // Los archivos y Swagger van antes que todo lo demás, como `UseSwagger`, `UseSwaggerUI` y los dos
+    // `UseStaticFiles` de C#: sin las cabeceras de seguridad generales, sin CORS y sin límites.
+    app = app.layer(from_fn_with_state(
+        estado.clone(),
+        handlers::sitio::archivos_subidos,
+    ));
+    if estado.sitio.is_some() {
+        app = app.layer(from_fn_with_state(
+            estado.clone(),
+            handlers::sitio::archivos_del_sitio,
+        ));
+    }
+    if estado.config.swagger {
+        app = app.layer(from_fn(handlers::swagger::servir));
+    }
+    app.layer(from_fn(ruta::ruta_invalida))
+        .layer(TraceLayer::new_for_http())
 }

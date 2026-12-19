@@ -166,9 +166,11 @@ pub async fn borrar_escuela(
 
 #[utoipa::path(
     post,
-    path = "/api/admin/escuelas/{id}/cursos",
+    // `escuelaId`, como en C# (el ruteo de axum lo llama `id`: comparte el segmento con
+    // `/api/admin/escuelas/{id}`)
+    path = "/api/admin/escuelas/{escuelaId}/cursos",
     tag = "Admin",
-    params(("id" = i32, Path, description = "Id de la escuela")),
+    params(("escuelaId" = i32, Path, description = "Id de la escuela")),
     request_body = SolicitudCurso,
     responses(
         (status = 200, description = "Curso creado", body = IdDto),
@@ -216,9 +218,11 @@ pub async fn borrar_curso(
 
 #[utoipa::path(
     post,
-    path = "/api/admin/escuelas/{id}/recreos",
+    // `escuelaId`, como en C# (el ruteo de axum lo llama `id`: comparte el segmento con
+    // `/api/admin/escuelas/{id}`)
+    path = "/api/admin/escuelas/{escuelaId}/recreos",
     tag = "Admin",
-    params(("id" = i32, Path, description = "Id de la escuela")),
+    params(("escuelaId" = i32, Path, description = "Id de la escuela")),
     request_body = SolicitudRecreo,
     responses(
         (status = 200, description = "Recreo creado", body = IdDto),

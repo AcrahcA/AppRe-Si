@@ -1,6 +1,6 @@
 //! Consultas SQL de tachos.
 
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 
 use crate::models::Tacho;
 use crate::models::panel::{TachoDeEscuela, TachoDelPanel};
@@ -98,7 +98,10 @@ pub async fn existe(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
 }
 
 /// Crea un tacho y devuelve su id. Falla si el token NFC o el código QR ya existen (índices únicos).
-pub async fn crear(pool: &PgPool, t: &DatosTacho<'_>) -> Result<i32, sqlx::Error> {
+pub async fn crear<'e>(
+    ejecutor: impl PgExecutor<'e>,
+    t: &DatosTacho<'_>,
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
         r#"INSERT INTO "Tachos" ("Activo", "EscuelaId", "NfcToken", "QrCodigo", "Ubicacion")
            VALUES ($1, $2, $3, $4, $5)
@@ -109,7 +112,7 @@ pub async fn crear(pool: &PgPool, t: &DatosTacho<'_>) -> Result<i32, sqlx::Error
     .bind(t.nfc_token)
     .bind(t.qr_codigo)
     .bind(t.ubicacion)
-    .fetch_one(pool)
+    .fetch_one(ejecutor)
     .await
 }
 

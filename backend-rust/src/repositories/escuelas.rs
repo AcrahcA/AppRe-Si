@@ -1,7 +1,7 @@
 //! Consultas SQL de escuelas y cursos.
 
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 
 use crate::models::panel::{CursoDeEscuela, EscuelaResumen};
 use crate::models::{Curso, Escuela};
@@ -97,8 +97,8 @@ pub async fn existe(pool: &PgPool, id: i32) -> Result<bool, sqlx::Error> {
 }
 
 /// Crea una escuela y devuelve su id.
-pub async fn crear(
-    pool: &PgPool,
+pub async fn crear<'e>(
+    ejecutor: impl PgExecutor<'e>,
     nombre: &str,
     direccion: &str,
     activa: bool,
@@ -113,8 +113,15 @@ pub async fn crear(
     .bind(creada_en)
     .bind(direccion)
     .bind(nombre)
-    .fetch_one(pool)
+    .fetch_one(ejecutor)
     .await
+}
+
+/// ¿Hay alguna escuela? (la escuela demo sólo se crea en una base sin escuelas).
+pub async fn hay_alguna<'e>(ejecutor: impl PgExecutor<'e>) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "Escuelas" AS e)"#)
+        .fetch_one(ejecutor)
+        .await
 }
 
 /// Cambia los datos de una escuela; devuelve cuántas filas cambió (0 si no existe).
@@ -174,7 +181,11 @@ pub async fn curso_existe(
 }
 
 /// Crea un curso y devuelve su id.
-pub async fn crear_curso(pool: &PgPool, escuela_id: i32, nombre: &str) -> Result<i32, sqlx::Error> {
+pub async fn crear_curso<'e>(
+    ejecutor: impl PgExecutor<'e>,
+    escuela_id: i32,
+    nombre: &str,
+) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar(
         r#"INSERT INTO "Cursos" ("EscuelaId", "Nombre")
            VALUES ($1, $2)
@@ -182,7 +193,7 @@ pub async fn crear_curso(pool: &PgPool, escuela_id: i32, nombre: &str) -> Result
     )
     .bind(escuela_id)
     .bind(nombre)
-    .fetch_one(pool)
+    .fetch_one(ejecutor)
     .await
 }
 

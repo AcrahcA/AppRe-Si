@@ -92,6 +92,7 @@ async fn una_ruta_inexistente_da_404_sin_cuerpo() {
 async fn cors_sólo_acepta_los_origenes_configurados() {
     let estado = comun::estado().await;
     let permitido = estado.config.cors_origenes[0].clone();
+    let estado_tiene_un_origen = estado.config.cors_origenes.len() == 1;
     let app = crear_router(estado);
 
     let preflight = |origen: &str| {
@@ -111,11 +112,35 @@ async fn cors_sólo_acepta_los_origenes_configurados() {
     assert_eq!(cabeceras["x-content-type-options"], "nosniff");
     // El preflight no pasa por el ruteo: sin la cabecera `Allow` que axum agrega a un método que falta.
     assert!(cabeceras.get("allow").is_none());
+    // Con un solo origen configurado, ASP.NET no pone `Vary` (tower-http sí, y se saca).
+    if estado_tiene_un_origen {
+        assert!(cabeceras.get("vary").is_none());
+    }
 
-    let (estado, cabeceras, _) = pedir(app, preflight("https://sitio-desconocido.com")).await;
+    let (estado, cabeceras, _) =
+        pedir(app.clone(), preflight("https://sitio-desconocido.com")).await;
     assert_eq!(estado, StatusCode::NO_CONTENT);
     assert!(cabeceras.get("access-control-allow-origin").is_none());
     assert!(cabeceras.get("allow").is_none());
+
+    // Un OPTIONS sin las dos cabeceras del preflight no es preflight: sigue al ruteo como un pedido
+    // común (405 con `Allow`) y, si el origen está permitido, con las cabeceras de CORS de siempre.
+    let comun = |origen: Option<&str>| {
+        let mut pedido = Request::options("/api/health");
+        if let Some(o) = origen {
+            pedido = pedido.header("origin", o);
+        }
+        pedido.body(Body::empty()).unwrap()
+    };
+    let (estado, cabeceras, cuerpo) = pedir(app.clone(), comun(None)).await;
+    assert_eq!(estado, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(cabeceras["allow"], "GET,HEAD");
+    assert!(cabeceras.get("access-control-allow-origin").is_none());
+    assert!(cuerpo.is_empty());
+    let (estado, cabeceras, _) = pedir(app, comun(Some(&permitido))).await;
+    assert_eq!(estado, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(cabeceras["access-control-allow-origin"], permitido.as_str());
+    assert!(cabeceras.get("access-control-allow-methods").is_none());
 }
 
 #[tokio::test]
@@ -130,4 +155,44 @@ async fn publica_la_documentacion_openapi() {
     let doc: Value = serde_json::from_slice(&cuerpo).unwrap();
     assert_eq!(doc["info"]["title"], "Re Sí API");
     assert!(doc["paths"]["/api/health"]["get"].is_object());
+}
+
+#[tokio::test]
+async fn vary_origin_sólo_con_varios_origenes_y_un_origen_permitido() {
+    let mut estado = comun::estado().await;
+    let mut config = (*estado.config).clone();
+    config.cors_origenes = vec!["http://uno.example".into(), "http://dos.example".into()];
+    estado.config = std::sync::Arc::new(config);
+    let app = crear_router(estado);
+    let con_origen = |origen: &str| {
+        Request::get("/api/health")
+            .header("origin", origen)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let (_, cabeceras, _) = pedir(app.clone(), con_origen("http://dos.example")).await;
+    assert_eq!(
+        cabeceras["access-control-allow-origin"],
+        "http://dos.example"
+    );
+    assert_eq!(
+        cabeceras.get_all("vary").iter().collect::<Vec<_>>(),
+        ["Origin"]
+    );
+    let (_, cabeceras, _) = pedir(app.clone(), con_origen("http://otro.example")).await;
+    assert!(cabeceras.get("vary").is_none());
+    let (_, cabeceras, _) = pedir(app, get("/api/health")).await;
+    assert!(cabeceras.get("vary").is_none());
+}
+
+#[tokio::test]
+async fn una_ruta_con_un_nulo_da_400_como_kestrel() {
+    let app = crear_router(comun::estado().await);
+    for ruta in ["/api/health%00", "/robots.txt%00", "/a%00b/c"] {
+        let (codigo, cabeceras, cuerpo) = pedir(app.clone(), get(ruta)).await;
+        assert_eq!(codigo, StatusCode::BAD_REQUEST, "{ruta}");
+        assert!(cuerpo.is_empty());
+        assert_eq!(cabeceras["connection"], "close");
+        assert!(cabeceras.get("x-content-type-options").is_none());
+    }
 }

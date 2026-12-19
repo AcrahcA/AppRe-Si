@@ -4,5 +4,7 @@ pub mod formulario;
 pub mod json;
 pub mod json_web;
 pub mod query;
+pub mod ruta_web;
 pub mod texto;
+pub mod tipos_mime;
 pub mod validacion;

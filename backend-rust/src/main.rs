@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 
 use resi_api::config::Config;
+use resi_api::services::semillas;
 use resi_api::{EstadoApp, crear_router, database};
 use tracing_subscriber::EnvFilter;
 
@@ -42,11 +43,24 @@ async fn arrancar() -> Result<(), String> {
         .await
         .map_err(|e| format!("No se pudieron aplicar las migraciones: {e}"))?;
     tracing::info!("base de datos lista (migraciones al día)");
+    // Datos iniciales (avatares, administrador y escuela demo) que falten, como el Seeder de C#.
+    semillas::cargar(&pool, &config)
+        .await
+        .map_err(|e| format!("No se pudieron cargar los datos iniciales: {e}"))?;
+    tokio::fs::create_dir_all(&config.uploads)
+        .await
+        .map_err(|e| {
+            format!(
+                "No se pudo crear la carpeta de fotos {:?}: {e}",
+                config.uploads
+            )
+        })?;
 
     let direccion = SocketAddr::from(([0, 0, 0, 0], config.puerto));
     let estado = EstadoApp::new(pool, config);
     tracing::info!("Visión artificial: {}", estado.vision.descripcion());
     let app = crear_router(estado);
+
     let escucha = tokio::net::TcpListener::bind(direccion)
         .await
         .map_err(|e| format!("No se pudo abrir el puerto {}: {e}", direccion.port()))?;

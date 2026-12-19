@@ -16,10 +16,13 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 /// Configuración de pruebas: lee backend-rust/.env y se niega a seguir si la base no es local,
-/// para que una prueba nunca pueda tocar la base de producción.
+/// para que una prueba nunca pueda tocar la base de producción. Sin sitio web (aunque el `.env` diga
+/// dónde está): las pruebas de la API esperan el ruteo sin el `MapFallback` del sitio; las del sitio
+/// usan su propia carpeta.
 pub fn config() -> Config {
     let _ = dotenvy::from_path(Path::new(env!("CARGO_MANIFEST_DIR")).join(".env"));
-    let config = Config::desde_entorno().expect("falta configurar backend-rust/.env");
+    let mut config = Config::desde_entorno().expect("falta configurar backend-rust/.env");
+    config.sitio = std::path::PathBuf::from("sin-sitio-en-las-pruebas");
     let host = config.base.host.as_str();
     assert!(
         matches!(host, "localhost" | "127.0.0.1" | "::1"),

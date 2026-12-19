@@ -6,20 +6,110 @@
 //!    después falta el archivo);
 //! 3. una ruta con parámetros `{x:int}` no existe si alguno no es un número entero: 404 (en esta API todos
 //!    los parámetros de ruta son enteros: `{id}`, `{avatarId}`, `{estudianteId}`).
+//!
+//! Ninguno de esos pedidos llega a un endpoint, así que pasan por el límite general (el `GlobalLimiter`
+//! de ASP.NET), igual que una ruta que no existe. Con el sitio web (ver `handlers::sitio`) cambia todo:
+//! su `MapFallback` acepta cualquier método y cualquier ruta, así que el ruteo ya no responde 405 ni 415.
+//! Si la ruta no parece un archivo, el pedido lo toma la navegación del sitio (404 en las rutas de la API,
+//! sin límite); si parece un archivo (`logo.png`, `1.5`), no hay endpoint: límite general y 404.
 
 use axum::extract::rejection::RawPathParamsRejection;
-use axum::extract::{RawPathParams, Request};
-use axum::http::StatusCode;
-use axum::http::header::CONTENT_TYPE;
+use axum::extract::{RawPathParams, Request, State};
+use axum::http::header::{ALLOW, CONNECTION, CONTENT_TYPE};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::errors::ErrorApi;
+use crate::estado::EstadoApp;
+use crate::handlers::sitio;
+use crate::middleware::limite;
 use crate::utils::formulario::es_formulario_multipart;
+use crate::utils::ruta_web::{decodificada, parece_archivo};
+
+/// Por qué ningún endpoint acepta el pedido.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rechazo {
+    /// La ruta no existe (o un `{x:int}` no es un número): 404.
+    Ruta,
+    /// La ruta no tiene ese método: 405 (axum agrega la cabecera `Allow`).
+    Metodo,
+    /// La acción sólo acepta formularios: 415.
+    TipoDeContenido,
+}
+
+/// Lo que hace ASP.NET con un pedido que no llega a ningún endpoint de la API (ver arriba).
+pub async fn rechazar(app: &EstadoApp, req: Request, rechazo: Rechazo) -> Response {
+    let (partes, _) = req.into_parts();
+    if let Some(raiz) = app.sitio.as_deref() {
+        let ruta = sitio::ruta_de(&partes.uri);
+        if !parece_archivo(&ruta) {
+            return sitio::navegar(raiz, &partes.method, &partes.headers, &ruta).await;
+        }
+    }
+    let clave = limite::clave_por_usuario(&partes.headers, &partes.extensions);
+    if !app.limites.general.permitir(&clave) {
+        return ErrorApi::DemasiadosIntentos.into_response();
+    }
+    let estado = match rechazo {
+        _ if app.sitio.is_some() => StatusCode::NOT_FOUND,
+        Rechazo::Ruta => StatusCode::NOT_FOUND,
+        Rechazo::Metodo => StatusCode::METHOD_NOT_ALLOWED,
+        Rechazo::TipoDeContenido => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+    };
+    estado.into_response()
+}
+
+/// Una ruta que no existe (el `fallback` del router).
+pub async fn sin_ruta(State(app): State<EstadoApp>, req: Request) -> Response {
+    rechazar(&app, req, Rechazo::Ruta).await
+}
+
+/// Una ruta que existe, con un método que no tiene (el `method_not_allowed_fallback` del router).
+pub async fn metodo_no_permitido(State(app): State<EstadoApp>, req: Request) -> Response {
+    rechazar(&app, req, Rechazo::Metodo).await
+}
+
+/// Para las rutas que no son de la API y sólo aceptan `GET`: en ASP.NET `HEAD` no llega a un `[HttpGet]`
+/// ni a un `MapGet` (axum, en cambio, lo atiende con el handler de `GET`).
+/// Una ruta con un carácter nulo (`%00`): Kestrel la rechaza con 400 antes de llegar a la aplicación,
+/// sin cuerpo, sin las cabeceras de la aplicación y cerrando la conexión. Va por fuera de todo.
+pub async fn ruta_invalida(req: Request, next: Next) -> Response {
+    if decodificada(req.uri().path()).is_none() {
+        return (
+            StatusCode::BAD_REQUEST,
+            [(CONNECTION, HeaderValue::from_static("close"))],
+        )
+            .into_response();
+    }
+    next.run(req).await
+}
+
+pub async fn sin_head(State(app): State<EstadoApp>, req: Request, next: Next) -> Response {
+    if req.method() != Method::HEAD {
+        return next.run(req).await;
+    }
+    let mut respuesta = rechazar(&app, req, Rechazo::Metodo).await;
+    if respuesta.status() == StatusCode::METHOD_NOT_ALLOWED {
+        respuesta
+            .headers_mut()
+            .insert(ALLOW, HeaderValue::from_static("GET"));
+    }
+    respuesta
+}
+
+/// axum agrega `Allow` a todo lo que responde `metodo_no_permitido`; sólo corresponde en un 405.
+pub async fn allow_solo_en_405(mut respuesta: Response) -> Response {
+    if respuesta.status() != StatusCode::METHOD_NOT_ALLOWED {
+        respuesta.headers_mut().remove(ALLOW);
+    }
+    respuesta
+}
 
 /// Los `{x:int}` de las rutas de C#. Va como `route_layer` de cada método (el 405 gana) y por dentro de
 /// `solo_formulario` (el 415 también gana).
 pub async fn parametros_enteros(
+    State(app): State<EstadoApp>,
     parametros: Result<RawPathParams, RawPathParamsRejection>,
     req: Request,
     next: Next,
@@ -29,19 +119,19 @@ pub async fn parametros_enteros(
             .all(|(_, valor)| entero_como_dotnet(valor).is_some())
     });
     if !valido {
-        return StatusCode::NOT_FOUND.into_response();
+        return rechazar(&app, req, Rechazo::Ruta).await;
     }
     next.run(req).await
 }
 
 /// El `[Consumes("multipart/form-data")]` de una acción con `IFormFile`.
-pub async fn solo_formulario(req: Request, next: Next) -> Response {
+pub async fn solo_formulario(State(app): State<EstadoApp>, req: Request, next: Next) -> Response {
     let aceptado = req
         .headers()
         .get(CONTENT_TYPE)
         .is_none_or(|valor| valor.to_str().is_ok_and(es_formulario_multipart));
     if !aceptado {
-        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+        return rechazar(&app, req, Rechazo::TipoDeContenido).await;
     }
     next.run(req).await
 }

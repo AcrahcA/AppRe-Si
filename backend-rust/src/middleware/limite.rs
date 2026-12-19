@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::HeaderMap;
+use axum::http::{Extensions, HeaderMap};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -98,11 +98,14 @@ pub fn ip_cliente(cabeceras: &HeaderMap, conexion: Option<IpAddr>) -> String {
 }
 
 fn ip_de(req: &Request) -> String {
-    let conexion = req
-        .extensions()
+    ip_con(req.headers(), req.extensions())
+}
+
+fn ip_con(cabeceras: &HeaderMap, extensiones: &Extensions) -> String {
+    let conexion = extensiones
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0.ip());
-    ip_cliente(req.headers(), conexion)
+    ip_cliente(cabeceras, conexion)
 }
 
 /// Límite de login y registro: por IP.
@@ -115,9 +118,14 @@ pub async fn acceso(State(app): State<EstadoApp>, req: Request, next: Next) -> R
 
 /// Clave de los límites por usuario: el id si hay sesión, si no la IP.
 fn usuario_o_ip(req: &Request) -> String {
-    match req.extensions().get::<Sesion>() {
+    clave_por_usuario(req.headers(), req.extensions())
+}
+
+/// Lo mismo, con las partes del pedido.
+pub fn clave_por_usuario(cabeceras: &HeaderMap, extensiones: &Extensions) -> String {
+    match extensiones.get::<Sesion>() {
         Some(sesion) => format!("u:{}", sesion.id),
-        None => format!("ip:{}", ip_de(req)),
+        None => format!("ip:{}", ip_con(cabeceras, extensiones)),
     }
 }
 

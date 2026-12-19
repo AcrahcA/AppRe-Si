@@ -1,5 +1,6 @@
 //! Cabeceras de las respuestas de la API: las de seguridad básicas y el Content-Type del JSON,
-//! iguales a las que pone la API de C#.
+//! iguales a las que pone la API de C#. Como allá (el middleware las pone antes de seguir con el pedido),
+//! si el handler ya puso una (las páginas del sitio ponen las suyas), queda la del handler.
 
 use axum::Router;
 use axum::http::header::CONTENT_TYPE;
@@ -36,7 +37,7 @@ async fn json_utf8(mut respuesta: Response) -> Response {
 pub fn aplicar<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
     let router = router.layer(map_response(json_utf8));
     CABECERAS.iter().fold(router, |r, (nombre, valor)| {
-        r.layer(SetResponseHeaderLayer::overriding(
+        r.layer(SetResponseHeaderLayer::if_not_present(
             HeaderName::from_static(nombre),
             HeaderValue::from_static(valor),
         ))

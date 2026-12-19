@@ -391,13 +391,18 @@ async fn crear_ver_y_listar_un_grupo() {
     assert_eq!(r.estado, StatusCode::OK);
     let detalle = r.json();
     assert_eq!(detalle["nombre"], "Club del reciclaje");
-    // la respuesta del alta lleva la hora con 7 decimales (como DateTime.UtcNow); la base la guarda
-    // con 6, como en C#
-    let unido = m["unidoEn"].as_str().unwrap();
+    // la respuesta del alta lleva la hora con hasta 7 decimales (como DateTime.UtcNow); la base la
+    // guarda con 6, como en C#. Los dos textos van sin ceros al final, así que se comparan como
+    // fechas, con la del alta truncada a microsegundos.
+    let hora = |texto: &str| chrono::DateTime::parse_from_rfc3339(texto).unwrap();
+    let unido = hora(m["unidoEn"].as_str().unwrap());
+    let guardado = hora(detalle["miembros"][0]["unidoEn"].as_str().unwrap());
     assert_eq!(
-        detalle["miembros"][0]["unidoEn"].as_str().unwrap(),
-        format!("{}Z", &unido[..unido.len() - 2])
+        guardado.timestamp_micros(),
+        unido.timestamp_micros(),
+        "{unido} / {guardado}"
     );
+    assert_eq!(guardado.timestamp_subsec_nanos() % 1000, 0);
 
     let r = pedir(&app, get_con("/api/grupos", &yo.auth())).await;
     assert_eq!(r.estado, StatusCode::OK);

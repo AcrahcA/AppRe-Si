@@ -14,17 +14,23 @@
 //   COMPARAR_PSQL      ruta a psql si no está en el PATH ni en C:\Program Files\PostgreSQL\*\bin
 //   COMPARAR_RUST_EXE  binario de Rust a usar (por defecto backend-rust/target/debug/resi-api)
 //   COMPARAR_SOLO=5    después de registrar a los alumnos, corre sólo las pruebas de la Etapa 5
+//   COMPARAR_SOLO=6    corre sólo las pruebas de la Etapa 6 (sitio web, perfil de iOS, Swagger y datos iniciales)
 //   COMPARAR_SQL=1     la API de C# anota en su api.log el SQL que arma EF (para copiar la forma de las consultas)
 //
 // Seguridad: se niega a correr contra un host que no sea local o contra otra base. Cada API arranca en una
 // carpeta propia con un .env vacío (la de C# busca un .env hacia arriba y encontraría el de la raíz, que es
 // de producción) y sin las claves de servicios externos (Roboflow, Expo, admin).
+//
+// La Etapa 6 levanta un segundo par de APIs (C# en :5093, Rust en :5092) con el sitio web de
+// backend/ReSi.Api/wwwroot, Swagger y un administrador inicial de prueba (con una contraseña al azar de
+// esta corrida); el primer par sigue sin sitio, como en producción sin wwwroot, para que las etapas 1 a 5
+// vean los 405 y 415 de siempre.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { request as pedidoHttp } from 'node:http';
 import { createServer } from 'node:net';
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,6 +38,8 @@ const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ZONA = 'America/Argentina/Buenos_Aires';
 const PUERTO_CS = 5091;
 const PUERTO_RS = 5090;
+const PUERTO_SITIO_CS = 5093;
+const PUERTO_SITIO_RS = 5092;
 const BASES_PERMITIDAS = ['resi_ef_copia', 'resi_ef_ref', 'resi_pruebas'];
 
 // ---------- configuración y controles de seguridad ----------
@@ -103,7 +111,7 @@ function entornoComun(puerto, carpeta) {
   const e = { ...env };
   // nada de producción ni de servicios externos: lo que no se define acá queda sin definir
   for (const k of Object.keys(e)) {
-    if (/^(POSTGRES_|JWT_|VISION_|EXPO_|ADMIN_|SEED_|CORS_|SCHOOL_|UPLOADS_|ENABLE_SWAGGER|PORT$|API_PORT$|META_|CANJE_|XP_|ASPNETCORE_|DOTNET_ENVIRONMENT|RUST_LOG|PG)/.test(k)) delete e[k];
+    if (/^(POSTGRES_|JWT_|VISION_|EXPO_|ADMIN_|SEED_|CORS_|SCHOOL_|UPLOADS_|WWWROOT_|ENABLE_SWAGGER|PORT$|API_PORT$|META_|CANJE_|XP_|ASPNETCORE_|DOTNET_ENVIRONMENT|RUST_LOG|PG)/.test(k)) delete e[k];
   }
   return Object.assign(e, {
     POSTGRES_HOST: BD.host,
@@ -184,7 +192,7 @@ const BASE = { cs: `http://127.0.0.1:${PUERTO_CS}`, rs: `http://127.0.0.1:${PUER
  * Pedido con node:http: entrega la respuesta aunque la API corte la conexión antes de recibir todo el cuerpo
  * (con fetch, un 413 o un 400 que llega mientras se sigue subiendo se pierde y queda como "sin respuesta").
  */
-function pedirCrudo(url, metodo, headers, body, largoDeclarado) {
+function pedirCrudo(base, ruta, metodo, headers, body, largoDeclarado) {
   return new Promise((ok) => {
     let listo = false;
     const terminar = (r) => {
@@ -192,12 +200,16 @@ function pedirCrudo(url, metodo, headers, body, largoDeclarado) {
       listo = true;
     };
     const largo = largoDeclarado ?? body?.length ?? 0;
-    const pedido = pedidoHttp(url, { method: metodo, headers: { ...headers, 'content-length': largo } }, (res) => {
+    // Con las opciones sueltas (y no una URL) la ruta viaja tal cual: sin resolver `..` ni escapes.
+    const { hostname, port } = new URL(base);
+    const opciones = { host: hostname, port, path: ruta, method: metodo, headers: { ...headers, 'content-length': largo } };
+    const pedido = pedidoHttp(opciones, (res) => {
       const partes = [];
       const fin = () => {
         const cabeceras = new Headers();
         for (const [k, v] of Object.entries(res.headers)) for (const x of [v].flat()) cabeceras.append(k, String(x));
-        terminar({ estado: res.statusCode, cabeceras, texto: Buffer.concat(partes).toString('utf8') });
+        const bytes = Buffer.concat(partes);
+        terminar({ estado: res.statusCode, cabeceras, texto: bytes.toString('utf8'), bytes });
       };
       res.on('data', (c) => partes.push(c));
       res.on('end', fin);
@@ -234,7 +246,7 @@ async function pedir(api, { metodo = 'GET', ruta, cabeceras = {}, cuerpo, crudo 
     if (!Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) headers['content-type'] = 'application/json';
   }
   if (crudo) {
-    const r = await pedirCrudo(BASE[api] + ruta, metodo, headers, body, largoDeclarado);
+    const r = await pedirCrudo(BASE[api], ruta, metodo, headers, body, largoDeclarado);
     let json;
     try {
       json = r.texto ? JSON.parse(r.texto) : undefined;
@@ -251,8 +263,10 @@ async function pedir(api, { metodo = 'GET', ruta, cabeceras = {}, cuerpo, crudo 
     return { estado: 0, cabeceras: new Headers(), texto: `(sin respuesta: ${e.cause?.code ?? e.message})`, json: undefined };
   }
   let texto;
+  let bytes;
   try {
-    texto = await r.text();
+    bytes = Buffer.from(await r.arrayBuffer());
+    texto = bytes.toString('utf8');
   } catch (e) {
     return { estado: r.status, cabeceras: r.headers, texto: `(cuerpo cortado: ${e.cause?.code ?? e.message})`, json: undefined };
   }
@@ -262,7 +276,7 @@ async function pedir(api, { metodo = 'GET', ruta, cabeceras = {}, cuerpo, crudo 
   } catch {
     json = undefined;
   }
-  return { estado: r.status, cabeceras: r.headers, texto, json };
+  return { estado: r.status, cabeceras: r.headers, texto, bytes, json };
 }
 
 /** Token como los de las APIs; `cambios` permite falsearlo (otro secreto, vencido, otra audiencia...). */
@@ -332,6 +346,9 @@ const CUERPO_ILEGIBLE =
  * opciones.ajustar(cs, rs): normaliza valores que cambian entre pedidos; devuelve problemas
  * opciones.soloEstado: compara sólo el código HTTP (y muestra los cuerpos)
  * opciones.conocida: explicación de una diferencia conocida y aceptada
+ * opciones.cabecerasExtra: más cabeceras a comparar (además de CABECERAS)
+ * opciones.normalizar(texto): ajusta los cuerpos que no son JSON antes de compararlos
+ * opciones.cuerpoConocido: explicación de una diferencia conocida en el cuerpo (el resto se compara igual)
  */
 async function comparar(nombre, opciones) {
   const pedido = (api) => (typeof opciones.pedido === 'function' ? opciones.pedido(api) : opciones.pedido);
@@ -343,7 +360,7 @@ async function comparar(nombre, opciones) {
   if (opciones.esperado && cs.estado !== opciones.esperado) problemas.push(`C# respondió ${cs.estado}, se esperaba ${opciones.esperado}`);
 
   if (!opciones.soloEstado) {
-    for (const h of CABECERAS) {
+    for (const h of [...CABECERAS, ...(opciones.cabecerasExtra ?? [])]) {
       const [a, b] = [cs.cabeceras.get(h), rs.cabeceras.get(h)];
       if ((a ?? '') === (b ?? '')) continue;
       const texto = `cabecera ${h}: C#=${a ?? '(no)'} Rust=${b ?? '(no)'}`;
@@ -353,16 +370,25 @@ async function comparar(nombre, opciones) {
     let [a, b] = [structuredClone(cs.json), structuredClone(rs.json)];
     if (a && typeof a === 'object') delete a.traceId; // diagnóstico de ASP.NET, documentado
     if (opciones.ajustar && a && b) problemas.push(...opciones.ajustar(a, b));
+    const delCuerpo = [];
     if (a === undefined && b === undefined) {
-      if (cs.texto !== rs.texto) problemas.push(`cuerpo: C#=${JSON.stringify(cs.texto.slice(0, 120))} Rust=${JSON.stringify(rs.texto.slice(0, 120))}`);
+      const norma = opciones.normalizar ?? ((t) => t);
+      // byte a byte (un archivo binario no siempre es UTF-8 válido), salvo que haya que normalizar
+      const iguales = !opciones.normalizar && cs.bytes && rs.bytes ? cs.bytes.equals(rs.bytes) : norma(cs.texto) === norma(rs.texto);
+      if (!iguales) {
+        const largo = cs.bytes && rs.bytes ? ` (${cs.bytes.length} y ${rs.bytes.length} bytes)` : '';
+        delCuerpo.push(`cuerpo${largo}: C#=${JSON.stringify(cs.texto.slice(0, 120))} Rust=${JSON.stringify(rs.texto.slice(0, 120))}`);
+      }
     } else {
       const d = diferencias(a, b);
-      problemas.push(...d.slice(0, 12));
-      if (d.length > 12) problemas.push(`… y ${d.length - 12} diferencias más`);
+      delCuerpo.push(...d.slice(0, 12));
+      if (d.length > 12) delCuerpo.push(`… y ${d.length - 12} diferencias más`);
       if (!d.length && JSON.stringify(a) !== JSON.stringify(b)) {
-        problemas.push(`mismo contenido pero distinto orden de claves: C#=${JSON.stringify(a).slice(0, 400)} Rust=${JSON.stringify(b).slice(0, 400)}`);
+        delCuerpo.push(`mismo contenido pero distinto orden de claves: C#=${JSON.stringify(a).slice(0, 400)} Rust=${JSON.stringify(b).slice(0, 400)}`);
       }
     }
+    if (opciones.cuerpoConocido && delCuerpo.length) conocidas.push(`cuerpos distintos (conocida: ${opciones.cuerpoConocido})`);
+    else problemas.push(...delCuerpo);
   }
 
   const estado = problemas.length === 0 ? (conocidas.length ? 'conocida' : 'ok') : opciones.conocida ? 'conocida' : 'dif';
@@ -469,14 +495,16 @@ function limpiarDatos() {
        OR "EstudianteId" IN (SELECT "Id" FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%');
     DELETE FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%' OR "EscuelaId" IN (SELECT "Id" FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %');
     DELETE FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %';
-    DELETE FROM "Avatares" WHERE "Nombre" LIKE '${MARCA} %';`);
+    DELETE FROM "Avatares" WHERE "Nombre" LIKE '${MARCA} %';
+    DELETE FROM "Administradores" WHERE "Username" LIKE '${MARCA}_%';`);
   return sql(`
     SELECT (SELECT count(*) FROM "Escuelas" WHERE "Nombre" LIKE '${MARCA} %')
          + (SELECT count(*) FROM "Avatares" WHERE "Nombre" LIKE '${MARCA} %')
          + (SELECT count(*) FROM "Estudiantes" WHERE "Username" LIKE '${MARCA}_%')
          + (SELECT count(*) FROM "Tachos" WHERE "QrCodigo" LIKE '%${MARCA}')
          + (SELECT count(*) FROM "Grupos" WHERE "Nombre" LIKE '${MARCA}%')
-         + (SELECT count(*) FROM "Mensajes" WHERE "Texto" LIKE '%${MARCA}%');`);
+         + (SELECT count(*) FROM "Mensajes" WHERE "Texto" LIKE '%${MARCA}%')
+         + (SELECT count(*) FROM "Administradores" WHERE "Username" LIKE '${MARCA}_%');`);
 }
 
 // ---------- las pruebas ----------
@@ -613,6 +641,14 @@ async function pruebas(ids) {
   await comparar('OPTIONS /api/me/tema (CORS, origen permitido)', {
     pedido: { metodo: 'OPTIONS', ruta: '/api/me/tema', cabeceras: { origin: 'http://localhost:5173', 'access-control-request-method': 'PUT', 'access-control-request-headers': 'authorization,content-type' } },
   });
+  // Sin las dos cabeceras del preflight no es preflight: sigue al ruteo como cualquier pedido.
+  await comparar('OPTIONS /api/health sin Origin (no es preflight)', { pedido: { metodo: 'OPTIONS', ruta: '/api/health' }, esperado: 405, conocida: CON_HEAD });
+  await comparar('OPTIONS /api/health con Origin y sin Access-Control-Request-Method', {
+    pedido: { metodo: 'OPTIONS', ruta: '/api/health', cabeceras: { origin: 'http://localhost:5173' } },
+    esperado: 405,
+    conocida: CON_HEAD,
+  });
+  await comparar('OPTIONS /api/no-existe sin Origin', { pedido: { metodo: 'OPTIONS', ruta: '/api/no-existe' }, esperado: 404 });
   await comparar('GET /api/public/avatares (CORS, origen no permitido)', {
     pedido: { ruta: '/api/public/avatares', cabeceras: { origin: 'https://otro.example' } },
   });
@@ -1956,25 +1992,428 @@ async function etapa5(ids, alumnos) {
 
 // ---------- programa ----------
 
+// ---------- Etapa 6: sitio web, perfil de iOS, Swagger y datos iniciales ----------
+
+const WWWROOT = join(RAIZ, 'backend', 'ReSi.Api', 'wwwroot');
+const UPLOADS_SITIO = join(CARPETA, 'sitio-uploads');
+/** Contraseña del administrador inicial de prueba: al azar en cada corrida (no es un secreto real). */
+const CLAVE_ADMIN = `${MARCA}-${randomBytes(9).toString('base64url')}`;
+/** Cabeceras propias del sitio y de los archivos (se comparan además de CABECERAS). */
+const DEL_SITIO = [
+  'cache-control',
+  'etag',
+  'last-modified',
+  'accept-ranges',
+  'content-range',
+  'content-disposition',
+  'content-security-policy',
+  'cross-origin-opener-policy',
+  'permissions-policy',
+  'strict-transport-security',
+  'x-robots-tag',
+  'service-worker-allowed',
+  'location',
+  'vary',
+];
+/** Los archivos, además, con su largo (la navegación de C# va en partes, sin Content-Length). */
+const DE_ARCHIVO = [...DEL_SITIO, 'content-length'];
+const ORIGEN_EXTRA = 'https://panel.example';
+/** Diferencias aceptadas en la Etapa 6: Swagger. */
+const SWAGGER_UI =
+  'Swagger UI de otro paquete (utoipa-swagger-ui vs Swashbuckle): otro HTML y otros recursos, sin Cache-Control/ETag/Vary en esos archivos';
+const SWAGGER_DOC = 'documento OpenAPI de utoipa (3.1.0, con descripciones propias) vs Swashbuckle (3.0.4); las rutas y los métodos coinciden';
+const SWAGGER_YAML = 'Rust no publica el documento en YAML (/swagger/v1/swagger.yaml da 404)';
+const RUTA_EXACTA = 'ASP.NET acepta la ruta con barra final y sin distinguir mayúsculas; Rust sólo la exacta (los clientes usan la exacta)';
+const HEAD_CON_SITIO = `${CON_HEAD}; con el sitio, el HEAD de ASP.NET cae en la navegación (404) y el de Rust responde como el GET`;
+
+/** Arranca el segundo par de APIs: con el sitio, Swagger y un administrador inicial cada una. */
+function arrancarConSitio() {
+  // Dos orígenes de CORS (el primer par tiene uno): con más de uno, ASP.NET agrega `Vary: Origin`.
+  const comun = { ENABLE_SWAGGER: 'true', UPLOADS_PATH: UPLOADS_SITIO, ADMIN_PASSWORD: CLAVE_ADMIN, CORS_ORIGINS: `${ORIGEN_EXTRA}, http://localhost:5173` };
+  return [
+    arrancar('csharp-sitio', 'dotnet', [DLL_CS], PUERTO_SITIO_CS, { ...comun, ASPNETCORE_WEBROOT: WWWROOT, ADMIN_USERNAME: `${MARCA}_cs` }),
+    arrancar('rust-sitio', EXE_RS, [], PUERTO_SITIO_RS, { ...comun, WWWROOT_PATH: WWWROOT, ADMIN_USERNAME: `${MARCA}_rs` }),
+  ];
+}
+
+/** Los archivos de una carpeta (rutas relativas con `/`), en orden. */
+function archivosDe(carpeta, base = '') {
+  const salida = [];
+  const entradas = readdirSync(join(carpeta, base), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+  for (const e of entradas) {
+    const rel = base ? `${base}/${e.name}` : e.name;
+    if (e.isDirectory()) salida.push(...archivosDe(carpeta, rel));
+    else salida.push(rel);
+  }
+  return salida;
+}
+const comoUrl = (rel) => `/${rel.split('/').map(encodeURIComponent).join('/')}`;
+
+/** Fotos de prueba, iguales para las dos APIs (la misma carpeta y la misma fecha: mismos ETag y Last-Modified). */
+function prepararFotos() {
+  rmSync(UPLOADS_SITIO, { recursive: true, force: true });
+  const fecha = new Date('2026-03-01T12:34:56Z');
+  const escribir = (rel, contenido) => {
+    const p = join(UPLOADS_SITIO, ...rel.split('/'));
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, contenido);
+    utimesSync(p, fecha, fecha);
+  };
+  escribir(`entregas/${MARCA}.jpg`, jpeg(3000));
+  escribir(`entregas/${MARCA}.JPG`, jpeg(10));
+  escribir(`entregas/${MARCA}.webp`, Buffer.from('RIFF0000WEBPVP8 '));
+  escribir(`entregas/${MARCA}.txt`, 'texto de prueba');
+  escribir(`entregas/${MARCA}.xyz`, 'tipo desconocido');
+  escribir(`entregas/${MARCA}`, 'sin extensión');
+  escribir(`entregas/.${MARCA}.jpg`, jpeg(10));
+  escribir(`grupos/${MARCA}.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]));
+}
+
+async function etapa6() {
+  BASE.cs = `http://127.0.0.1:${PUERTO_SITIO_CS}`;
+  BASE.rs = `http://127.0.0.1:${PUERTO_SITIO_RS}`;
+  const origen = { origin: 'http://localhost:5173' };
+
+  console.log('\n— Etapa 6: archivos del sitio');
+  const todos = archivosDe(WWWROOT);
+  const elegidos = new Set(['index.html', 'robots.txt', 'descargas/ReSi.apk', 'well-known/assetlinks.json', 'app/index.html', 'app/sw.js']);
+  for (const ext of ['js', 'css', 'woff2', 'woff', 'ttf', 'png', 'webp', 'svg', 'glb', 'wasm', 'json', 'ico', 'webmanifest', 'txt', 'html']) {
+    for (const prefijo of ['', 'app/']) {
+      const f = todos.find((r) => r.startsWith(prefijo) && r.toLowerCase().endsWith(`.${ext}`));
+      if (f) elegidos.add(f);
+    }
+  }
+  const conCorchetes = todos.find((r) => r.includes('['));
+  if (conCorchetes) elegidos.add(conCorchetes);
+  for (const rel of elegidos) {
+    await comparar(`GET ${comoUrl(rel)}`, { pedido: { ruta: comoUrl(rel) }, esperado: 200, cabecerasExtra: DE_ARCHIVO });
+  }
+  if (conCorchetes) {
+    const crudo = `/${conCorchetes}`;
+    await comparar(`GET ${crudo} (corchetes sin escapar)`, { pedido: { ruta: crudo, crudo: true }, esperado: 200, cabecerasExtra: DE_ARCHIVO });
+  }
+  await comparar('HEAD /robots.txt', { pedido: { metodo: 'HEAD', ruta: '/robots.txt' }, esperado: 200, cabecerasExtra: DE_ARCHIVO });
+  await comparar('HEAD /descargas/ReSi.apk', { pedido: { metodo: 'HEAD', ruta: '/descargas/ReSi.apk' }, esperado: 200, cabecerasExtra: DE_ARCHIVO });
+  await comparar('GET /robots.txt con X-Forwarded-Proto: https (HSTS)', {
+    pedido: { ruta: '/robots.txt', cabeceras: { 'x-forwarded-proto': 'https' } },
+    esperado: 200,
+    cabecerasExtra: DE_ARCHIVO,
+  });
+  await comparar('GET /robots.txt con Origin (los archivos no pasan por CORS)', { pedido: { ruta: '/robots.txt', cabeceras: origen }, esperado: 200, cabecerasExtra: DE_ARCHIVO });
+
+  console.log('\n— Etapa 6: condiciones y rangos (robots.txt)');
+  const base = await pedir('cs', { ruta: '/robots.txt' });
+  const etag = base.cabeceras.get('etag');
+  const fecha = base.cabeceras.get('last-modified');
+  const antigua = 'Mon, 01 Jan 2001 00:00:00 GMT';
+  for (const [nombre, cabeceras, metodo = 'GET'] of [
+    ['If-None-Match igual', { 'if-none-match': etag }],
+    ['If-None-Match débil', { 'if-none-match': `W/${etag}` }],
+    ['If-None-Match en una lista', { 'if-none-match': `"otro", ${etag}` }],
+    ['If-None-Match distinto', { 'if-none-match': '"otro"' }],
+    ['If-None-Match: *', { 'if-none-match': '*' }],
+    ['If-Modified-Since igual', { 'if-modified-since': fecha }],
+    ['If-Modified-Since antigua', { 'if-modified-since': antigua }],
+    ['If-Modified-Since inválida', { 'if-modified-since': 'ayer' }],
+    ['If-Match igual', { 'if-match': etag }],
+    ['If-Match distinto', { 'if-match': '"otro"' }],
+    ['If-Match débil', { 'if-match': `W/${etag}` }],
+    ['If-Unmodified-Since antigua', { 'if-unmodified-since': antigua }],
+    ['If-Unmodified-Since igual', { 'if-unmodified-since': fecha }],
+    ['If-None-Match distinto e If-Modified-Since igual', { 'if-none-match': '"otro"', 'if-modified-since': fecha }],
+    ['Range bytes=0-9', { range: 'bytes=0-9' }],
+    ['Range bytes=-5', { range: 'bytes=-5' }],
+    ['Range bytes=5-', { range: 'bytes=5-' }],
+    ['Range bytes=0-99999', { range: 'bytes=0-99999' }],
+    ['Range fuera del archivo', { range: 'bytes=99999-' }],
+    ['Range con otra unidad', { range: 'items=0-3' }],
+    ['Range con dos tramos', { range: 'bytes=0-1,3-4' }],
+    ['Range inválido', { range: 'bytes=abc' }],
+    ['Range con If-Range igual', { range: 'bytes=0-3', 'if-range': etag }],
+    ['Range con If-Range distinto', { range: 'bytes=0-3', 'if-range': '"otro"' }],
+    ['Range con If-Range de fecha', { range: 'bytes=0-3', 'if-range': fecha }],
+    ['Range e If-None-Match igual', { range: 'bytes=0-3', 'if-none-match': etag }],
+    ['HEAD con Range', { range: 'bytes=0-3' }, 'HEAD'],
+    ['HEAD con If-None-Match igual', { 'if-none-match': etag }, 'HEAD'],
+  ]) {
+    await comparar(`${metodo} /robots.txt ${nombre}`, { pedido: { metodo, ruta: '/robots.txt', cabeceras }, cabecerasExtra: DE_ARCHIVO });
+  }
+  await comparar('GET /descargas/ReSi.apk Range bytes=100-199', {
+    pedido: { ruta: '/descargas/ReSi.apk', cabeceras: { range: 'bytes=100-199' } },
+    esperado: 206,
+    cabecerasExtra: DE_ARCHIVO,
+  });
+
+  console.log('\n— Etapa 6: lo que no se sirve como archivo');
+  for (const [metodo, ruta, crudo = false] of [
+    ['GET', '/no-existe.js'],
+    ['GET', '/app/no-existe.png'],
+    ['POST', '/robots.txt'],
+    ['PUT', '/app/sw.js'],
+    ['GET', '/robots.txt/'],
+    ['GET', '/ROBOTS.TXT'],
+    ['GET', '/%72obots.txt'],
+    ['GET', '/app/../robots.txt', true],
+    ['GET', '/app/%2e%2e/robots.txt', true],
+    ['GET', '/app/./sw.js', true],
+    ['GET', '/app%2Fsw.js', true],
+    ['GET', '/../robots.txt', true],
+    ['GET', '/descargas/'],
+    ['GET', '/assets'],
+    ['GET', '/well-known'],
+    ['GET', '/.oculto'],
+    ['GET', '/x.'],
+    ['GET', '/robots.txt%00', true],
+  ]) {
+    await comparar(`${metodo} ${ruta}`, { pedido: { metodo, ruta, crudo }, cabecerasExtra: DEL_SITIO });
+  }
+
+  console.log('\n— Etapa 6: navegación (las páginas del sitio y de la app)');
+  for (const [ruta, cabeceras = {}] of [
+    ['/'],
+    ['/app'],
+    ['/app/'],
+    ['/app/escanear'],
+    ['/app/grupos/3'],
+    ['/APP/escanear'],
+    ['/application'],
+    ['/admin'],
+    ['/admin/estudiantes'],
+    ['/administrar'],
+    ['/ADMIN'],
+    ['/index'],
+    ['/con.punto/pagina'],
+    ['/swagger-no'],
+    ['/apis'],
+    ['/', { 'x-forwarded-proto': 'https' }],
+    ['/app/escanear', { 'x-forwarded-proto': 'https' }],
+    ['/', origen],
+  ]) {
+    const extra = Object.keys(cabeceras).length ? ` (${Object.entries(cabeceras).map(([k, v]) => `${k}: ${v}`).join(', ')})` : '';
+    await comparar(`GET ${ruta}${extra}`, { pedido: { ruta, cabeceras }, esperado: 200, cabecerasExtra: DEL_SITIO });
+  }
+  await comparar('HEAD /', { pedido: { metodo: 'HEAD', ruta: '/' }, esperado: 200, cabecerasExtra: DEL_SITIO });
+  await comparar('HEAD /app/escanear', { pedido: { metodo: 'HEAD', ruta: '/app/escanear' }, esperado: 200, cabecerasExtra: DEL_SITIO });
+  for (const [metodo, ruta] of [
+    ['POST', '/'],
+    ['PUT', '/app/escanear'],
+    ['DELETE', '/admin'],
+    ['GET', '/api'],
+    ['GET', '/API/no-existe'],
+    ['GET', '/api/no-existe'],
+    ['GET', '/uploads'],
+    ['GET', '/uploads/entregas'],
+  ]) {
+    await comparar(`${metodo} ${ruta}`, { pedido: { metodo, ruta }, esperado: 404, cabecerasExtra: DEL_SITIO });
+  }
+  await comparar('OPTIONS / (preflight)', {
+    pedido: { metodo: 'OPTIONS', ruta: '/', cabeceras: { ...origen, 'access-control-request-method': 'GET' } },
+    esperado: 204,
+    cabecerasExtra: DEL_SITIO,
+  });
+
+  console.log('\n— Etapa 6: con el sitio, el ruteo ya no responde 405 ni 415');
+  const json = { 'content-type': 'application/json' };
+  for (const [metodo, ruta, cabeceras = {}, cuerpo] of [
+    ['POST', '/api/health'],
+    ['OPTIONS', '/api/health'],
+    ['OPTIONS', '/api/health', origen],
+    ['DELETE', '/api/me'],
+    ['POST', '/api/entregas', json, '{}'],
+    ['GET', '/api/entregas/abc'],
+    ['PATCH', '/api/admin/escuelas'],
+    ['POST', '/instalar/ReSi.mobileconfig'],
+    ['HEAD', '/instalar/ReSi.mobileconfig'],
+    ['POST', '/.well-known/assetlinks.json'],
+    ['HEAD', '/.well-known/assetlinks.json'],
+  ]) {
+    await comparar(`${metodo} ${ruta}${cabeceras.origin ? ' (con Origin)' : ''}`, { pedido: { metodo, ruta, cabeceras, cuerpo }, esperado: 404, cabecerasExtra: DEL_SITIO });
+  }
+  await comparar('HEAD /api/health', { pedido: { metodo: 'HEAD', ruta: '/api/health' }, esperado: 404, cabecerasExtra: DEL_SITIO, conocida: HEAD_CON_SITIO });
+  const ajustarSalud = (a, b) => {
+    const problemas = [a, b].filter((x) => !FORMATO_UTC.test(x.hora)).map((x) => `hora con otro formato: ${x.hora}`);
+    const segundos = Math.abs(new Date(a.hora) - new Date(b.hora)) / 1000;
+    if (!(segundos < 10)) problemas.push(`hora difiere ${segundos} s`);
+    a.hora = b.hora = '(hora)';
+    return problemas;
+  };
+  await comparar('GET /api/health (con el sitio)', { pedido: { ruta: '/api/health' }, esperado: 200, cabecerasExtra: DEL_SITIO, ajustar: ajustarSalud });
+
+  await comparar('GET /api/health con un origen permitido (Vary: Origin)', {
+    pedido: { ruta: '/api/health', cabeceras: { origin: ORIGEN_EXTRA } },
+    esperado: 200,
+    cabecerasExtra: DEL_SITIO,
+    ajustar: ajustarSalud,
+  });
+  await comparar('GET /api/health con un origen no permitido', { pedido: { ruta: '/api/health', cabeceras: { origin: 'https://otro.example' } }, esperado: 200, cabecerasExtra: DEL_SITIO, ajustar: ajustarSalud });
+  await comparar('OPTIONS /api/health (preflight, con dos orígenes)', {
+    pedido: { metodo: 'OPTIONS', ruta: '/api/health', cabeceras: { origin: ORIGEN_EXTRA, 'access-control-request-method': 'GET' } },
+    esperado: 204,
+    cabecerasExtra: DEL_SITIO,
+  });
+
+  console.log('\n— Etapa 6: verificación de Android (assetlinks.json)');
+  await comparar('GET /.well-known/assetlinks.json', { pedido: { ruta: '/.well-known/assetlinks.json' }, esperado: 200, cabecerasExtra: DEL_SITIO });
+  await comparar('GET /.well-known/assetlinks.json (con Origin)', { pedido: { ruta: '/.well-known/assetlinks.json', cabeceras: origen }, esperado: 200, cabecerasExtra: DEL_SITIO });
+  await comparar('GET /.WELL-KNOWN/ASSETLINKS.JSON', { pedido: { ruta: '/.WELL-KNOWN/ASSETLINKS.JSON' }, cabecerasExtra: DEL_SITIO, conocida: RUTA_EXACTA });
+  await comparar('GET /.well-known/assetlinks.json/', { pedido: { ruta: '/.well-known/assetlinks.json/' }, cabecerasExtra: DEL_SITIO, conocida: RUTA_EXACTA });
+
+  console.log('\n— Etapa 6: perfil de iOS');
+  // El perfil de C# sale con los finales de línea del .cs compilado: CRLF en una copia de Windows (git con
+  // autocrlf), LF en el repositorio y en Render. Rust usa LF siempre: se compara sin los CR.
+  const sinCr = (t) => t.replace(/\r\n/g, '\n');
+  for (const [nombre, cabeceras] of [
+    ['https, detrás del proxy', { host: 'appre-si.onrender.com', 'x-forwarded-proto': 'https' }],
+    ['http, sin proxy', { host: 'localhost:5173' }],
+    ['X-Forwarded-Proto con dos valores', { host: 'appre-si.onrender.com', 'x-forwarded-proto': 'https, http' }],
+    ['X-Forwarded-Proto inválido', { host: 'appre-si.onrender.com', 'x-forwarded-proto': 'ht tp' }],
+    ['host con caracteres que se escapan en XML', { host: "a&b'c.example", 'x-forwarded-proto': 'https' }],
+    ['con Origin', { host: 'appre-si.onrender.com', ...origen }],
+  ]) {
+    await comparar(`GET /instalar/ReSi.mobileconfig (${nombre})`, {
+      pedido: { ruta: '/instalar/ReSi.mobileconfig', crudo: true, cabeceras },
+      cabecerasExtra: DEL_SITIO,
+      normalizar: sinCr,
+    });
+  }
+  await comparar('GET /instalar/resi.mobileconfig (minúsculas)', { pedido: { ruta: '/instalar/resi.mobileconfig' }, cabecerasExtra: DEL_SITIO, conocida: RUTA_EXACTA, normalizar: sinCr });
+
+  console.log('\n— Etapa 6: fotos subidas (/uploads)');
+  for (const [metodo, ruta, cabeceras = {}, crudo = false] of [
+    ['GET', `/uploads/entregas/${MARCA}.jpg`],
+    ['HEAD', `/uploads/entregas/${MARCA}.jpg`],
+    ['GET', `/uploads/entregas/${MARCA}.JPG`],
+    ['GET', `/uploads/entregas/${MARCA}.webp`],
+    ['GET', `/uploads/entregas/${MARCA}.txt`],
+    ['GET', `/uploads/grupos/${MARCA}.png`],
+    ['GET', `/UPLOADS/grupos/${MARCA}.png`],
+    ['GET', `/uploads/entregas/${MARCA}.jpg`, origen],
+    ['GET', `/uploads/entregas/${MARCA}.jpg`, { range: 'bytes=0-3' }],
+    ['GET', `/uploads/entregas/${MARCA}.jpg`, { 'if-modified-since': 'Sun, 01 Mar 2026 12:34:56 GMT' }],
+    ['GET', `/uploads/entregas/${MARCA}.xyz`],
+    ['GET', `/uploads/entregas/${MARCA}`],
+    ['GET', `/uploads/entregas/.${MARCA}.jpg`],
+    ['GET', `/uploads/entregas/no-existe.jpg`],
+    ['GET', `/uploads/entregas/${MARCA}.jpg/`],
+    ['POST', `/uploads/entregas/${MARCA}.jpg`],
+    ['GET', `/uploads/entregas/../grupos/${MARCA}.png`, {}, true],
+    ['GET', `/uploads/../robots.txt`, {}, true],
+  ]) {
+    const extra = Object.keys(cabeceras).length ? ` (${Object.keys(cabeceras).join(', ')})` : '';
+    await comparar(`${metodo} ${ruta}${extra}`, { pedido: { metodo, ruta, cabeceras, crudo }, cabecerasExtra: DE_ARCHIVO });
+  }
+
+  console.log('\n— Etapa 6: Swagger');
+  await comparar('GET /swagger', { pedido: { ruta: '/swagger' }, esperado: 301, cabecerasExtra: DEL_SITIO });
+  await comparar('GET /swagger/', { pedido: { ruta: '/swagger/' }, esperado: 301, cabecerasExtra: DEL_SITIO });
+  await comparar('GET /swagger/index.html', { pedido: { ruta: '/swagger/index.html' }, esperado: 200, cabecerasExtra: DEL_SITIO, conocida: SWAGGER_UI });
+  const { cs: docCs, rs: docRs } = await comparar('GET /swagger/v1/swagger.json', { pedido: { ruta: '/swagger/v1/swagger.json' }, esperado: 200, cabecerasExtra: DEL_SITIO, conocida: SWAGGER_DOC });
+  const operaciones = (doc) =>
+    new Set(
+      Object.entries(doc?.paths ?? {}).flatMap(([ruta, ops]) =>
+        Object.keys(ops)
+          .filter((m) => ['get', 'post', 'put', 'delete', 'patch'].includes(m))
+          .map((m) => `${m.toUpperCase()} ${ruta}`),
+      ),
+    );
+  const [opsCs, opsRs] = [operaciones(docCs.json), operaciones(docRs.json)];
+  const soloCs = [...opsCs].filter((o) => !opsRs.has(o));
+  const soloRs = [...opsRs].filter((o) => !opsCs.has(o));
+  verificar(
+    `swagger.json: las mismas rutas y métodos (${opsCs.size} en C#, ${opsRs.size} en Rust)`,
+    opsCs.size > 0 && !soloCs.length && !soloRs.length,
+    `sólo en C#: ${soloCs.join(', ') || '-'} | sólo en Rust: ${soloRs.join(', ') || '-'}`,
+  );
+  await comparar('HEAD /swagger/v1/swagger.json', { pedido: { metodo: 'HEAD', ruta: '/swagger/v1/swagger.json' }, esperado: 200, cabecerasExtra: DE_ARCHIVO, conocida: SWAGGER_DOC });
+  await comparar('POST /swagger/v1/swagger.json', { pedido: { metodo: 'POST', ruta: '/swagger/v1/swagger.json' }, esperado: 404, cabecerasExtra: DEL_SITIO });
+  await comparar('GET /swagger/v2/swagger.json', { pedido: { ruta: '/swagger/v2/swagger.json' }, esperado: 404, cabecerasExtra: DEL_SITIO });
+  await comparar('GET /swagger/v1/swagger.yaml', { pedido: { ruta: '/swagger/v1/swagger.yaml' }, cabecerasExtra: DEL_SITIO, conocida: SWAGGER_YAML });
+  for (const archivo of ['swagger-ui.css', 'swagger-ui-bundle.js', 'swagger-ui-standalone-preset.js', 'favicon-32x32.png', 'no-existe.js']) {
+    await comparar(`GET /swagger/${archivo}`, { pedido: { ruta: `/swagger/${archivo}` }, cabecerasExtra: DEL_SITIO, conocida: archivo === 'no-existe.js' ? undefined : SWAGGER_UI });
+  }
+
+  console.log('\n— Etapa 6: datos iniciales');
+  const admins = sql(`SELECT "Username" || '|' || "Nombre" || '|' || left("PasswordHash", 7) FROM "Administradores" WHERE "Username" LIKE '${MARCA}%' ORDER BY "Username";`);
+  verificar(
+    'cada API creó su administrador inicial, con el mismo formato de hash ($2a$, costo 11)',
+    admins.split(/\r?\n/).join(' / ') === `${MARCA}_cs|Administrador|$2a$11$ / ${MARCA}_rs|Administrador|$2a$11$`,
+    admins.split(/\r?\n/).join(' / '),
+  );
+  const ajustarAdmin = (a, b) => {
+    const problemas = [];
+    if (a.usuario?.username !== `${MARCA}_rs`) problemas.push(`C# devolvió el usuario ${a.usuario?.username}`);
+    if (b.usuario?.username !== `${MARCA}_cs`) problemas.push(`Rust devolvió el usuario ${b.usuario?.username}`);
+    for (const x of [a, b]) if (x.usuario) Object.assign(x.usuario, { id: '(id)', username: '(el de la otra API)' });
+    return problemas;
+  };
+  const loginCruzado = (clave) => (api) => ({
+    metodo: 'POST',
+    ruta: '/api/auth/admin/login',
+    cuerpo: { username: `${MARCA}_${api === 'cs' ? 'rs' : 'cs'}`, password: clave },
+  });
+  const { cs: entroCs, rs: entroRs } = await comparar('POST /api/auth/admin/login con el administrador que creó la otra API', {
+    pedido: loginCruzado(CLAVE_ADMIN),
+    esperado: 200,
+    ajustar: ajustarAdmin,
+  });
+  const cookie = (r) => (r.cabeceras.get('set-cookie') ?? '(no)').replace(/^([^=]+)=[^;]*/, '$1=(token)').replace(/expires=[^;]*/i, 'expires=(fecha)');
+  verificar('la cookie de la sesión del panel, con los mismos atributos', cookie(entroCs) === cookie(entroRs), `C#=${cookie(entroCs)} Rust=${cookie(entroRs)}`);
+  await comparar('POST /api/auth/admin/login con otra contraseña', { pedido: loginCruzado('otra-clave'), esperado: 401 });
+
+  console.log('\n— Etapa 6: límites con el sitio');
+  // Una IP propia (X-Forwarded-For): la cuota general de esta prueba empieza en cero en las dos APIs.
+  const ip = { 'x-forwarded-for': '203.0.113.60' };
+  const cuenta = async (api, pedido, veces) => {
+    const codigos = {};
+    for (let i = 0; i < veces; i++) {
+      const r = await pedir(api, pedido(i));
+      codigos[r.estado] = (codigos[r.estado] ?? 0) + 1;
+    }
+    return JSON.stringify(codigos);
+  };
+  const navegar = () => ({ ruta: '/app/escanear', cabeceras: ip });
+  const [navCs, navRs] = [await cuenta('cs', navegar, 125), await cuenta('rs', navegar, 125)];
+  verificar('125 pedidos de navegación: sin límite', navCs === '{"200":125}' && navRs === navCs, `C#=${navCs} Rust=${navRs}`);
+  const archivo = (i) => ({ ruta: `/no-existe-${i}.js`, cabeceras: ip });
+  const [arCs, arRs] = [await cuenta('cs', archivo, 121), await cuenta('rs', archivo, 121)];
+  verificar('121 pedidos a archivos que no existen: cuentan para el límite general', arCs === '{"404":120,"429":1}' && arRs === arCs, `C#=${arCs} Rust=${arRs}`);
+  await comparar('GET /api/health con la cuota general agotada', { pedido: { ruta: '/api/health', cabeceras: ip }, esperado: 429, cabecerasExtra: DEL_SITIO });
+  await comparar('GET /app/escanear con la cuota general agotada', { pedido: navegar(), esperado: 200, cabecerasExtra: DEL_SITIO });
+}
+
 async function main() {
-  console.log(`Comparación C# (:${PUERTO_CS}) vs Rust (:${PUERTO_RS}) sobre ${BD.base}@${BD.host}  marca=${MARCA}`);
-  for (const puerto of [PUERTO_CS, PUERTO_RS]) {
+  const soloSitio = env.COMPARAR_SOLO === '6';
+  console.log(
+    `Comparación C# (:${PUERTO_CS}, con el sitio :${PUERTO_SITIO_CS}) vs Rust (:${PUERTO_RS}, con el sitio :${PUERTO_SITIO_RS}) sobre ${BD.base}@${BD.host}  marca=${MARCA}`,
+  );
+  if (!existsSync(join(WWWROOT, 'index.html'))) falla(`Falta el sitio web en ${WWWROOT}`);
+  for (const puerto of [...(soloSitio ? [] : [PUERTO_CS, PUERTO_RS]), PUERTO_SITIO_CS, PUERTO_SITIO_RS]) {
     if (!(await puertoLibre(puerto))) falla(`El puerto ${puerto} ya está en uso: apagá esa API antes de comparar.`);
   }
   const sqlDeEf = env.COMPARAR_SQL ? { 'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command': 'Information' } : {};
-  const cs = arrancar('csharp', 'dotnet', [DLL_CS], PUERTO_CS, sqlDeEf);
-  const rs = arrancar('rust', EXE_RS, [], PUERTO_RS);
+  const apis = soloSitio
+    ? []
+    : [
+        [arrancar('csharp', 'dotnet', [DLL_CS], PUERTO_CS, sqlDeEf), PUERTO_CS],
+        [arrancar('rust', EXE_RS, [], PUERTO_RS), PUERTO_RS],
+      ];
+  prepararFotos();
+  const [csSitio, rsSitio] = arrancarConSitio();
+  apis.push([csSitio, PUERTO_SITIO_CS], [rsSitio, PUERTO_SITIO_RS]);
   let ids;
   let restos = '?';
   try {
-    await Promise.all([esperarSalud(cs, PUERTO_CS), esperarSalud(rs, PUERTO_RS)]);
-    console.log('Las dos APIs están arriba.');
-    ids = crearDatos();
-    const dash = await pruebas(ids);
-    if (dash?.json) {
-      const r = dash.json.recreo;
-      console.log(`\n(dashboard de C#: recreo activo=${r.activo}, recreosHoy=${r.recreosHoy}, semana=${JSON.stringify(dash.json.semanaActual)}, pendientes=${dash.json.pendientesDeCanje})`);
+    await Promise.all(apis.map(([p, puerto]) => esperarSalud(p, puerto)));
+    console.log(`Las ${apis.length} APIs están arriba.`);
+    if (!soloSitio) {
+      ids = crearDatos();
+      const dash = await pruebas(ids);
+      if (dash?.json) {
+        const r = dash.json.recreo;
+        console.log(`\n(dashboard de C#: recreo activo=${r.activo}, recreosHoy=${r.recreosHoy}, semana=${JSON.stringify(dash.json.semanaActual)}, pendientes=${dash.json.pendientesDeCanje})`);
+      }
     }
+    await etapa6();
   } finally {
     try {
       restos = limpiarDatos();

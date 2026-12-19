@@ -1,13 +1,35 @@
-//! Documentación OpenAPI (en la misma dirección que usaba Swashbuckle: /swagger/v1/swagger.json).
+//! Documentación OpenAPI (en la misma dirección que usaba Swashbuckle: /swagger/v1/swagger.json; la sirve
+//! `handlers::swagger`). Como en C#, declara el token JWT ("Bearer") para todas las rutas, así el botón
+//! "Authorize" de Swagger UI sirve para probar las rutas con sesión.
 
-use axum::Json;
-use utoipa::OpenApi;
+use utoipa::openapi::OpenApi as DocumentoOpenApi;
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme};
+use utoipa::{Modify, OpenApi};
+
+/// El esquema "Bearer" de `AddSecurityDefinition` y su `AddSecurityRequirement` global.
+struct TokenJwt;
+
+impl Modify for TokenJwt {
+    fn modify(&self, doc: &mut DocumentoOpenApi) {
+        let esquema = HttpBuilder::new()
+            .scheme(HttpAuthScheme::Bearer)
+            .bearer_format("JWT")
+            .description(Some("Pegá el token JWT obtenido en /api/auth/login"))
+            .build();
+        doc.components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme("Bearer", SecurityScheme::Http(esquema));
+        doc.security = Some(vec![SecurityRequirement::new::<_, _, &str>("Bearer", [])]);
+    }
+}
 
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Re Sí API", version = "v1"),
+    modifiers(&TokenJwt),
     paths(
         crate::handlers::salud::health,
+        crate::handlers::instalar::perfil_ios,
         crate::handlers::auth::registrar,
         crate::handlers::auth::login,
         crate::handlers::auth::login_admin,
@@ -134,7 +156,3 @@ use utoipa::OpenApi;
     ))
 )]
 pub struct DocApi;
-
-pub async fn documento() -> Json<utoipa::openapi::OpenApi> {
-    Json(DocApi::openapi())
-}

@@ -13,6 +13,7 @@ pub mod push;
 pub mod racha;
 pub mod recreos;
 pub mod salud;
+pub mod semillas;
 pub mod sesion_admin;
 pub mod tokens;
 pub mod vision;

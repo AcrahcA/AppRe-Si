@@ -1,7 +1,7 @@
 //! Consultas SQL de usuarios. Todas son parametrizadas ($1, $2…): nunca se arma SQL con texto del pedido.
 
 use chrono::NaiveDate;
-use sqlx::{FromRow, PgConnection, PgPool};
+use sqlx::{FromRow, PgConnection, PgExecutor, PgPool};
 
 use crate::models::panel::EstudianteDelPanel;
 use crate::models::{Administrador, Estudiante};
@@ -271,6 +271,38 @@ pub async fn administrador_por_username(
     )
     .bind(username)
     .fetch_optional(pool)
+    .await
+}
+
+/// ¿Existe el administrador? (el inicial sólo se crea si no existe).
+pub async fn administrador_existe<'e>(
+    ejecutor: impl PgExecutor<'e>,
+    username: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM "Administradores" AS a WHERE a."Username" = $1)"#,
+    )
+    .bind(username)
+    .fetch_one(ejecutor)
+    .await
+}
+
+/// Crea un administrador y devuelve su id.
+pub async fn crear_administrador<'e>(
+    ejecutor: impl PgExecutor<'e>,
+    username: &str,
+    nombre: &str,
+    hash: &str,
+) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"INSERT INTO "Administradores" ("Nombre", "PasswordHash", "Username")
+           VALUES ($1, $2, $3)
+           RETURNING "Id""#,
+    )
+    .bind(nombre)
+    .bind(hash)
+    .bind(username)
+    .fetch_one(ejecutor)
     .await
 }
 
