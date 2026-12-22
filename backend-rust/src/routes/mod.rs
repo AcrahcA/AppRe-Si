@@ -81,6 +81,16 @@ pub fn crear_router(mut estado: EstadoApp) -> Router {
     )
     .route_layer(from_fn_with_state(estado.clone(), ruta::solo_formulario));
 
+    // La vista previa de la cámara: cuadros chicos, con su propio límite (la IA se consulta en cada uno).
+    let previsualizar = de_alumno(
+        post(handlers::entregas::previsualizar)
+            .route_layer(DefaultBodyLimit::max(
+                handlers::entregas::LIMITE_PEDIDO_PREVIA,
+            ))
+            .route_layer(from_fn_with_state(estado.clone(), limite::previa)),
+    )
+    .route_layer(from_fn_with_state(estado.clone(), ruta::solo_formulario));
+
     // Los `{x:int}` de las rutas: 404 antes de pedir la sesión, pero después del 405 (y del 415).
     let enteros = |metodos: MethodRouter<EstadoApp>| {
         metodos.route_layer(from_fn_with_state(estado.clone(), ruta::parametros_enteros))
@@ -105,6 +115,7 @@ pub fn crear_router(mut estado: EstadoApp) -> Router {
             "/api/entregas",
             de_alumno(get(handlers::entregas::historial)).merge(subir_foto),
         )
+        .route("/api/entregas/previsualizar", previsualizar)
         .route(
             "/api/entregas/{id}",
             enteros(de_alumno(get(handlers::entregas::obtener))),

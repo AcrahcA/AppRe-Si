@@ -9,6 +9,7 @@ import type {
   AvatarColeccion,
   Dashboard,
   Entrega,
+  Previa,
   EscuelaPublica,
   Estudiante,
   EstadoRecreo,
@@ -52,6 +53,8 @@ export const recreosApi = {
 export const entregasApi = {
   historial: () => api<Entrega[]>('/entregas'),
   crear: (uriFoto: string) => subirArchivo<Entrega>('/entregas', 'foto', uriFoto),
+  /** Mira un cuadro de la cámara sin crear ninguna entrega (la API de producción vieja responde 404). */
+  previsualizar: (uriFoto: string) => subirArchivo<Previa>('/entregas/previsualizar', 'foto', uriFoto),
   canjear: (id: number | string, metodo: MetodoValidacion, codigo: string) =>
     api<ResultadoCanje>(`/entregas/${id}/canje`, { method: 'POST', body: { metodo, codigo } }),
 };

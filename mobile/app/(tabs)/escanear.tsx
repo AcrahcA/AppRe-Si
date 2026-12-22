@@ -3,19 +3,40 @@ import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-na
 import { router, useIsFocused } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import {
-  Camera, CameraOff, CircleCheck, CircleX, Clock, House, Nfc, RefreshCw, Sparkles,
+  Camera, CameraOff, CircleCheck, CircleX, Clock, House, Nfc, RefreshCw, Search, Sparkles, Sun, ZoomIn, ZoomOut,
 } from 'lucide-react-native';
 import { ApiError } from '../../src/api/client';
 import { entregasApi, recreosApi } from '../../src/api/servicios';
 import { prepararFotoParaIA } from '../../src/lib/foto';
-import type { Entrega, EstadoRecreo } from '../../src/api/types';
+import type { Entrega, EstadoPrevia, EstadoRecreo } from '../../src/api/types';
+import { usePrevisualizacion } from '../../src/hooks/usePrevisualizacion';
 import Encabezado from '../../src/components/Encabezado';
 import LoboMarino from '../../src/components/LoboMarino';
 import MarcoCamara from '../../src/components/MarcoCamara';
+import RecuadroDeteccion from '../../src/components/RecuadroDeteccion';
 import { Aparecer, Boton, Insignia, Presionable, Tarjeta, Texto } from '../../src/components/ui';
 import { crearEstilos, espacio, sombras, useColores } from '../../src/theme';
 
 type Paso = 'verificando' | 'cerrado' | 'permiso' | 'camara' | 'error' | 'analizando' | 'resultado';
+
+/** Colores e ícono del aviso de la vista previa según lo que ve la cámara. */
+function avisoDe(estado: EstadoPrevia | undefined, c: ReturnType<typeof useColores>) {
+  switch (estado) {
+    case 'listo':
+      return { icono: CircleCheck, borde: c.primarioClaro, texto: c.primarioOscuro, fondo: c.primarioSuave };
+    case 'acercar':
+      return { icono: ZoomIn, borde: c.secundario, texto: c.secundario, fondo: c.secundarioSuave };
+    case 'alejar':
+      return { icono: ZoomOut, borde: c.secundario, texto: c.secundario, fondo: c.secundarioSuave };
+    case 'pocoClaro':
+      return { icono: Sun, borde: c.secundario, texto: c.secundario, fondo: c.secundarioSuave };
+    case 'noReciclable':
+    case 'sinResiduo':
+      return { icono: CircleX, borde: c.peligro, texto: c.peligro, fondo: c.peligroSuave };
+    default:
+      return { icono: Search, borde: c.primarioClaro, texto: c.secundario, fondo: c.secundarioSuave };
+  }
+}
 
 function IconoEstado({ icono: Icono, color, fondo }: { icono: typeof Camera; color: string; fondo: string }) {
   const styles = useStyles();
@@ -42,13 +63,19 @@ export default function Escanear() {
   const [foto, setFoto] = useState<string | null>(null);
   const [entrega, setEntrega] = useState<Entrega | null>(null);
   const [lista, setLista] = useState(false);
+  const [capturando, setCapturando] = useState(false);
   const camara = useRef<CameraView>(null);
+  // Detección en vivo: recuadro sobre el residuo y avisos (acercar, alejar, más luz…) mientras apunta
+  const { previa, agotada, detener, seguir } = usePrevisualizacion(
+    camara, paso === 'camara' && enFoco && lista && !capturando,
+  );
 
   const iniciar = useCallback(async () => {
     setPaso('verificando');
     setFoto(null);
     setEntrega(null);
     setLista(false);
+    setCapturando(false);
     try {
       const r = await recreosApi.estado();
       setRecreo(r);
@@ -69,8 +96,10 @@ export default function Escanear() {
   }, [enFoco]);
 
   const capturar = async () => {
-    if (!camara.current || !lista) return;
+    if (!camara.current || !lista || capturando) return;
+    setCapturando(true);
     try {
+      await detener(); // que no haya un cuadro de la vista previa en curso
       // Foto con buena calidad (la IA necesita nitidez) y procesada por la cámara para que la orientación sea correcta
       const f = await camara.current.takePictureAsync({ quality: 0.85, skipProcessing: false, shutterSound: false });
       if (!f?.uri) throw new Error('No se pudo tomar la foto');
@@ -171,6 +200,7 @@ export default function Escanear() {
                   setPaso('error');
                 }}
               />
+              <RecuadroDeteccion caja={previa?.caja ?? null} color={avisoDe(previa?.estado, colores).borde} />
             </MarcoCamara>
             <Insignia
               texto={`${recreo?.recreoActual?.nombre ?? 'Recreo'} · quedan ${recreo?.minutosRestantes ?? '?'} min`}
@@ -178,11 +208,29 @@ export default function Escanear() {
               color={colores.primarioOscuro}
               fondo={colores.primarioSuave}
             />
-            <Texto variante="cuerpo" centrado>Encuadrá el residuo seco (botella, lata, cartón…)</Texto>
-            <Texto variante="mini" color={colores.textoSuave} centrado>
-              Consejo: buena luz, el residuo solo y ocupando casi todo el marco.
-            </Texto>
-            <Presionable onPress={capturar} disabled={!lista} escala={0.9} style={styles.disparador}
+            {previa ? (
+              <View accessible accessibilityLiveRegion="polite" style={{ alignSelf: 'stretch', alignItems: 'center' }}>
+                {(() => {
+                  const a = avisoDe(previa.estado, colores);
+                  return <Insignia texto={previa.mensaje} icono={a.icono} color={a.texto} fondo={a.fondo} />;
+                })()}
+                {previa.material && previa.estado !== 'noReciclable' && (
+                  <Texto variante="mini" color={colores.textoSuave} centrado>Parece: {previa.material}</Texto>
+                )}
+              </View>
+            ) : (
+              <>
+                <Texto variante="cuerpo" centrado>Encuadrá el residuo seco (botella, lata, cartón…)</Texto>
+                <Texto variante="mini" color={colores.textoSuave} centrado>
+                  Consejo: buena luz, el residuo solo y ocupando casi todo el marco.
+                </Texto>
+              </>
+            )}
+            {agotada && (
+              <Boton titulo="Seguir detectando" icono={Search} variante="contorno" onPress={seguir} />
+            )}
+            <Presionable onPress={capturar} disabled={!lista || capturando} escala={0.9}
+              style={[styles.disparador, previa?.estado === 'listo' && { borderColor: colores.primarioClaro }]}
               accessibilityRole="button" accessibilityLabel="Tomar foto">
               {lista ? <Camera size={34} color={colores.textoInverso} /> : <ActivityIndicator color={colores.textoInverso} />}
             </Presionable>

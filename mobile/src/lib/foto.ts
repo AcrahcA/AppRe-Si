@@ -27,3 +27,28 @@ export async function prepararFotoParaIA(uri: string, ancho?: number, alto?: num
     return uri;
   }
 }
+
+/**
+ * Lado más largo del cuadro de la vista previa. 640 px es lo que espera el modelo: con 320 la confianza baja y pierde
+ * la botella; con 640 el cuadro igual pesa sólo ~15–25 KB.
+ */
+export const LADO_PREVIA = 640;
+
+/**
+ * Achica un cuadro de la cámara para la vista previa en vivo. Si ya viene chico (la cámara lo entrega con
+ * `scale`) no se toca. Si algo falla devuelve `null`: ese cuadro simplemente se saltea.
+ */
+export async function prepararCuadroPrevio(uri: string, ancho?: number, alto?: number): Promise<string | null> {
+  try {
+    const mayor = Math.max(ancho ?? 0, alto ?? 0);
+    if (mayor && mayor <= LADO_PREVIA * 1.5) return uri;
+    const horizontal = (ancho ?? 0) >= (alto ?? 0);
+    const contexto = ImageManipulator.manipulate(uri);
+    contexto.resize(horizontal ? { width: LADO_PREVIA } : { height: LADO_PREVIA });
+    const imagen = await contexto.renderAsync();
+    return (await imagen.saveAsync({ compress: 0.6, format: SaveFormat.JPEG })).uri;
+  } catch (e) {
+    if (__DEV__) console.warn('[previa] no se pudo achicar el cuadro', e);
+    return null;
+  }
+}

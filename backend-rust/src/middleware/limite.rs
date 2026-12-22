@@ -64,6 +64,7 @@ impl VentanaFija {
 pub struct Limites {
     pub acceso: VentanaFija,
     pub escaneo: VentanaFija,
+    pub previa: VentanaFija,
     pub general: VentanaFija,
 }
 
@@ -73,6 +74,8 @@ impl Limites {
             acceso: VentanaFija::new(30, Duration::from_secs(60)),
             // En C# es un "token bucket" que se recarga entero cada minuto: lo mismo que 6 por ventana.
             escaneo: VentanaFija::new(6, Duration::from_secs(60)),
+            // Vista previa de la cámara: ~1 cuadro cada 1,5 s, con algo de margen.
+            previa: VentanaFija::new(50, Duration::from_secs(60)),
             general: VentanaFija::new(120, Duration::from_secs(60)),
         }
     }
@@ -140,6 +143,14 @@ pub async fn general(State(app): State<EstadoApp>, req: Request, next: Next) -> 
 /// Límite de fotos a la IA: por usuario (o IP).
 pub async fn escaneo(State(app): State<EstadoApp>, req: Request, next: Next) -> Response {
     if !app.limites.escaneo.permitir(&usuario_o_ip(&req)) {
+        return ErrorApi::DemasiadosIntentos.into_response();
+    }
+    next.run(req).await
+}
+
+/// Límite de la vista previa de la cámara: por usuario (o IP). Cada cuadro consulta al modelo de visión.
+pub async fn previa(State(app): State<EstadoApp>, req: Request, next: Next) -> Response {
+    if !app.limites.previa.permitir(&usuario_o_ip(&req)) {
         return ErrorApi::DemasiadosIntentos.into_response();
     }
     next.run(req).await

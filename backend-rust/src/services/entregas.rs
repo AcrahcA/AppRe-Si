@@ -12,6 +12,7 @@ use crate::repositories::entregas::{self, Analisis, NuevaEntrega};
 use crate::repositories::{tachos, usuarios};
 use crate::services::archivos::{self, ErrorArchivo};
 use crate::services::racha::{self, Racha};
+use crate::services::vision::Previa;
 use crate::services::{codigo_tacho, recreos};
 use crate::utils::fecha;
 use crate::utils::formulario::ArchivoSubido;
@@ -149,6 +150,31 @@ pub async fn crear(
     entrega.motivo_rechazo = motivo;
     entrega.expira_en = expira_en;
     Ok((StatusCode::OK, entrega.into()))
+}
+
+/// Mira un cuadro de la cámara y avisa si el residuo se ve bien (recuadro, más cerca, más lejos, más luz…).
+/// No guarda la foto ni crea ninguna entrega. Fuera del recreo no consulta a la IA: no tendría para qué.
+pub async fn previsualizar(
+    app: &EstadoApp,
+    estudiante_id: i32,
+    foto: ArchivoSubido,
+) -> Resultado<Previa> {
+    if archivos::detectar_extension(&foto.contenido).is_none() {
+        return Err(ErrorApi::Solicitud(
+            "El archivo no es una imagen válida (JPG, PNG o WebP)".into(),
+        ));
+    }
+    let alumno = usuarios::escuela_y_turno(&app.pool, estudiante_id)
+        .await?
+        .ok_or_else(|| alumno_inexistente(estudiante_id))?;
+    let recreo = recreos::estado(app, alumno.escuela_id, &alumno.turno).await?;
+    if !recreo.activo {
+        return Ok(Previa::sin_servicio("La cámara se habilita en el recreo"));
+    }
+    Ok(app
+        .vision
+        .previsualizar(&foto.contenido, &foto.nombre_archivo)
+        .await)
 }
 
 /// Una entrega recién creada, en análisis, todavía sin guardar.

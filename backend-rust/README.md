@@ -133,6 +133,7 @@ No sirvas el sitio compilado de `wwwroot` desde la API local para probar: ese bu
 | `GET /api/entregas?estado=` | Historial del alumno (más nueva primero, hasta 200); antes vence las pendientes | alumno + general |
 | `GET /api/entregas/{id}` | Una entrega del alumno (404 "problem details" si no existe o es de otro) | alumno + general |
 | `POST /api/entregas` | Foto (`multipart/form-data`, campo `foto`, hasta 8 MB) → IA → `Pendiente` o `Rechazado` | alumno + general + escaneo |
+| `POST /api/entregas/previsualizar` | **Nuevo, sólo en Rust.** Vista previa de la cámara: un cuadro chico (hasta 1 MB) → `{ estado, material, confianza, caja, mensaje }` con el recuadro del residuo y el aviso (`listo`, `acercar`, `alejar`, `pocoClaro`, `noReciclable`, `sinResiduo`, `error`). Consulta a la IA pero no guarda la foto ni crea entrega; fuera del recreo no consulta | alumno + general + 50 por minuto |
 | `POST /api/entregas/{id}/canje` | Canje en el tacho por NFC o QR → `{ entrega, xpBanco, rachaActual, totalReciclajes }` | alumno + general |
 | `GET /api/avatares` | Colección del alumno (por id), banco de XP y avatares activos que le faltan | alumno + general |
 | `POST /api/avatares/{id}/invertir` | Invierte XP del banco (1 a 1.000.000) en un avatar de la colección → `{ resultado, avatar, xpBanco }` | alumno + general |

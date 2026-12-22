@@ -12,6 +12,25 @@ Formato de cada entrada:
 
 ---
 
+## v3.6 — 2026-12-19 · Detección en vivo al escanear (sólo con la API de Rust)
+
+### Nuevo
+- **Recuadro sobre el residuo mientras apuntás la cámara.** La app manda un cuadro chico (~320 px, 15–30 KB) cada
+  ~1,2 s a `POST /api/entregas/previsualizar` y muestra el recuadro de la botella con un aviso: «¡Listo! Apretá el
+  botón», «Acercá más el residuo», «Alejá un poco el celular», «Se ve poco claro: probá con más luz» o «No detecto
+  ningún residuo». El botón de tomar la foto se pone verde cuando está listo, pero nunca se bloquea.
+- La vista previa **no crea entregas ni guarda fotos**, y fuera del recreo no consulta a la IA.
+- Cuida el costo del modelo: un cuadro a la vez, se frena con la app en segundo plano o al sacar la foto, espacia las
+  consultas cuando ya está todo bien, se corta a los 70 cuadros (hay un botón «Seguir detectando») y el servidor
+  limita a 50 por minuto por alumno.
+- Contra la API vieja de C# (producción) la función se apaga sola (responde 404) y el escaneo sigue como siempre.
+
+### Límites conocidos
+- La IA no mide la luz: «poco claro» sale de la confianza del modelo. El aviso de distancia sale del tamaño del
+  recuadro. Tiene ~1–2 s de retraso, no es video fluido.
+
+---
+
 ## v3.5 — 2026-12-19 · API en Rust terminada (etapas 2 a 7)
 
 ### Acción necesaria después de `git pull`

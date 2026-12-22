@@ -87,6 +87,20 @@ export interface Entrega {
   xpOtorgada: number;
 }
 
+/** Qué ve la cámara en vivo (vista previa del escaneo): el recuadro del residuo y qué hacer para que se lea bien. */
+export type EstadoPrevia = 'listo' | 'acercar' | 'alejar' | 'pocoClaro' | 'noReciclable' | 'sinResiduo' | 'error';
+
+/** Recuadro en fracciones (0 a 1) del ancho y el alto de la imagen. */
+export interface Caja { x: number; y: number; ancho: number; alto: number }
+
+export interface Previa {
+  estado: EstadoPrevia;
+  material: string | null;
+  confianza: number;
+  caja: Caja | null;
+  mensaje: string;
+}
+
 export interface Miembro { estudianteId: number; nombreCompleto: string; username: string; rol: RolGrupo; unidoEn: string }
 
 export interface GrupoResumen {

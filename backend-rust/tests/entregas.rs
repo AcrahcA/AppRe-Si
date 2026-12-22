@@ -436,6 +436,117 @@ async fn foto_chica_la_rechaza_la_ia_y_fuera_del_recreo_responde_422() {
     escuela.limpiar().await;
 }
 
+fn previsualizar(cuerpo: Vec<u8>, token: &str) -> Request<Body> {
+    Request::post("/api/entregas/previsualizar")
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={LIMITE}"),
+        )
+        .header("authorization", token)
+        .body(Body::from(cuerpo))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn la_vista_previa_avisa_sin_crear_entregas_ni_guardar_la_foto() {
+    let (estado, uploads) = estado_de_prueba().await;
+    let app = crear_router(estado.clone());
+    let escuela = Escuela::crear(&estado).await;
+
+    // sin sesión: 401
+    let sin_sesion = Request::post("/api/entregas/previsualizar")
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={LIMITE}"),
+        )
+        .body(Body::from(foto(2_000)))
+        .unwrap();
+    assert_eq!(
+        pedir(&app, sin_sesion).await.estado,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // fuera del recreo no consulta a la IA: aviso de error, sin entrega
+    let r = pedir(&app, previsualizar(foto(2_000), &escuela.token)).await;
+    assert_eq!(r.estado, StatusCode::OK);
+    assert_eq!(r.json()["estado"], "error");
+    assert_eq!(r.json()["mensaje"], "La cámara se habilita en el recreo");
+
+    escuela.recreo_en_curso().await;
+
+    // con el simulado: foto razonable -> listo, con recuadro centrado
+    let r = pedir(&app, previsualizar(foto(2_000), &escuela.token)).await;
+    assert_eq!(r.estado, StatusCode::OK);
+    let p = r.json();
+    assert_eq!(p["estado"], "listo");
+    assert_eq!(p["caja"]["x"], 0.2);
+    assert_eq!(p["caja"]["ancho"], 0.6);
+    assert!(MATERIALES.contains(&p["material"].as_str().unwrap()));
+    assert_eq!(p["confianza"], 0.9);
+
+    // foto casi vacía -> no detecta nada, sin recuadro
+    let r = pedir(&app, previsualizar(foto(500), &escuela.token)).await;
+    let p = r.json();
+    assert_eq!(p["estado"], "sinResiduo");
+    assert_eq!(p["caja"], Value::Null);
+
+    // lo que no es una imagen -> 400; sin el campo foto -> 400
+    let texto = formulario(&[("foto", Some("foto.jpg"), b"no soy una imagen")]);
+    assert_eq!(
+        pedir(&app, previsualizar(texto, &escuela.token))
+            .await
+            .estado,
+        StatusCode::BAD_REQUEST
+    );
+    let vacio = formulario(&[("otro", None, b"x")]);
+    assert_eq!(
+        pedir(&app, previsualizar(vacio, &escuela.token))
+            .await
+            .estado,
+        StatusCode::BAD_REQUEST
+    );
+
+    // ni entregas ni archivos: sólo mirar
+    let entregas: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM "Entregas" WHERE "EstudianteId" = $1"#)
+            .bind(escuela.alumno)
+            .fetch_one(&escuela.pool)
+            .await
+            .unwrap();
+    assert_eq!(entregas, 0);
+    assert!(!uploads.exists());
+    escuela.limpiar().await;
+}
+
+#[tokio::test]
+async fn la_vista_previa_pasa_de_un_megabyte_y_tiene_su_propio_limite() {
+    let (estado, _) = estado_de_prueba().await;
+    let app = crear_router(estado.clone());
+    let escuela = Escuela::crear(&estado).await;
+    escuela.recreo_en_curso().await;
+
+    let grande = formulario(&[("foto", Some("foto.jpg"), &jpeg(1_100_000))]);
+    assert_eq!(
+        pedir(&app, previsualizar(grande, &escuela.token))
+            .await
+            .estado,
+        StatusCode::BAD_REQUEST
+    );
+
+    // 50 por minuto: del 51 en adelante, 429 (el escaneo de verdad tiene su límite aparte)
+    let mut ultimo = StatusCode::OK;
+    for _ in 0..52 {
+        ultimo = pedir(&app, previsualizar(foto(2_000), &escuela.token))
+            .await
+            .estado;
+        if ultimo == StatusCode::TOO_MANY_REQUESTS {
+            break;
+        }
+    }
+    assert_eq!(ultimo, StatusCode::TOO_MANY_REQUESTS);
+    escuela.limpiar().await;
+}
+
 #[tokio::test]
 async fn la_foto_tiene_que_ser_una_imagen_y_venir_en_el_campo_foto() {
     let (estado, _) = estado_de_prueba().await;

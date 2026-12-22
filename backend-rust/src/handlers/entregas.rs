@@ -13,12 +13,16 @@ use crate::estado::EstadoApp;
 use crate::middleware::autenticacion::AuthEstudiante;
 use crate::middleware::ruta::id_de_ruta;
 use crate::services;
+use crate::services::vision::Previa;
 use crate::utils::formulario::{self, ArchivoSubido};
 use crate::utils::json::JsonSolicitud;
 
 /// Tamaño máximo del pedido con la foto: la imagen (8 MB) más 64 KB para el resto del formulario,
 /// como `[RequestSizeLimit]` en C#.
 pub const LIMITE_PEDIDO_FOTO: usize = services::archivos::MAX_BYTES + 64 * 1024;
+
+/// Tamaño máximo del pedido de la vista previa: son cuadros chicos (unos 20–40 KB), así que 1 MB sobra.
+pub const LIMITE_PEDIDO_PREVIA: usize = 1024 * 1024;
 
 /// Historial del alumno (regla 9), de la más nueva a la más vieja (hasta 200).
 #[utoipa::path(
@@ -112,6 +116,51 @@ pub async fn crear(
     })?;
     let (estado, entrega) = services::entregas::crear(&app, sesion.id, foto).await?;
     Ok((estado, Json(entrega)))
+}
+
+/// La foto chica de la vista previa (campo `foto`), con un tope de tamaño mucho menor.
+pub struct FotoPrevia(pub Option<ArchivoSubido>);
+
+impl<S: Send + Sync> FromRequest<S> for FotoPrevia {
+    type Rejection = ErrorApi;
+
+    async fn from_request(req: Request, estado: &S) -> Result<Self, ErrorApi> {
+        formulario::archivo(req, estado, "foto", LIMITE_PEDIDO_PREVIA)
+            .await
+            .map(Self)
+    }
+}
+
+/// Vista previa de la cámara: la app manda un cuadro chico cada ~1,5 s y recibe el recuadro del residuo y
+/// un aviso (listo, acercar, alejar, poco claro…). No guarda la foto ni crea ninguna entrega.
+#[utoipa::path(
+    post,
+    path = "/api/entregas/previsualizar",
+    tag = "Entregas",
+    request_body(content = FormularioFoto, content_type = "multipart/form-data"),
+    responses(
+        (status = 200, description = "Lo que se ve en el cuadro", body = Previa),
+        (status = 400, description = "Falta la foto o no es una imagen válida"),
+        (status = 415, description = "El pedido no es multipart/form-data"),
+        (status = 429, description = "Más de 50 cuadros por minuto"),
+        (status = 401, description = "Sin sesión"),
+        (status = 403, description = "La sesión no es de un alumno"),
+    )
+)]
+pub async fn previsualizar(
+    State(app): State<EstadoApp>,
+    AuthEstudiante(sesion): AuthEstudiante,
+    FotoPrevia(foto): FotoPrevia,
+) -> Resultado<Json<Previa>> {
+    let foto = foto.ok_or_else(|| {
+        ErrorApi::Validacion(IndexMap::from([(
+            "foto".to_string(),
+            vec!["The foto field is required.".to_string()],
+        )]))
+    })?;
+    services::entregas::previsualizar(&app, sesion.id, foto)
+        .await
+        .map(Json)
 }
 
 /// Formulario de `POST /api/entregas` (sólo para la documentación).
