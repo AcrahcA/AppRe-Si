@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
+use serde::Serialize;
 use serde_json::{Map, Value};
+use utoipa::ToSchema;
 
 use crate::config::Config;
 
@@ -63,6 +65,185 @@ impl ResultadoVision {
     }
 }
 
+/// Lo que puede tardar una consulta de vista previa: si no llega rápido ya no sirve.
+const TIEMPO_PREVIA: Duration = Duration::from_secs(6);
+
+/// Fracción mínima del cuadro que debe ocupar el residuo; por debajo se pide acercarlo.
+pub const AREA_MINIMA: f64 = 0.08;
+/// Fracción máxima del cuadro; por encima se pide alejarlo (se corta o no entra).
+pub const AREA_MAXIMA: f64 = 0.85;
+
+/// Recuadro de lo detectado, en fracciones (0 a 1) del ancho y el alto de la foto.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+pub struct Caja {
+    /// Borde izquierdo.
+    pub x: f64,
+    /// Borde superior.
+    pub y: f64,
+    pub ancho: f64,
+    pub alto: f64,
+}
+
+impl Caja {
+    fn area(&self) -> f64 {
+        self.ancho * self.alto
+    }
+}
+
+/// Qué le dice la vista previa al alumno mientras apunta la cámara.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum EstadoPrevia {
+    /// Se ve bien: puede apretar el botón.
+    Listo,
+    Acercar,
+    Alejar,
+    /// Hay algo, pero la IA no está segura (poca luz, borroso, movido).
+    PocoClaro,
+    NoReciclable,
+    /// No se detecta ningún residuo.
+    SinResiduo,
+    /// No se pudo consultar (sin servicio, fuera del recreo…): la app no muestra nada.
+    Error,
+}
+
+/// Resultado de mirar un cuadro de la cámara, sin crear ninguna entrega.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Previa {
+    pub estado: EstadoPrevia,
+    pub material: Option<String>,
+    pub confianza: f64,
+    pub caja: Option<Caja>,
+    /// Texto para mostrarle al alumno.
+    pub mensaje: String,
+}
+
+impl Previa {
+    fn nueva(estado: EstadoPrevia, mensaje: &str) -> Self {
+        Self {
+            estado,
+            material: None,
+            confianza: 0.0,
+            caja: None,
+            mensaje: mensaje.to_string(),
+        }
+    }
+
+    pub fn sin_servicio(mensaje: &str) -> Self {
+        Self::nueva(EstadoPrevia::Error, mensaje)
+    }
+}
+
+/// Convierte lo que vio el modelo en el aviso para el alumno, con las mismas reglas que `evaluar`
+/// (clase no reciclable, confianza mínima) más el tamaño del residuo en el cuadro.
+pub fn valorar_previa(clase: &str, confianza: f64, caja: Option<Caja>) -> Previa {
+    let resultado = evaluar(clase, confianza);
+    let (estado, mensaje) = if !resultado.valido {
+        if resultado.motivo.as_deref() == Some("El residuo detectado no es reciclable") {
+            (EstadoPrevia::NoReciclable, "Eso no es reciclable")
+        } else {
+            (
+                EstadoPrevia::PocoClaro,
+                "Se ve poco claro: probá con más luz y sin mover el celular",
+            )
+        }
+    } else {
+        match caja.map(|c| c.area()) {
+            Some(area) if area < AREA_MINIMA => (EstadoPrevia::Acercar, "Acercá más el residuo"),
+            Some(area) if area > AREA_MAXIMA => (EstadoPrevia::Alejar, "Alejá un poco el celular"),
+            _ => (EstadoPrevia::Listo, "¡Listo! Apretá el botón para escanear"),
+        }
+    };
+    Previa {
+        estado,
+        material: resultado.material,
+        confianza: resultado.confianza,
+        caja,
+        mensaje: mensaje.to_string(),
+    }
+}
+
+fn sin_residuo() -> Previa {
+    Previa::nueva(
+        EstadoPrevia::SinResiduo,
+        "No detecto ningún residuo: ponelo en el centro, solo y con buena luz",
+    )
+}
+
+/// La caja de una predicción de Roboflow: `x` e `y` son el centro, en píxeles de `image`.
+fn caja_de(prediccion: &Map<String, Value>, imagen: Option<&Map<String, Value>>) -> Option<Caja> {
+    let imagen = imagen?;
+    let (iw, ih) = (numero(imagen, "width"), numero(imagen, "height"));
+    let (w, h) = (numero(prediccion, "width"), numero(prediccion, "height"));
+    if iw <= 0.0 || ih <= 0.0 || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let izquierda = ((numero(prediccion, "x") - w / 2.0) / iw).clamp(0.0, 1.0);
+    let arriba = ((numero(prediccion, "y") - h / 2.0) / ih).clamp(0.0, 1.0);
+    Some(Caja {
+        x: izquierda,
+        y: arriba,
+        ancho: (w / iw).min(1.0 - izquierda),
+        alto: (h / ih).min(1.0 - arriba),
+    })
+}
+
+/// Como `interpretar`, pero para la vista previa: además del veredicto da la caja de lo detectado.
+pub fn interpretar_previa(json: &str) -> Result<Option<Previa>, RespuestaIlegible> {
+    let raiz: Value = serde_json::from_str(json).map_err(|_| RespuestaIlegible)?;
+    let raiz = raiz.as_object().ok_or(RespuestaIlegible)?;
+
+    if let Some(Value::Array(predicciones)) = raiz.get("predictions") {
+        let mut mejor: Option<(&Map<String, Value>, f64)> = None;
+        for prediccion in predicciones {
+            let prediccion = prediccion.as_object().ok_or(RespuestaIlegible)?;
+            let confianza = numero(prediccion, "confidence");
+            if mejor.is_none_or(|(_, m)| confianza > m) {
+                mejor = Some((prediccion, confianza));
+            }
+        }
+        let Some((prediccion, confianza)) = mejor else {
+            return Ok(Some(sin_residuo()));
+        };
+        let imagen = raiz.get("image").and_then(Value::as_object);
+        let clase = texto(prediccion, "class").unwrap_or("Plástico");
+        return Ok(Some(valorar_previa(
+            clase,
+            confianza,
+            caja_de(prediccion, imagen),
+        )));
+    }
+
+    if let Some(Value::String(clase)) = raiz.get("top") {
+        return Ok(Some(valorar_previa(
+            clase,
+            numero(raiz, "confidence"),
+            None,
+        )));
+    }
+    Ok(None)
+}
+
+/// Vista previa simulada (desarrollo): tarda poco y marca un recuadro centrado.
+async fn previa_simulada(imagen: &[u8]) -> Previa {
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    if imagen.len() < 1_000 {
+        return sin_residuo();
+    }
+    let material = MATERIALES_SIMULADOS[rand::random_range(0..MATERIALES_SIMULADOS.len())];
+    let caja = Caja {
+        x: 0.2,
+        y: 0.15,
+        ancho: 0.6,
+        alto: 0.7,
+    };
+    Previa {
+        material: Some(material.to_string()),
+        ..valorar_previa(material, 0.9, Some(caja))
+    }
+}
+
 /// El proveedor de visión, elegido al arrancar según la configuración.
 pub enum Vision {
     Simulada,
@@ -97,6 +278,14 @@ impl Vision {
             Self::Roboflow(cliente) => cliente.analizar(imagen, nombre_archivo).await,
         }
     }
+
+    /// Mira un cuadro de la cámara y dice si el residuo se ve bien. No guarda nada.
+    pub async fn previsualizar(&self, imagen: &[u8], nombre_archivo: &str) -> Previa {
+        match self {
+            Self::Simulada => previa_simulada(imagen).await,
+            Self::Roboflow(cliente) => cliente.previsualizar(imagen, nombre_archivo).await,
+        }
+    }
 }
 
 /// Validador simulado: tarda un poco, rechaza las imágenes muy chicas y aprueba el resto con un material
@@ -128,9 +317,15 @@ impl ClienteRoboflow {
         }
     }
 
-    async fn analizar(&self, imagen: &[u8], nombre_archivo: &str) -> ResultadoVision {
+    /// Manda la imagen al modelo y devuelve el JSON crudo, o el rechazo que corresponde si falló.
+    async fn consultar(
+        &self,
+        imagen: &[u8],
+        nombre_archivo: &str,
+        espera: Duration,
+    ) -> Result<String, ResultadoVision> {
         let Some(http) = &self.http else {
-            return ResultadoVision::rechazo(None, 0.0, NO_SE_PUDO_ANALIZAR);
+            return Err(ResultadoVision::rechazo(None, 0.0, NO_SE_PUDO_ANALIZAR));
         };
         let nombre = if nombre_archivo.trim().is_empty() {
             "foto.jpg"
@@ -144,20 +339,38 @@ impl ClienteRoboflow {
         let formulario = reqwest::multipart::Form::new().part("file", parte);
 
         // Los errores de reqwest se registran sin la URL: lleva la clave.
-        let respuesta = match http.post(&self.endpoint).multipart(formulario).send().await {
+        let respuesta = match http
+            .post(&self.endpoint)
+            .timeout(espera)
+            .multipart(formulario)
+            .send()
+            .await
+        {
             Ok(r) => r,
-            Err(e) => return error_de_envio(e),
+            Err(e) => return Err(error_de_envio(e)),
         };
         let estado = respuesta.status();
         let cuerpo = match respuesta.text().await {
             Ok(c) => c,
-            Err(e) => return error_de_envio(e),
+            Err(e) => return Err(error_de_envio(e)),
         };
         if !estado.is_success() {
             tracing::error!(estado = estado.as_u16(), cuerpo = %recortar(&cuerpo), "el servicio de visión devolvió un error");
-            return ResultadoVision::rechazo(None, 0.0, "No se pudo analizar la imagen con la IA");
+            return Err(ResultadoVision::rechazo(
+                None,
+                0.0,
+                "No se pudo analizar la imagen con la IA",
+            ));
         }
         tracing::debug!(cuerpo = %recortar(&cuerpo), "respuesta del servicio de visión");
+        Ok(cuerpo)
+    }
+
+    async fn analizar(&self, imagen: &[u8], nombre_archivo: &str) -> ResultadoVision {
+        let cuerpo = match self.consultar(imagen, nombre_archivo, TIEMPO_MAXIMO).await {
+            Ok(c) => c,
+            Err(rechazo) => return rechazo,
+        };
         match interpretar(&cuerpo) {
             Ok(Some(resultado)) => resultado,
             Ok(None) => {
@@ -168,6 +381,21 @@ impl ClienteRoboflow {
                 tracing::error!(cuerpo = %recortar(&cuerpo), "no se pudo leer la respuesta del servicio de visión");
                 ResultadoVision::rechazo(None, 0.0, NO_SE_PUDO_ANALIZAR)
             }
+        }
+    }
+
+    async fn previsualizar(&self, imagen: &[u8], nombre_archivo: &str) -> Previa {
+        let cuerpo = match self.consultar(imagen, nombre_archivo, TIEMPO_PREVIA).await {
+            Ok(c) => c,
+            Err(rechazo) => {
+                return Previa::sin_servicio(
+                    rechazo.motivo.as_deref().unwrap_or(NO_SE_PUDO_ANALIZAR),
+                );
+            }
+        };
+        match interpretar_previa(&cuerpo) {
+            Ok(Some(previa)) => previa,
+            _ => Previa::sin_servicio(NO_SE_PUDO_ANALIZAR),
         }
     }
 }
@@ -298,7 +526,14 @@ pub fn evaluar(clase: &str, confianza: f64) -> ResultadoVision {
             "Imagen poco clara, acercá más el residuo",
         );
     }
-    ResultadoVision::aceptado(material(&c).unwrap_or(clase), confianza)
+    // Hay modelos cuyas clases son sólo un número ("13"): al alumno no le dice nada, así que se muestra genérico.
+    let sin_nombre = clase.trim().chars().all(|c| c.is_ascii_digit());
+    let material = material(&c).unwrap_or(if sin_nombre {
+        "Residuo reciclable"
+    } else {
+        clase
+    });
+    ResultadoVision::aceptado(material, confianza)
 }
 
 fn material(c: &str) -> Option<&'static str> {
@@ -425,6 +660,96 @@ mod pruebas {
             "https://x/m/1?confidence=10"
         );
         assert_eq!(escapar_dato("ñ~"), "%C3%B1~");
+    }
+
+    #[test]
+    fn una_clase_que_es_solo_un_numero_se_muestra_como_residuo_reciclable() {
+        assert_eq!(
+            evaluar("13", 0.6),
+            ResultadoVision::aceptado("Residuo reciclable", 0.6)
+        );
+        assert_eq!(evaluar("tetra", 0.6).material.as_deref(), Some("tetra"));
+    }
+
+    #[test]
+    fn la_vista_previa_marca_la_caja_en_fracciones_de_la_foto() {
+        let previa = interpretar_previa(
+            r#"{"image":{"width":400,"height":300},
+                "predictions":[{"x":200,"y":150,"width":200,"height":150,"confidence":0.8,"class":"Plastic bottle"}]}"#,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(previa.estado, EstadoPrevia::Listo);
+        assert_eq!(previa.material.as_deref(), Some("Plástico PET"));
+        assert_eq!(
+            previa.caja,
+            Some(Caja {
+                x: 0.25,
+                y: 0.25,
+                ancho: 0.5,
+                alto: 0.5
+            })
+        );
+    }
+
+    #[test]
+    fn la_vista_previa_pide_acercar_o_alejar_segun_el_tamano() {
+        let chica = Caja {
+            x: 0.4,
+            y: 0.4,
+            ancho: 0.2,
+            alto: 0.2,
+        };
+        assert_eq!(
+            valorar_previa("botella", 0.9, Some(chica)).estado,
+            EstadoPrevia::Acercar
+        );
+        let grande = Caja {
+            x: 0.0,
+            y: 0.0,
+            ancho: 1.0,
+            alto: 0.95,
+        };
+        assert_eq!(
+            valorar_previa("botella", 0.9, Some(grande)).estado,
+            EstadoPrevia::Alejar
+        );
+        // sin caja (clasificación) no hay con qué medir: se da por bueno
+        assert_eq!(
+            valorar_previa("botella", 0.9, None).estado,
+            EstadoPrevia::Listo
+        );
+    }
+
+    #[test]
+    fn la_vista_previa_distingue_poco_claro_no_reciclable_y_nada() {
+        assert_eq!(
+            valorar_previa("botella", 0.1, None).estado,
+            EstadoPrevia::PocoClaro
+        );
+        assert_eq!(
+            valorar_previa("organic", 0.9, None).estado,
+            EstadoPrevia::NoReciclable
+        );
+        let nada = interpretar_previa(r#"{"predictions":[]}"#)
+            .unwrap()
+            .unwrap();
+        assert_eq!(nada.estado, EstadoPrevia::SinResiduo);
+        assert_eq!(nada.caja, None);
+        assert_eq!(interpretar_previa(r#"{"otra":1}"#), Ok(None));
+        assert_eq!(interpretar_previa("no es json"), Err(RespuestaIlegible));
+    }
+
+    #[test]
+    fn una_caja_que_se_sale_de_la_foto_se_recorta() {
+        let previa = interpretar_previa(
+            r#"{"image":{"width":100,"height":100},
+                "predictions":[{"x":95,"y":50,"width":40,"height":40,"confidence":0.9,"class":"can"}]}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let caja = previa.caja.unwrap();
+        assert!(caja.x + caja.ancho <= 1.0 + f64::EPSILON);
     }
 
     #[test]

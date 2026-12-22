@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [migracion-rust, main]
+
+# Cancela la corrida anterior de la misma rama si llega un push nuevo.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-rust:
+    name: API de Rust (clippy + tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Los tests de integración usan una PostgreSQL real, y se niegan a correr si POSTGRES_HOST no es local.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: resi_pruebas
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d resi_pruebas"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Sin backend-rust/.env (está en .gitignore), la configuración sale de estas variables.
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: resi_pruebas
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_SSL_MODE: Disable
+      POSTGRES_MAX_POOL: "10"
+      # Valor de prueba (32 caracteres o más). No es el secreto de producción.
+      JWT_SECRET: secreto-solo-para-ci-0123456789abcdef
+
+    defaults:
+      run:
+        working-directory: backend-rust
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend-rust
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+  mobile-typecheck:
+    name: App móvil (tsc --noEmit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
