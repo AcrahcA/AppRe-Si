@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { despertarServidor } from '../src/api/client';
-import { router } from 'expo-router';
+import { abrir } from '../src/lib/navegacion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -61,8 +61,8 @@ export default function Bienvenida() {
         <Aparecer indice={4} estilo={styles.abajo}>
           <InstalarApp sobreOscuro />
           <Texto variante="chico" color="#B8D9D5" centrado>Continuá con tu progreso o empezá a separar residuos</Texto>
-          <Boton titulo="Iniciar sesión" variante="acento" onPress={() => router.push('/login')} anchoCompleto />
-          <Boton titulo="Registrarse" variante="contornoClaro" onPress={() => router.push('/registro')} anchoCompleto />
+          <Boton titulo="Iniciar sesión" variante="acento" onPress={() => abrir('/login')} anchoCompleto />
+          <Boton titulo="Registrarse" variante="contornoClaro" onPress={() => abrir('/registro')} anchoCompleto />
         </Aparecer>
       </SafeAreaView>
     </LinearGradient>

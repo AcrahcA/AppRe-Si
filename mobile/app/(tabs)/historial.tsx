@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Image, RefreshControl, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { abrir } from '../../src/lib/navegacion';
 import {
   ChevronRight, CircleCheck, CircleX, Hourglass, ListFilter, MapPin, Recycle, Sparkles, type LucideIcon,
 } from 'lucide-react-native';
@@ -45,7 +46,7 @@ export default function Historial() {
           disabled={!pendiente}
           atenuar={false}
           vibrar={pendiente}
-          onPress={() => router.push(`/canje/${item.id}`)}
+          onPress={() => abrir(`/canje/${item.id}`)}
           style={[styles.fila, pendiente && styles.filaPendiente]}
           accessibilityRole={pendiente ? 'button' : undefined}
           accessibilityLabel={`${item.materialDetectado ?? 'Residuo'}, ${est.texto}`}
