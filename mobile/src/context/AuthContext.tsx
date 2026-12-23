@@ -3,6 +3,7 @@ import { almacen } from '../lib/almacen';
 import { setApiToken, setOnUnauthorized } from '../api/client';
 import { authApi, yoApi } from '../api/servicios';
 import type { AuthResponse, Estudiante } from '../api/types';
+import { vaciar as vaciarCache } from '../lib/cache';
 import { registrarPush } from '../lib/push';
 
 const KEY = 'resi_token';
@@ -26,6 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const cerrarSesion = useCallback(async () => {
     setApiToken(null);
+    vaciarCache();
     setUsuario(null);
     await store.del(KEY);
   }, []);
@@ -50,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [cerrarSesion]);
 
   const guardar = async (r: AuthResponse) => {
+    vaciarCache();
     setApiToken(r.token);
     await store.set(KEY, r.token);
     setUsuario(r.usuario);

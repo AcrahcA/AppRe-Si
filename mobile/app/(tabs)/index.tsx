@@ -64,7 +64,7 @@ function DiaRacha({ dia, hecho, indice }: { dia: string; hecho: boolean; indice:
 export default function Inicio() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos: d, error, cargando, refrescando, recargar } = useCarga(yoApi.dashboard);
+  const { datos: d, error, cargando, refrescando, recargar } = useCarga('dashboard', yoApi.dashboard);
   const { formaAvatar } = usePreferencias();
 
   if (!d)

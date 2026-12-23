@@ -31,7 +31,7 @@ const FILTROS: { valor: Filtro; texto: string; icono: LucideIcon }[] = [
 export default function Historial() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos, error, cargando, refrescando, recargar } = useCarga(entregasApi.historial);
+  const { datos, error, cargando, refrescando, recargar } = useCarga('historial', entregasApi.historial);
   const [filtro, setFiltro] = useState<Filtro>('Todos');
   const items = useMemo(() => (datos ?? []).filter((e) => filtro === 'Todos' || e.estado === filtro), [datos, filtro]);
   const xpTotal = useMemo(() => (datos ?? []).reduce((s, e) => s + e.xpOtorgada, 0), [datos]);
