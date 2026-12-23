@@ -1,6 +1,6 @@
 /*
  * Arranque del visor 3D en la web: espera la configuración que manda la app (sólo de la ventana que lo contiene)
- * y recién ahí carga la escena (escena.js, generada desde src/components/escena3d/escena3d.ts).
+ * y recién ahí carga la escena (escena.js, generada desde src/components/escena3d/codigoEscena.ts).
  */
 (function () {
   'use strict';

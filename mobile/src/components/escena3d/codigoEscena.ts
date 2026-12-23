@@ -1,5 +1,5 @@
 /**
- * Código de la escena 3D que se ejecuta DENTRO del WebView/iframe del visor (ver Modelo3DViewer.tsx).
+ * Código de la escena 3D que se ejecuta DENTRO del WebView/iframe del visor (ver VisorEscena.tsx).
  * Se exporta como texto porque corre en otro contexto (el HTML del visor), no en React Native.
  * Reglas para editarlo: JavaScript simple (ES5/ES2015), sin acentos graves (`) ni "${".
  */
