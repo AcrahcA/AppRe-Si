@@ -1,4 +1,4 @@
-import { ComponentType, useEffect, useRef, useState } from 'react';
+import { ComponentType, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Asset } from 'expo-asset';
 import { WebView } from 'react-native-webview';
@@ -45,7 +45,12 @@ export default function VisorEscena(props: PropsVisor) {
     };
   }, []);
 
-  const mandar = (mensaje: unknown) => vista.current?.injectJavaScript(`window.resiRecibir(${JSON.stringify(mensaje)}); true;`);
+  const mandar = useCallback((mensaje: unknown) => {
+    vista.current?.injectJavaScript(`window.resiRecibir && window.resiRecibir(${JSON.stringify(mensaje)}); true;`);
+  }, []);
+
+  // Antes de "listo" la escena lo ignora: arranca con la configuración vigente en ese momento
+  useEffect(() => mandar({ type: 'ajustar', resi: props.config }), [mandar, props.config]);
 
   if (!uri) return null;
   return (

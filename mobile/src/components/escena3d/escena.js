@@ -6,7 +6,8 @@
  *   { modelo: 'tomate' | 'mariposa' | 'hornero', gltf: el modelo .glb en base64 (o null para el hornero),
  *     escala: número (crece con la etapa), margen: aire alrededor del modelo,
  *     controles: mostrar barra de zoom y botón de reinicio, circulo: el marco es circular,
- *     reducido: el usuario pidió reducir el movimiento }
+ *     reducido: el usuario pidió reducir el movimiento, activa: false = en pausa }
+ * Devuelve { ajustar(cambios) } para pausarla o retomarla sin volver a crearla.
  *
  * Interacciones:
  *   - Arrastrar: gira el avatar.            - Barra fina a la izquierda: agrandar / achicar.
@@ -483,6 +484,7 @@ window.ResiEscena = function (C) {
     encuadrar(envoltura);
     if (estado) estado.style.display = 'none';
     listo = true;
+    if (!cuadro) pintar(); // cargó en pausa: igual se tiene que ver
   }
 
   /**
@@ -660,9 +662,23 @@ window.ResiEscena = function (C) {
   }
 
   // ------------------------------------------------------------------ bucle de animación
+  var cuadro = 0; // próximo cuadro pedido (0 = en pausa)
+  function pintar() { render.render(escena, camara); }
+
+  /** En pausa no se pide ningún cuadro: queda la última imagen y no gasta batería. */
+  function pausarORetomar() {
+    if (C.activa === false) {
+      cancelAnimationFrame(cuadro);
+      cuadro = 0;
+    } else if (!cuadro) {
+      reloj.getDelta(); // el tiempo en pausa no cuenta
+      cuadro = requestAnimationFrame(animar);
+    }
+  }
+
   var VAIVEN = C.reducido ? 0 : 0.35;
   function animar() {
-    requestAnimationFrame(animar);
+    cuadro = requestAnimationFrame(animar);
     var dt = Math.min(reloj.getDelta(), 0.05);
     tiempo += dt;
     if (mezclador) mezclador.update(dt * (C.modelo === 'mariposa' && voladora.vuelo < 0 ? 0.7 : 1));
@@ -696,7 +712,15 @@ window.ResiEscena = function (C) {
     } else {
       pivot.scale.setScalar(1);
     }
-    render.render(escena, camara);
+    pintar();
   }
-  animar();
+
+  pausarORetomar();
+
+  return {
+    ajustar: function (cambios) {
+      Object.assign(C, cambios);
+      pausarORetomar();
+    },
+  };
 };

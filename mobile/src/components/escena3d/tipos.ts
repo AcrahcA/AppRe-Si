@@ -19,6 +19,8 @@ export interface PropsEscena3D {
   controles?: boolean;
   /** El marco es circular: los controles se ubican más adentro para que no queden recortados. */
   circulo?: boolean;
+  /** `false` la deja en pausa. Igual se pausa sola cuando su pantalla no está a la vista. */
+  activa?: boolean;
   onTocar?: () => void;
 }
 
@@ -30,6 +32,8 @@ export interface ConfigEscena {
   circulo: boolean;
   /** El usuario pidió reducir el movimiento. */
   reducido: boolean;
+  /** `false` = en pausa: queda la última imagen y no se dibujan más cuadros. */
+  activa: boolean;
 }
 
 /** Lo que recibe cada motor (celular / web). Ocupa todo el espacio de su contenedor. */
@@ -37,6 +41,7 @@ export interface PropsVisor {
   modelo: ClaveModelo;
   /** El .glb en base64, o `null` si el modelo se construye por código. */
   gltf: string | null;
+  /** Puede cambiar en cualquier momento: el motor la aplica sin volver a crear la escena. */
   config: ConfigEscena;
   onTocar?: () => void;
   onError: (mensaje: string) => void;

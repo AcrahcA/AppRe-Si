@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { crearEstilos, useColores } from '../../theme';
 import { useMovimientoReducido } from '../../hooks/useMovimientoReducido';
 import { obtenerModelo } from './modelos';
@@ -18,10 +19,11 @@ export default function Escena3D(props: PropsEscena3D) {
   return <Escena key={props.modelo} {...props} />;
 }
 
-function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, circulo = false, onTocar }: PropsEscena3D) {
+function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, circulo = false, activa = true, onTocar }: PropsEscena3D) {
   const colores = useColores();
   const styles = useStyles();
   const reducido = useMovimientoReducido();
+  const enFoco = useIsFocused(); // las pestañas ocultas siguen montadas: sin esto seguirían animando
   /** `undefined` = todavía se está leyendo. */
   const [gltf, setGltf] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -41,8 +43,8 @@ function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, 
   }, [modelo]);
 
   const config = useMemo<ConfigEscena>(
-    () => ({ escala: escalaDe(etapa), margen, controles, circulo, reducido }),
-    [etapa, margen, controles, circulo, reducido],
+    () => ({ escala: escalaDe(etapa), margen, controles, circulo, reducido, activa: activa && enFoco }),
+    [etapa, margen, controles, circulo, reducido, activa, enFoco],
   );
 
   const tamano = { width: ancho, height: alto };
