@@ -1,52 +1,74 @@
-import { ComponentType, useMemo } from 'react';
+import { ComponentType, useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
+import { Asset } from 'expo-asset';
 import { WebView } from 'react-native-webview';
-import { ESCENA_JS } from './codigoEscena';
 import type { PropsVisor } from './tipos';
 
 // Los tipos de react-native-webview 14 no coinciden con React 19: se tipa el componente a mano.
 const VistaWeb = WebView as unknown as ComponentType<any>;
 
-/** Motor 3D en el CELULAR: la escena corre con Three.js dentro de un WebView. */
-export default function VisorEscena({ modelo, gltf, config, onTocar, onError }: PropsVisor) {
-  const html = useMemo(() => {
-    // JSON seguro para incrustar dentro de <script> (evita que un "</" cierre la etiqueta)
-    const seguro = (v: unknown) => JSON.stringify(v).replace(/<\//g, '<\\/');
-    return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<style>
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; touch-action: none; user-select: none; }
-  canvas { display: block; width: 100%; height: 100%; }
-  #status { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-family: sans-serif; font-size: 11px; color: #4A6560; pointer-events: none; }
-</style>
-</head>
-<body>
-<div id="status">3D…</div>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script>window.RESI = ${seguro({ ...config, modelo, gltf })};</script>
-<script>${ESCENA_JS}</script>
-</body>
-</html>`;
-  }, [modelo, gltf, config]);
+/** Página del visor con Three.js y la escena adentro (la genera `npm run escena`): no necesita internet. */
+let pagina: Promise<string> | null = null;
+function obtenerPagina(): Promise<string> {
+  pagina ??= Asset.fromModule(require('../../../assets/escena3d/visor.html'))
+    .downloadAsync()
+    .then((a) => {
+      if (!a.localUri) throw new Error('No se encontró el visor 3D');
+      return a.localUri;
+    })
+    .catch((e) => {
+      pagina = null; // permitir reintentar si falló
+      throw e;
+    });
+  return pagina;
+}
 
+/**
+ * Motor 3D en el CELULAR: la escena corre con Three.js dentro de un WebView que abre una página local.
+ * Al avisar "listo" se le manda la configuración y el modelo; después avisa toques y errores.
+ */
+export default function VisorEscena(props: PropsVisor) {
+  const vista = useRef<any>(null);
+  const actual = useRef(props);
+  actual.current = props;
+  const [uri, setUri] = useState<string | null>(null);
+  const [intento, setIntento] = useState(0);
+
+  useEffect(() => {
+    let vigente = true;
+    obtenerPagina().then(
+      (u) => vigente && setUri(u),
+      (e) => vigente && actual.current.onError(e?.message ?? 'Error 3D'),
+    );
+    return () => {
+      vigente = false;
+    };
+  }, []);
+
+  const mandar = (mensaje: unknown) => vista.current?.injectJavaScript(`window.resiRecibir(${JSON.stringify(mensaje)}); true;`);
+
+  if (!uri) return null;
   return (
     <VistaWeb
+      key={intento}
+      ref={vista}
       originWhitelist={['*']}
-      source={{ html }}
+      source={{ uri }}
+      allowFileAccess
+      allowingReadAccessToURL={uri}
       style={styles.vista}
       javaScriptEnabled
-      domStorageEnabled
       scrollEnabled={false}
+      // El sistema puede matar el proceso del WebView por falta de memoria: esa vista ya no sirve, se crea otra
+      onRenderProcessGone={() => setIntento((n) => n + 1)}
+      onContentProcessDidTerminate={() => setIntento((n) => n + 1)}
       onMessage={(ev: any) => {
         try {
           const data = JSON.parse(ev.nativeEvent.data);
-          if (data.type === 'tap') onTocar?.();
-          else if (data.type === 'error') onError(data.message || 'Error 3D');
+          const { modelo, gltf, config } = actual.current;
+          if (data.type === 'listo') mandar({ type: 'config', resi: { ...config, modelo, gltf } });
+          else if (data.type === 'tap') actual.current.onTocar?.();
+          else if (data.type === 'error') actual.current.onError(data.message || 'Error 3D');
         } catch {}
       }}
     />

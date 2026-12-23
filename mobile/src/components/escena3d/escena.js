@@ -1,12 +1,8 @@
-/**
- * Código de la escena 3D que se ejecuta DENTRO del WebView/iframe del visor (ver VisorEscena.tsx).
- * Se exporta como texto porque corre en otro contexto (el HTML del visor), no en React Native.
- * Reglas para editarlo: JavaScript simple (ES5/ES2015), sin acentos graves (`) ni "${".
- */
-export const ESCENA_JS = String.raw`/*
+/*
  * Escena 3D de los avatares de ReSí! (corre DENTRO del WebView / iframe, con Three.js r128).
+ * JavaScript simple (ES2015): no pasa por Metro ni TypeScript. Después de editarlo: npm run escena
  *
- * Recibe la configuración en window.RESI:
+ * La inicia arranque.js con window.ResiEscena(config):
  *   { modelo: 'tomate' | 'mariposa' | 'hornero', gltf: el modelo .glb en base64 (o null para el hornero),
  *     escala: número (crece con la etapa), margen: aire alrededor del modelo,
  *     controles: mostrar barra de zoom y botón de reinicio, circulo: el marco es circular,
@@ -19,9 +15,8 @@ export const ESCENA_JS = String.raw`/*
  *   - Mariposa: al tocarla se asusta y vuela rápido.
  *   - Hornero: al tocarlo vuela alrededor de su casita de barro y vuelve.
  */
-(function () {
+window.ResiEscena = function (C) {
   'use strict';
-  var C = window.RESI || {};
   var estado = document.getElementById('status');
 
   function avisar(tipo, extra) {
@@ -704,5 +699,4 @@ export const ESCENA_JS = String.raw`/*
     render.render(escena, camara);
   }
   animar();
-})();
-`;
+};

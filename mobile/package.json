@@ -14,6 +14,7 @@
     "test:juegos": "node scripts/probar-juegos.mjs",
     "build:apk": "eas build -p android --profile preview",
     "build:aab": "eas build -p android --profile production",
+    "escena": "node scripts/preparar-escena.mjs",
     "web": "node scripts/preparar-web.mjs && expo start --web",
     "export:web": "node scripts/preparar-web.mjs && expo export -p web && node scripts/post-export-web.mjs"
   },
