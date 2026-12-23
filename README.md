@@ -453,8 +453,10 @@ El panel admin todavía usa la paleta anterior (`admin/src/styles.css`).
 ### Personalizar el arte de los avatares
 
 `mobile/src/components/AvatarArt.tsx` dibuja **siempre el avatar en 3D** (Three.js en un WebView; en web, un iframe)
-en todas las pantallas: inicio, avatares, registro y celebración. El código de la escena está en
-`mobile/src/components/escena3d/escena3d.ts` y el componente que la monta en `Modelo3DViewer.tsx`.
+en todas las pantallas: inicio, avatares, registro y celebración. Todo el 3D está detrás del componente
+`Escena3D` (`mobile/src/components/escena3d/`): para cambiar de motor sólo hay que reemplazar `VisorEscena.tsx` (celular)
+y `VisorEscena.web.tsx` (web). La escena se edita en `escena.js` y **después hay que correr `npm run escena`**, que
+arma `assets/escena3d/visor.html` con Three.js incluido: el 3D no necesita internet. Se pausa sola en pantallas ocultas.
 
 | Avatar | Modelo | Al tocarlo |
 |---|---|---|
@@ -474,10 +476,10 @@ Controles en las vistas grandes:
 
 | Modelo | Antes | Después | Cambios |
 |---|---|---|---|
-| Tomatera | 2,26 MB | 0,49 MB | Texturas 2048→1024 px con *alpha bleeding* (sin halos), PNG con paleta, UV sin uso eliminadas |
+| Tomatera | 2,26 MB | 0,39 MB | Texturas 2048→1024 px con *alpha bleeding* (sin halos), PNG con paleta, UV sin uso eliminadas; después, índices de 16 bits y texturas WebP (`aligerar_glb.py`) |
 | Mariposa | 0,20 MB | 0,20 MB | Sin emisión al 100 % ni metalizado (ahora tiene volumen), sin lámpara sobrante, pose de 3/4, animación corregida (tenía 4 errores del validador glTF) |
 
-Los dos pasan el validador oficial de Khronos sin errores. Para optimizar un modelo nuevo descargado de Sketchfab:
+Los dos pasaron el validador oficial de Khronos sin errores (la tomatera, antes de `aligerar_glb.py`). Para optimizar un modelo nuevo descargado de Sketchfab:
 
 ```bash
 python3 mobile/herramientas/optimizar_modelos.py <carpeta_con_los_originales> <carpeta_de_salida>
@@ -485,7 +487,7 @@ python3 mobile/herramientas/optimizar_modelos.py <carpeta_con_los_originales> <c
 
 (requiere `pip install pillow numpy`; el script tiene una sección por modelo que se puede copiar para uno nuevo).
 
-Para sumar un modelo nuevo: agregá la carpeta en `assets/models/`, registrala en `MODEL_ASSETS` (`Modelo3DViewer.tsx`),
+Para sumar un modelo nuevo: agregá el `.glb` en `assets/models/`, registralo en `escena3d/tipos.ts` y `escena3d/modelos.ts`,
 mapeá la clave en `modeloDe()` (`AvatarArt.tsx`) y agregá sus créditos en `src/constantes/creditos.ts`.
 La `clave` de cada avatar se edita en el panel admin.
 
