@@ -28,7 +28,6 @@ function modeloDe(clave: string): ClaveModelo {
 /** Desde este tamaño se muestran la barra de zoom y el botón de reinicio. */
 const TAMANO_CONTROLES = 150;
 
-
 /**
  * Avatar del alumno dibujado SIEMPRE con su modelo 3D interactivo (se puede girar y tocar).
  * El visor encuadra el modelo solo, así entra completo y centrado en cualquier forma:
@@ -73,8 +72,6 @@ export default function AvatarArt({
     >
       {anchoFinal > 0 && (
         <Escena3D
-          // al cambiar de forma o tamaño se vuelve a crear el visor para recalcular el encuadre
-          key={`${forma}-${anchoFinal}x${tamano}`}
           modelo={modeloDe(clave)}
           etapa={etapa}
           ancho={anchoFinal}
