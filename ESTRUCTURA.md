@@ -183,9 +183,10 @@ Para agregar una sección del panel: crear `pages/Nueva.jsx`, sumarla a `RUTAS` 
 ```
 mobile/
 ├── app.json / eas.json       Configuración de Expo y de los builds (APK)
-├── metro.config.js           Permite empaquetar modelos 3D (.gltf / .bin)
+├── metro.config.js           Permite empaquetar modelos 3D (.glb)
 ├── .env.example              EXPO_PUBLIC_API_URL
 ├── assets/                   Ícono, splash y modelos 3D (assets/models/<modelo>.glb + licencias/)
+│                             assets/escena3d/visor.html: visor 3D del celular (generado, no editar a mano)
 ├── public/                   VERSIÓN WEB / PWA (se sirve en /app)
 │   ├── index.html               página base: manifest, íconos, metadatos de iPhone
 │   ├── manifest.webmanifest     nombre, íconos, colores y accesos directos de la app instalable
@@ -193,10 +194,12 @@ mobile/
 │   ├── iconos/                  íconos de la PWA (Android, iPhone, favicon)
 │   └── escena3d/                visor 3D para la web (iframe aislado; escena.js y vendor/ se generan)
 ├── scripts/
-│   ├── preparar-web.mjs         genera la escena 3D web y copia Three.js y el lector de QR (zxing) a public/
+│   ├── preparar-escena.mjs      arma la escena 3D del celular y de la web    → npm run escena
+│   ├── preparar-web.mjs         lo anterior + copia el lector de QR (zxing) a public/
 │   ├── post-export-web.mjs      agrega la CSP y completa el service worker  → npm run export:web
 │   └── probar-juegos.mjs        pruebas de la lógica de los minijuegos      → npm run test:juegos
 ├── herramientas/
+│   ├── aligerar_glb.py       Achica un .glb ya empaquetado (índices de 16 bits, texturas WebP)
 │   ├── optimizar_modelos.py  Optimiza modelos glTF (texturas, datos sin uso, materiales, orientación)
 │   └── empaquetar_glb.py     Junta gltf + bin + texturas en un solo .glb (necesario para el APK)
 ├── app/                      PANTALLAS (expo-router: cada archivo es una ruta)
@@ -267,8 +270,10 @@ mobile/
         ├── LoboMarino.tsx          mascota animada e interactiva
         ├── marca/Logo.tsx          logo oficial (variante principal / negativa según el tema)
         ├── AvatarArt.tsx           avatar con su modelo 3D (en todas las pantallas)
-        ├── Modelo3DViewer.tsx      monta el visor 3D (WebView / iframe) y le pasa la configuración
-        ├── escena3d/escena3d.ts    escena 3D: maceta, hornero, zoom, sacudida, vuelos (corre dentro del visor)
+        ├── escena3d/Escena3D.tsx   única entrada al 3D (modelo, etapa, tamaño, activa, onTocar); se pausa sola
+        │   ├── VisorEscena(.web).tsx   motor de cada plataforma: WebView en el celular, iframe en la web
+        │   ├── modelos.ts · tipos.ts   archivo de cada modelo · contrato entre la app y el motor
+        │   └── escena.js               la escena: maceta, hornero, zoom, sacudida, vuelos (después: npm run escena)
         ├── MarcoCamara.tsx         marco de cámara con esquinas y línea de escaneo
         ├── Celebracion.tsx         modal de festejo con confeti
         └── GrupoImagen.tsx         imagen de grupo (catálogo de íconos o foto)
@@ -319,4 +324,4 @@ Ver `android-pwa/README.md`.
 | Agregar una tabla/campo | `Models/` + `AppDbContext.cs` + nueva migración (`dotnet ef migrations add …`) **y** un archivo nuevo en `backend-rust/migrations/` (SQL con `IF NOT EXISTS`) |
 | Agregar una pantalla en la app | nuevo archivo en `mobile/app/` |
 | Agregar una pestaña inferior | `mobile/app/(tabs)/` + `PESTANAS` en `src/components/TabBar.tsx` |
-| Agregar un avatar 3D | `mobile/assets/models/` + `MODEL_ASSETS` en `Modelo3DViewer.tsx` + `modeloDe()` en `AvatarArt.tsx` |
+| Agregar un avatar 3D | `mobile/assets/models/` + `tipos.ts` y `modelos.ts` en `src/components/escena3d/` + `modeloDe()` en `AvatarArt.tsx` |

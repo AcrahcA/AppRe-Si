@@ -2,3 +2,16 @@
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; touch-action: none; user-select: none; }
 canvas { display: block; width: 100%; height: 100%; }
 #status { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-family: sans-serif; font-size: 11px; color: #4A6560; pointer-events: none; }
+
+/* Barra de zoom y botón de reinicio: sólo en vistas grandes. En marcos circulares van más adentro. */
+.zona, .reinicio { display: none; position: fixed; z-index: 5; }
+.con-controles .zona { display: block; }
+.con-controles .reinicio { display: flex; }
+.zona { top: 18%; bottom: 18%; left: 3%; width: 28px; touch-action: none; }
+.circulo .zona { top: 30%; bottom: 30%; left: 9%; }
+.linea { position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; border-radius: 2px; background: rgba(255,255,255,.55); box-shadow: 0 0 2px rgba(0,0,0,.35); opacity: .45; transition: opacity .2s; }
+.perilla { position: absolute; left: 7px; width: 14px; height: 14px; margin-top: -7px; border-radius: 7px; background: rgba(255,255,255,.85); box-shadow: 0 1px 3px rgba(0,0,0,.35); opacity: .55; transition: opacity .2s; }
+.zona.activa .linea, .zona.activa .perilla { opacity: 1; }
+.reinicio { right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 13px; border: 0; padding: 0; background: rgba(255,255,255,.35); box-shadow: 0 0 2px rgba(0,0,0,.25); opacity: .5; align-items: center; justify-content: center; }
+.circulo .reinicio { right: 9%; top: calc(50% - 13px); }
+.reinicio:active { opacity: 1; }

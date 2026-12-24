@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { FormaAvatar } from '../context/PreferenciasContext';
 import { radio } from '../theme';
-import Modelo3DViewer, { type ClaveModelo } from './Modelo3DViewer';
+import Escena3D from './escena3d/Escena3D';
+import type { ClaveModelo } from './escena3d/tipos';
 
 /** Colores de fondo y de detalle de cada avatar (derivados de la paleta de marca). */
 const COLORES: Record<string, { color: string; tinta: string }> = {
@@ -18,7 +19,7 @@ export const tintaAvatar = (clave: string) => (COLORES[clave] ?? GENERICO).tinta
 /**
  * Modelo 3D que usa cada avatar:
  * 'tomate' → tomatera en maceta · 'mariposa' → butterfly · 'hornero' → pájaro hornero con su casita de barro.
- * Para sumar un modelo nuevo: agregalo en MODEL_ASSETS (Modelo3DViewer.tsx) o en la escena, y mapealo acá.
+ * Para sumar un modelo nuevo: agregalo en escena3d/tipos.ts y escena3d/modelos.ts, y mapealo acá.
  */
 function modeloDe(clave: string): ClaveModelo {
   return clave === 'hornero' ? 'hornero' : clave === 'mariposa' ? 'mariposa' : 'tomate';
@@ -26,7 +27,6 @@ function modeloDe(clave: string): ClaveModelo {
 
 /** Desde este tamaño se muestran la barra de zoom y el botón de reinicio. */
 const TAMANO_CONTROLES = 150;
-
 
 /**
  * Avatar del alumno dibujado SIEMPRE con su modelo 3D interactivo (se puede girar y tocar).
@@ -71,17 +71,15 @@ export default function AvatarArt({
       }}
     >
       {anchoFinal > 0 && (
-        <Modelo3DViewer
-          // al cambiar de forma o tamaño se vuelve a crear el visor para recalcular el encuadre
-          key={`${forma}-${anchoFinal}x${tamano}`}
-          clave={modeloDe(clave)}
+        <Escena3D
+          modelo={modeloDe(clave)}
           etapa={etapa}
-          tamano={anchoFinal}
+          ancho={anchoFinal}
           alto={tamano}
           margen={forma === 'circulo' ? 1.1 : 1.04}
           controles={tamano >= TAMANO_CONTROLES}
           circulo={forma === 'circulo'}
-          onPressModelo={onPressModelo}
+          onTocar={onPressModelo}
         />
       )}
     </View>

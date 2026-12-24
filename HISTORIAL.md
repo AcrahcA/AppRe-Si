@@ -12,6 +12,20 @@ Formato de cada entrada:
 
 ---
 
+## v3.7 — 2026-12-23 · Avatares 3D más livianos y sin internet
+
+### Mejorado
+- **El 3D ya no baja Three.js de internet:** viaja dentro de la app (`mobile/assets/escena3d/visor.html`, unos 0,7 MB).
+- **Las escenas se pausan** cuando su pantalla no está a la vista (otra pestaña o el perfil encima) y retoman al volver.
+- **Cambiar la forma o el tamaño del avatar no recrea el visor:** la escena se adapta sola.
+- `tomatera.glb` pasa de 484 a 387 KB. La textura de las hojas quedó idéntica y la de los tomates, sin diferencia visible.
+- Todo el 3D quedó detrás de `Escena3D`, para poder cambiar de motor sin tocar las pantallas.
+
+### Acción necesaria después de `git pull`
+- Ninguna para usar la app. Si editás `src/components/escena3d/escena.js` o `public/escena3d/`, corré `npm run escena`.
+
+---
+
 ## v3.6 — 2026-12-19 · Detección en vivo al escanear (sólo con la API de Rust)
 
 ### Nuevo

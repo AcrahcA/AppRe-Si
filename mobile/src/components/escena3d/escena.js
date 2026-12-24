@@ -1,16 +1,13 @@
-/**
- * Código de la escena 3D que se ejecuta DENTRO del WebView/iframe del visor (ver Modelo3DViewer.tsx).
- * Se exporta como texto porque corre en otro contexto (el HTML del visor), no en React Native.
- * Reglas para editarlo: JavaScript simple (ES5/ES2015), sin acentos graves (`) ni "${".
- */
-export const ESCENA_JS = String.raw`/*
+/*
  * Escena 3D de los avatares de ReSí! (corre DENTRO del WebView / iframe, con Three.js r128).
+ * JavaScript simple (ES2015): no pasa por Metro ni TypeScript. Después de editarlo: npm run escena
  *
- * Recibe la configuración en window.RESI:
+ * La inicia arranque.js con window.ResiEscena(config):
  *   { modelo: 'tomate' | 'mariposa' | 'hornero', gltf: el modelo .glb en base64 (o null para el hornero),
  *     escala: número (crece con la etapa), margen: aire alrededor del modelo,
  *     controles: mostrar barra de zoom y botón de reinicio, circulo: el marco es circular,
- *     reducido: el usuario pidió reducir el movimiento }
+ *     reducido: el usuario pidió reducir el movimiento, activa: false = en pausa }
+ * Devuelve { ajustar(cambios) }: cambia todo menos el modelo sin volver a crearla. Al marco se adapta sola.
  *
  * Interacciones:
  *   - Arrastrar: gira el avatar.            - Barra fina a la izquierda: agrandar / achicar.
@@ -19,9 +16,8 @@ export const ESCENA_JS = String.raw`/*
  *   - Mariposa: al tocarla se asusta y vuela rápido.
  *   - Hornero: al tocarlo vuela alrededor de su casita de barro y vuelve.
  */
-(function () {
+window.ResiEscena = function (C) {
   'use strict';
-  var C = window.RESI || {};
   var estado = document.getElementById('status');
 
   function avisar(tipo, extra) {
@@ -68,6 +64,7 @@ export const ESCENA_JS = String.raw`/*
   var mezclador = null;
   var reloj = new T.Clock();
   var tiempo = 0;
+  var medidas = null; // tamaño y centro originales del avatar, y su radio y media altura con escala 1
   var distanciaBase = 3;
   var zoom = 1;
   var pulso = 0;
@@ -469,37 +466,41 @@ export const ESCENA_JS = String.raw`/*
     var centro = new T.Vector3();
     caja.getSize(tam);
     caja.getCenter(centro);
-    var escala = (1.75 * (C.escala || 1)) / (Math.max(tam.x, tam.y, tam.z) || 1);
-    envoltura.scale.setScalar(escala);
-    envoltura.position.set(-centro.x * escala, -centro.y * escala, -centro.z * escala);
+    medidas = { envoltura: envoltura, tam: tam, centro: centro, r: 1, h: 1 };
     pivot.add(envoltura);
-    pivot.updateMatrixWorld(true);
+    if (C.modelo === 'mariposa') voladora.obj = envoltura;
+    escalar();
+    medir();
+    encuadrar();
+    if (estado) estado.style.display = 'none';
+    listo = true;
+    if (!cuadro) pintar(); // cargó en pausa: igual se tiene que ver
+  }
 
+  /** Aplica el tamaño según la etapa y ubica lo que depende de él. */
+  function escalar() {
+    var tam = medidas.tam;
+    var centro = medidas.centro;
+    var escala = (1.75 * (C.escala || 1)) / (Math.max(tam.x, tam.y, tam.z) || 1);
+    medidas.envoltura.scale.setScalar(escala);
+    medidas.envoltura.position.set(-centro.x * escala, -centro.y * escala, -centro.z * escala);
     if (C.modelo === 'tomate') {
       planta.suelo = -tam.y * escala / 2 + 0.005;
       planta.altura = tam.y * escala;
     }
     if (C.modelo === 'mariposa') {
-      voladora.obj = envoltura;
-      voladora.casa.copy(envoltura.position);
+      voladora.casa.copy(medidas.envoltura.position);
       voladora.radio = Math.max(tam.x, tam.y, tam.z) * escala * 0.32;
     }
-
-    encuadrar(envoltura);
-    if (estado) estado.style.display = 'none';
-    listo = true;
   }
 
-  /**
-   * Encuadre automático como cilindro: mide el radio horizontal (r) y la media altura (h) reales
-   * y aleja la cámara lo justo para que el avatar de la etapa 4 entre completo en cualquier ángulo
-   * y en cualquier forma de marco. Las etapas anteriores se ven un poco más chicas.
-   */
-  function encuadrar(obj) {
+  /** Mide una sola vez el radio horizontal (r) y la media altura (h) reales, recorriendo los vértices. */
+  function medir() {
     var r = 0;
     var h = 0;
     var v = new T.Vector3();
-    obj.traverse(function (n) {
+    pivot.updateMatrixWorld(true);
+    medidas.envoltura.traverse(function (n) {
       var p = n.isMesh && n.geometry && n.geometry.attributes.position;
       if (!p) return;
       for (var i = 0; i < p.count; i++) {
@@ -509,13 +510,32 @@ export const ESCENA_JS = String.raw`/*
       }
     });
     var k = 0.999 / (C.escala || 1);
-    r = (r || 1) * k;
-    h = (h || 1) * k;
+    medidas.r = (r || 1) * k;
+    medidas.h = (h || 1) * k;
+  }
+
+  /**
+   * Encuadre automático como cilindro: aleja la cámara lo justo para que el avatar de la etapa 4 entre
+   * completo en cualquier ángulo y en cualquier forma de marco. Las etapas anteriores se ven un poco más chicas.
+   */
+  function encuadrar() {
     var fovV = T.MathUtils.degToRad(camara.fov);
     var fovH = 2 * Math.atan(Math.tan(fovV / 2) * camara.aspect);
-    distanciaBase = Math.max(h / Math.tan(fovV / 2) + r, r / Math.sin(fovH / 2)) * (C.margen || 1.06);
+    distanciaBase = Math.max(medidas.h / Math.tan(fovV / 2) + medidas.r, medidas.r / Math.sin(fovH / 2)) * (C.margen || 1.06);
     aplicarZoom();
   }
+
+  /** El marco cambió de forma o de tamaño. */
+  window.addEventListener('resize', function () {
+    // con la pantalla oculta puede medir 0: se espera a la medida real
+    if (!window.innerWidth || !window.innerHeight) return;
+    camara.aspect = window.innerWidth / window.innerHeight;
+    camara.updateProjectionMatrix();
+    render.setSize(window.innerWidth, window.innerHeight);
+    if (!listo) return;
+    encuadrar();
+    pintar(); // cambiar el tamaño borra el dibujo
+  });
 
   function aplicarZoom() {
     var d = distanciaBase * zoom;
@@ -555,17 +575,6 @@ export const ESCENA_JS = String.raw`/*
   }
 
   function crearControles() {
-    var css = document.createElement('style');
-    css.textContent =
-      '.zona{position:fixed;top:' + (C.circulo ? '30%' : '18%') + ';bottom:' + (C.circulo ? '30%' : '18%') + ';left:' + (C.circulo ? '9%' : '3%') + ';width:28px;touch-action:none;z-index:5}' +
-      '.linea{position:absolute;left:13px;top:0;bottom:0;width:2px;border-radius:2px;background:rgba(255,255,255,.55);box-shadow:0 0 2px rgba(0,0,0,.35);opacity:.45;transition:opacity .2s}' +
-      '.perilla{position:absolute;left:7px;width:14px;height:14px;margin-top:-7px;border-radius:7px;background:rgba(255,255,255,.85);box-shadow:0 1px 3px rgba(0,0,0,.35);opacity:.55;transition:opacity .2s}' +
-      '.zona.activa .linea,.zona.activa .perilla{opacity:1}' +
-      '.reinicio{position:fixed;' + (C.circulo ? 'right:9%;top:calc(50% - 13px)' : 'right:6px;top:6px') + ';width:26px;height:26px;border-radius:13px;border:0;padding:0;' +
-      'background:rgba(255,255,255,.35);box-shadow:0 0 2px rgba(0,0,0,.25);opacity:.5;z-index:5;display:flex;align-items:center;justify-content:center}' +
-      '.reinicio:active{opacity:1}';
-    document.head.appendChild(css);
-
     var zona = document.createElement('div');
     zona.className = 'zona';
     zona.setAttribute('aria-label', 'Agrandar o achicar el avatar');
@@ -624,7 +633,13 @@ export const ESCENA_JS = String.raw`/*
     avisar('reinicio');
   }
 
-  if (C.controles) crearControles();
+  /** Los controles existen siempre; estilo.css los muestra y los ubica según estas clases. */
+  function acomodarControles() {
+    document.body.classList.toggle('con-controles', !!C.controles);
+    document.body.classList.toggle('circulo', !!C.circulo);
+  }
+  crearControles();
+  acomodarControles();
 
   // ------------------------------------------------------------------ gestos sobre el avatar
   var arrastrando = false;
@@ -665,9 +680,22 @@ export const ESCENA_JS = String.raw`/*
   }
 
   // ------------------------------------------------------------------ bucle de animación
-  var VAIVEN = C.reducido ? 0 : 0.35;
+  var cuadro = 0; // próximo cuadro pedido (0 = en pausa)
+  function pintar() { render.render(escena, camara); }
+
+  /** En pausa no se pide ningún cuadro: queda la última imagen y no gasta batería. */
+  function pausarORetomar() {
+    if (C.activa === false) {
+      cancelAnimationFrame(cuadro);
+      cuadro = 0;
+    } else if (!cuadro) {
+      reloj.getDelta(); // el tiempo en pausa no cuenta
+      cuadro = requestAnimationFrame(animar);
+    }
+  }
+
   function animar() {
-    requestAnimationFrame(animar);
+    cuadro = requestAnimationFrame(animar);
     var dt = Math.min(reloj.getDelta(), 0.05);
     tiempo += dt;
     if (mezclador) mezclador.update(dt * (C.modelo === 'mariposa' && voladora.vuelo < 0 ? 0.7 : 1));
@@ -678,7 +706,7 @@ export const ESCENA_JS = String.raw`/*
         velY *= 0.92;
       } else {
         velY = 0;
-        var objetivo = Math.sin(tiempo * 0.8) * VAIVEN; // vaivén suave alrededor de la mejor pose
+        var objetivo = Math.sin(tiempo * 0.8) * (C.reducido ? 0 : 0.35); // vaivén suave alrededor de la mejor pose
         var dif = Math.atan2(Math.sin(objetivo - pivot.rotation.y), Math.cos(objetivo - pivot.rotation.y));
         pivot.rotation.y += dif * 0.04;
         pivot.rotation.x += (0 - pivot.rotation.x) * 0.04;
@@ -701,8 +729,22 @@ export const ESCENA_JS = String.raw`/*
     } else {
       pivot.scale.setScalar(1);
     }
-    render.render(escena, camara);
+    pintar();
   }
-  animar();
-})();
-`;
+
+  pausarORetomar();
+
+  return {
+    ajustar: function (cambios) {
+      var escalaAnterior = C.escala;
+      Object.assign(C, cambios);
+      acomodarControles();
+      if (listo) {
+        if (C.escala !== escalaAnterior) escalar();
+        encuadrar();
+        if (C.activa === false) pintar();
+      }
+      pausarORetomar();
+    },
+  };
+};

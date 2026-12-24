@@ -1,21 +1,28 @@
 /*
- * Arranque del visor 3D en la web: espera la configuración que manda la app (sólo de la ventana que lo contiene)
- * y recién ahí carga la escena (escena.js, generada desde src/components/escena3d/escena3d.ts).
+ * Arranque del visor 3D: habla con la app e inicia la escena (escena.js).
+ *  - Celular: la app llama a window.resiRecibir(mensaje) y escucha a window.ReactNativeWebView.
+ *  - Web: mensajes con la ventana que contiene el iframe (y sólo con ella).
+ * Mensajes de la app: { type: 'config', resi: configuración + modelo } inicia la escena.
+ *                       { type: 'ajustar', resi: configuración } la cambia sin volver a crearla.
  */
 (function () {
   'use strict';
-  var iniciado = false;
+  var escena = null;
+
+  function recibir(datos) {
+    if (!datos || typeof datos.resi !== 'object') return;
+    if (datos.type === 'config' && !escena) escena = window.ResiEscena(datos.resi) || {};
+    else if (datos.type === 'ajustar' && escena && escena.ajustar) escena.ajustar(datos.resi);
+  }
+
+  window.resiRecibir = recibir;
   window.addEventListener('message', function (ev) {
-    if (iniciado || ev.source !== window.parent) return;
-    var datos;
-    try { datos = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch (_) { return; }
-    if (!datos || datos.type !== 'config' || typeof datos.resi !== 'object') return;
-    iniciado = true;
-    window.RESI = datos.resi;
-    var s = document.createElement('script');
-    s.src = 'escena.js';
-    document.body.appendChild(s);
+    if (window.parent === window || ev.source !== window.parent) return;
+    try { recibir(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); } catch (_) {}
   });
+
   // avisa que está listo para recibir la configuración
-  window.parent.postMessage(JSON.stringify({ type: 'listo' }), '*');
+  var listo = JSON.stringify({ type: 'listo' });
+  if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(listo);
+  else if (window.parent !== window) window.parent.postMessage(listo, '*');
 })();
