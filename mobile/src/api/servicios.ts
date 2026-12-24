@@ -3,6 +3,7 @@
  * Las pantallas importan desde acá (nunca arman URLs a mano).
  */
 import { api, subirArchivo } from './client';
+import { invalidar, type ClaveCache } from '../lib/cache';
 import type {
   AuthResponse,
   Avatar,
@@ -28,6 +29,14 @@ export interface ResultadoInversion {
 }
 export interface ResultadoCanje { entrega: Entrega; xpBanco: number; rachaActual: number; totalReciclajes: number }
 
+/**
+ * Tras una acción real (haya salido bien o no: un canje vencido o un escaneo rechazado también quedan en el historial)
+ * marca como vencidas las listas que cambia, para que se vuelvan a pedir la próxima vez que se muestren.
+ */
+function tras<T>(pedido: Promise<T>, ...claves: ClaveCache[]): Promise<T> {
+  return pedido.finally(() => invalidar(...claves));
+}
+
 export const authApi = {
   login: (username: string, password: string) =>
     api<AuthResponse>('/auth/login', { method: 'POST', body: { username, password } }),
@@ -52,36 +61,42 @@ export const recreosApi = {
 
 export const entregasApi = {
   historial: () => api<Entrega[]>('/entregas'),
-  crear: (uriFoto: string) => subirArchivo<Entrega>('/entregas', 'foto', uriFoto),
+  crear: (uriFoto: string) => tras(subirArchivo<Entrega>('/entregas', 'foto', uriFoto), 'historial', 'dashboard'),
   /** Mira un cuadro de la cámara sin crear ninguna entrega (la API de producción vieja responde 404). */
   previsualizar: (uriFoto: string) => subirArchivo<Previa>('/entregas/previsualizar', 'foto', uriFoto),
   canjear: (id: number | string, metodo: MetodoValidacion, codigo: string) =>
-    api<ResultadoCanje>(`/entregas/${id}/canje`, { method: 'POST', body: { metodo, codigo } }),
+    tras(api<ResultadoCanje>(`/entregas/${id}/canje`, { method: 'POST', body: { metodo, codigo } }), 'dashboard', 'historial', 'coleccion'),
 };
 
 export const avataresApi = {
   coleccion: () => api<Coleccion>('/avatares'),
-  invertir: (id: number, xp: number) => api<ResultadoInversion>(`/avatares/${id}/invertir`, { method: 'POST', body: { xp } }),
-  activar: (id: number) => api(`/avatares/${id}/activar`, { method: 'POST' }),
-  desbloquear: (avatarId: number) => api(`/avatares/desbloquear/${avatarId}`, { method: 'POST' }),
+  invertir: (id: number, xp: number) =>
+    tras(api<ResultadoInversion>(`/avatares/${id}/invertir`, { method: 'POST', body: { xp } }), 'coleccion', 'dashboard'),
+  activar: (id: number) => tras(api(`/avatares/${id}/activar`, { method: 'POST' }), 'coleccion', 'dashboard'),
+  desbloquear: (avatarId: number) =>
+    tras(api(`/avatares/desbloquear/${avatarId}`, { method: 'POST' }), 'coleccion', 'dashboard'),
 };
 
 export const gruposApi = {
   mios: () => api<GrupoResumen[]>('/grupos'),
   crear: (datos: { nombre: string; descripcion: string; imagen: string }) =>
-    api<GrupoDetalle>('/grupos', { method: 'POST', body: datos }),
+    tras(api<GrupoDetalle>('/grupos', { method: 'POST', body: datos }), 'grupos'),
   detalle: (id: number | string) => api<GrupoDetalle>(`/grupos/${id}`),
   editar: (id: number | string, datos: { nombre?: string; descripcion?: string; imagen?: string }) =>
-    api<GrupoDetalle>(`/grupos/${id}`, { method: 'PUT', body: datos }),
-  subirImagen: (id: number | string, uri: string) => subirArchivo<GrupoDetalle>(`/grupos/${id}/imagen`, 'imagen', uri),
+    tras(api<GrupoDetalle>(`/grupos/${id}`, { method: 'PUT', body: datos }), 'grupos'),
+  subirImagen: (id: number | string, uri: string) =>
+    tras(subirArchivo<GrupoDetalle>(`/grupos/${id}/imagen`, 'imagen', uri), 'grupos'),
   permisos: (id: number | string, miembrosPuedenEditar: boolean) =>
-    api(`/grupos/${id}/permisos`, { method: 'PUT', body: { miembrosPuedenEditar } }),
+    tras(api(`/grupos/${id}/permisos`, { method: 'PUT', body: { miembrosPuedenEditar } }), 'grupos'),
   agregar: (id: number | string, username: string) =>
-    api<GrupoDetalle>(`/grupos/${id}/miembros`, { method: 'POST', body: { username } }),
-  quitar: (id: number | string, estudianteId: number) => api(`/grupos/${id}/miembros/${estudianteId}`, { method: 'DELETE' }),
+    tras(api<GrupoDetalle>(`/grupos/${id}/miembros`, { method: 'POST', body: { username } }), 'grupos'),
+  quitar: (id: number | string, estudianteId: number) =>
+    tras(api(`/grupos/${id}/miembros/${estudianteId}`, { method: 'DELETE' }), 'grupos'),
   cambiarRol: (id: number | string, estudianteId: number, rol: RolGrupo) =>
-    api(`/grupos/${id}/miembros/${estudianteId}/rol`, { method: 'PUT', body: { rol } }),
+    tras(api(`/grupos/${id}/miembros/${estudianteId}/rol`, { method: 'PUT', body: { rol } }), 'grupos'),
   mensajes: (id: number | string, despuesDe?: number | null) =>
     api<Mensaje[]>(`/grupos/${id}/mensajes${despuesDe ? `?despuesDe=${despuesDe}` : ''}`),
-  enviar: (id: number | string, texto: string) => api<Mensaje>(`/grupos/${id}/mensajes`, { method: 'POST', body: { texto } }),
+  // La lista de grupos muestra el último mensaje
+  enviar: (id: number | string, texto: string) =>
+    tras(api<Mensaje>(`/grupos/${id}/mensajes`, { method: 'POST', body: { texto } }), 'grupos'),
 };

@@ -18,7 +18,7 @@ import { crearEstilos, espacio, radio, useColores } from '../../src/theme';
 export default function Grupos() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos, error, cargando, refrescando, recargar } = useCarga(gruposApi.mios);
+  const { datos, error, cargando, refrescando, recargar } = useCarga('grupos', gruposApi.mios);
   const [crear, setCrear] = useState(false);
   const [form, setForm] = useState({ nombre: '', descripcion: '', imagen: 'catalogo:hoja' });
   const [guardando, setGuardando] = useState(false);

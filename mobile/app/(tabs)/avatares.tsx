@@ -79,7 +79,7 @@ function TarjetaAbierta({ av, xpBanco, ocupado, onInvertir, onActivar }: {
 export default function Avatares() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos, error, cargando, refrescando, recargar } = useCarga<Coleccion>(avataresApi.coleccion);
+  const { datos, error, cargando, refrescando, recargar } = useCarga<Coleccion>('coleccion', avataresApi.coleccion);
   const [sel, setSel] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [fiesta, setFiesta] = useState<Fiesta | null>(null);
