@@ -1,5 +1,5 @@
 import { ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { abrir } from '../../src/lib/navegacion';
 import { ChevronRight } from 'lucide-react-native';
 import Encabezado from '../../src/components/Encabezado';
 import { Aparecer, Presionable, Texto } from '../../src/components/ui';
@@ -17,7 +17,7 @@ export default function Juegos() {
         {JUEGOS.map((j, i) => (
           <Aparecer key={j.id} indice={i}>
             <Presionable
-              onPress={() => router.push(j.ruta)}
+              onPress={() => abrir(j.ruta)}
               style={styles.tarjeta}
               accessibilityRole="button"
               accessibilityLabel={`${j.nombre}. ${j.descripcion}`}

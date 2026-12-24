@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
+import { abrir } from '../../src/lib/navegacion';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import {
   Camera, CameraOff, CircleCheck, CircleX, Clock, House, Nfc, RefreshCw, Search, Sparkles, Sun, ZoomIn, ZoomOut,
@@ -263,7 +264,7 @@ export default function Escanear() {
                     {entrega.expiraEn ? ` Tenés hasta las ${new Date(entrega.expiraEn).toLocaleTimeString().slice(0, 5)}.` : ''}
                   </Texto>
                 </Tarjeta>
-                <Boton titulo="Validar en el tacho" icono={Nfc} onPress={() => router.push(`/canje/${entrega.id}`)} anchoCompleto />
+                <Boton titulo="Validar en el tacho" icono={Nfc} onPress={() => abrir(`/canje/${entrega.id}`)} anchoCompleto />
               </>
             ) : (
               <>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { abrir } from '../../src/lib/navegacion';
 import { ChevronRight, MessageCircle, Plus, Users, X } from 'lucide-react-native';
 import { gruposApi } from '../../src/api/servicios';
 import type { GrupoResumen } from '../../src/api/types';
@@ -31,7 +31,7 @@ export default function Grupos() {
       const g = await gruposApi.crear(form);
       setCrear(false);
       setForm({ nombre: '', descripcion: '', imagen: 'catalogo:hoja' });
-      router.push(`/grupo/${g.id}`);
+      abrir(`/grupo/${g.id}`);
     } catch (e: any) {
       setErrorCrear(e.message);
     } finally {
@@ -43,7 +43,7 @@ export default function Grupos() {
     const rol = rolesDe(colores)[item.miRol];
     return (
       <Aparecer indice={index}>
-        <Presionable style={styles.fila} onPress={() => router.push(`/grupo/${item.id}`)}
+        <Presionable style={styles.fila} onPress={() => abrir(`/grupo/${item.id}`)}
           accessibilityRole="button" accessibilityLabel={`Abrir grupo ${item.nombre}`}>
           <GrupoImagen imagen={item.imagen} tamano={52} />
           <View style={{ flex: 1, gap: 2 }}>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { abrir } from '../../src/lib/navegacion';
 import {
   CalendarCheck, Check, ChevronRight, Clock, Flame, Gamepad2, Heart, Hourglass, Recycle, ScanLine, Target, type LucideIcon,
 } from 'lucide-react-native';
@@ -206,7 +207,7 @@ export default function Inicio() {
         </Aparecer>
 
         <Aparecer indice={5}>
-          <Presionable onPress={() => router.push('/juegos')} style={[styles.recreo, styles.recreoInactivo]}
+          <Presionable onPress={() => abrir('/juegos')} style={[styles.recreo, styles.recreoInactivo]}
             accessibilityRole="button" accessibilityLabel="Abrir los minijuegos">
             <View style={[styles.recreoIcono, { backgroundColor: colores.marcaFondo }]}>
               <Gamepad2 size={22} color={colores.marcaAcento} />

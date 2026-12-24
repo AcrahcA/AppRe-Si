@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { History, House, PawPrint, ScanLine, Users, type LucideIcon } from 'lucide-react-native';
 import { crearEstilos, degradados, espacio, fuentes, sombras, useColores } from '../theme';
 import { useMovimientoReducido } from '../hooks/useMovimientoReducido';
+import { puedeCambiarDePestana } from '../lib/navegacion';
 import { Texto } from './ui';
 
 /** Pestañas de la barra inferior: ícono + etiqueta (nunca sólo ícono). */
@@ -95,9 +96,11 @@ export default function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 
   const ir = (nombre: string) => {
     const idx = rutas.findIndex((r) => r.name === nombre);
-    if (idx < 0) return;
+    if (idx < 0 || state.index === idx) return;
+    // Toques a lo loco: los que llegan pegados al anterior (o acumulados mientras la app estaba ocupada) se ignoran
+    if (!puedeCambiarDePestana()) return;
     Haptics.selectionAsync().catch(() => {});
-    if (state.index !== idx) navigateToTab(rutas[idx].key);
+    navigateToTab(rutas[idx].key);
   };
   const activa = (nombre: string) => rutas[state.index]?.name === nombre;
 

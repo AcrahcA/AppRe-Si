@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { abrir } from '../../../src/lib/navegacion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRight, MessageCircle, Send, Settings } from 'lucide-react-native';
 import { gruposApi } from '../../../src/api/servicios';
@@ -72,11 +73,11 @@ export default function GrupoChat() {
     <View style={{ flex: 1 }}>
       <Encabezado titulo={grupo?.nombre ?? 'Grupo'} subtitulo={grupo ? `${grupo.miembros.length} integrantes` : undefined} atras
         derecha={
-          <BotonEncabezado onPress={() => router.push(`/grupo/${id}/ajustes`)} etiqueta="Ajustes del grupo">
+          <BotonEncabezado onPress={() => abrir(`/grupo/${id}/ajustes`)} etiqueta="Ajustes del grupo">
             <Settings size={22} color={colores.primario} />
           </BotonEncabezado>
         } />
-      <Presionable style={styles.info} onPress={() => router.push(`/grupo/${id}/ajustes`)} accessibilityRole="button"
+      <Presionable style={styles.info} onPress={() => abrir(`/grupo/${id}/ajustes`)} accessibilityRole="button"
         accessibilityLabel="Ver integrantes y ajustes">
         <GrupoImagen imagen={grupo?.imagen ?? null} tamano={40} />
         <Texto variante="chico" color={colores.textoSuave} numberOfLines={1} style={{ flex: 1 }}>

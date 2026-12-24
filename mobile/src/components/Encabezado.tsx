@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { abrirPerfil, volver } from '../lib/navegacion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, Zap } from 'lucide-react-native';
@@ -43,7 +43,7 @@ export default function Encabezado({
       >
         {atras ? (
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+            onPress={volver}
             style={[styles.circulo, styles.circuloBarra]}
             hitSlop={8}
             accessibilityRole="button"
@@ -53,7 +53,7 @@ export default function Encabezado({
           </Pressable>
         ) : (
           <Pressable
-            onPress={() => router.push('/perfil')}
+            onPress={abrirPerfil}
             style={[styles.circulo, styles.perfilBarra]}
             hitSlop={8}
             accessibilityRole="button"
@@ -75,7 +75,7 @@ export default function Encabezado({
       <View style={styles.fila}>
         {atras ? (
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+            onPress={volver}
             style={[styles.circulo, styles.volver]}
             hitSlop={8}
             accessibilityRole="button"
@@ -85,7 +85,7 @@ export default function Encabezado({
           </Pressable>
         ) : (
           <Pressable
-            onPress={() => router.push('/perfil')}
+            onPress={abrirPerfil}
             style={[styles.circulo, styles.perfil]}
             hitSlop={8}
             accessibilityRole="button"
