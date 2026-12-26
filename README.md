@@ -21,6 +21,8 @@ El alumno saca una foto del residuo durante el recreo, una **IA** la valida, y a
 
 ---
 
+> ¿Vas a seguir en otra computadora? Mirá [CONTINUAR_EN_OTRA_PC.md](CONTINUAR_EN_OTRA_PC.md).
+
 ## 1. Requisitos
 
 | Herramienta | Versión | Para qué |
