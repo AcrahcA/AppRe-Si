@@ -11,7 +11,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://appre-si.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://appre-si-rusr.onrender.com"
       }
     },
     "preview": {
@@ -20,7 +20,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://appre-si.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://appre-si-rusr.onrender.com"
       }
     },
     "production": {
