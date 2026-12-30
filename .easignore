@@ -1,0 +1,38 @@
+# Qué se sube a EAS para compilar el APK: sólo la app (mobile/).
+# Con este archivo EAS deja de leer los .gitignore, por eso se repite acá lo que nunca tiene que subir.
+
+# Todo lo que no es la app: APIs, panel, documentación y herramientas
+/.claude/
+/.github/
+/admin/
+/android-pwa/
+/backend/
+/backend-rust/
+/docs/
+/graphify-out/
+/*.md
+/docker-compose.yml
+
+# Secretos (la URL de la API sale de mobile/eas.json)
+.env
+.env.*
+*.jks
+*.keystore
+*.p8
+
+# Se instala o se genera durante la compilación
+node_modules/
+.expo/
+dist/
+dist-test/
+web-build/
+/mobile/android/
+/mobile/ios/
+*.apk
+*.aab
+*.log
+
+# Sólo para la versión web o para preparar los modelos 3D
+/mobile/public/
+/mobile/herramientas/
+__pycache__/
