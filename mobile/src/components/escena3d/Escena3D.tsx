@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { crearEstilos, useColores } from '../../theme';
 import { useMovimientoReducido } from '../../hooks/useMovimientoReducido';
@@ -19,13 +19,14 @@ export default function Escena3D(props: PropsEscena3D) {
   return <Escena key={props.modelo} {...props} />;
 }
 
-function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, circulo = false, activa = true, onTocar }: PropsEscena3D) {
+function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, circulo = false, activa = true, espera, onTocar }: PropsEscena3D) {
   const colores = useColores();
   const styles = useStyles();
   const reducido = useMovimientoReducido();
   const enFoco = useIsFocused(); // las pestañas ocultas siguen montadas: sin esto seguirían animando
   /** `undefined` = todavía se está leyendo. */
   const [gltf, setGltf] = useState<string | null | undefined>(undefined);
+  const [cargada, setCargada] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,24 +55,26 @@ function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, 
         <Text style={styles.error} numberOfLines={3}>{error}</Text>
       </View>
     );
-  if (gltf === undefined)
-    return (
-      <View style={[styles.caja, styles.centro, tamano]}>
-        <ActivityIndicator color={colores.primario} />
-      </View>
-    );
   return (
     <View style={[styles.caja, tamano]}>
-      <VisorEscena
-        modelo={modelo}
-        gltf={gltf}
-        config={config}
-        onTocar={onTocar}
-        onError={(mensaje) => {
-          console.warn('[Escena3D]', modelo, mensaje);
-          setError(mensaje);
-        }}
-      />
+      {!cargada && (
+        <View style={[StyleSheet.absoluteFill, styles.centro]} pointerEvents="none">
+          {espera ?? <ActivityIndicator color={colores.primario} />}
+        </View>
+      )}
+      {gltf !== undefined && (
+        <VisorEscena
+          modelo={modelo}
+          gltf={gltf}
+          config={config}
+          onTocar={onTocar}
+          onCargada={() => setCargada(true)}
+          onError={(mensaje) => {
+            console.warn('[Escena3D]', modelo, mensaje);
+            setError(mensaje);
+          }}
+        />
+      )}
     </View>
   );
 }

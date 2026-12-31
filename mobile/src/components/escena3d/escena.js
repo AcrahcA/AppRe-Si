@@ -475,6 +475,7 @@ window.ResiEscena = function (C) {
     if (estado) estado.style.display = 'none';
     listo = true;
     if (!cuadro) pintar(); // cargó en pausa: igual se tiene que ver
+    requestAnimationFrame(function () { avisar('cargada'); }); // ya se ve: la app saca la imagen de espera
   }
 
   /** Aplica el tamaño según la etapa y ubica lo que depende de él. */

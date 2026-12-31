@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 /**
  * Contrato de la escena 3D. El resto de la app sólo conoce `PropsEscena3D`: nada de WebView, iframe ni Three.js.
  * Para cambiar de motor 3D alcanza con reemplazar VisorEscena.tsx (celular) y VisorEscena.web.tsx (web)
@@ -21,6 +23,8 @@ export interface PropsEscena3D {
   circulo?: boolean;
   /** `false` la deja en pausa. Igual se pausa sola cuando su pantalla no está a la vista. */
   activa?: boolean;
+  /** Lo que se ve hasta que el modelo aparece (por defecto, un indicador de carga). */
+  espera?: ReactNode;
   onTocar?: () => void;
 }
 
@@ -44,5 +48,7 @@ export interface PropsVisor {
   /** Puede cambiar en cualquier momento: el motor la aplica sin volver a crear la escena. */
   config: ConfigEscena;
   onTocar?: () => void;
+  /** El modelo ya está dibujado. */
+  onCargada: () => void;
   onError: (mensaje: string) => void;
 }

@@ -12,7 +12,13 @@ Formato de cada entrada:
 
 ---
 
-## v3.8 — 2026-12-31 · Más velocidad en la app
+## v3.8 — 2026-12-31 · Avatares: diseño nuevo, vista previa y más velocidad
+
+### Nuevo
+- **Avatares con tarjetas inclinadas** (`TarjetaPersonaje.tsx`): el elegido se abre grande, con su modelo 3D para girarlo,
+  tocarlo y agrandarlo.
+- **Vista previa de los bloqueados:** se pueden abrir y ver en 3D. Para usarlos en Inicio hay que desbloquearlos, como antes.
+- Mientras arranca el 3D se ve la imagen del avatar, en lugar de un indicador de carga.
 
 ### Mejorado
 - **Un solo avatar 3D vivo por lista.** En Avatares y en el registro cada avatar abría su propio visor 3D; ahora sólo lo

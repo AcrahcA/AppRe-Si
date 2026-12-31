@@ -72,6 +72,7 @@ export default function VisorEscena(props: PropsVisor) {
           const data = JSON.parse(ev.nativeEvent.data);
           const { modelo, gltf, config } = actual.current;
           if (data.type === 'listo') mandar({ type: 'config', resi: { ...config, modelo, gltf } });
+          else if (data.type === 'cargada') actual.current.onCargada();
           else if (data.type === 'tap') actual.current.onTocar?.();
           else if (data.type === 'error') actual.current.onError(data.message || 'Error 3D');
         } catch {}

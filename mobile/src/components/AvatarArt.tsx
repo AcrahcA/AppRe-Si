@@ -57,7 +57,7 @@ export default function AvatarArt({
   tamano?: number;
   fondo?: boolean;
   forma?: FormaAvatar;
-  /** Imagen quieta en lugar del 3D (sólo marcos circulares). Los toques pasan al botón que la contiene. */
+  /** Imagen quieta en lugar del 3D. Los toques pasan al botón que la contiene. */
   fijo?: boolean;
   onPressModelo?: () => void;
 }) {
@@ -65,6 +65,14 @@ export default function AvatarArt({
   const [ancho, setAncho] = useState(0);
   const rect = forma === 'rectangulo';
   const anchoFinal = rect ? ancho : tamano;
+  const imagen = (
+    <Image
+      source={IMAGENES[modeloDe(clave)]}
+      style={{ width: tamano, height: tamano, transform: [{ scale: escalaDe(etapa) }] }}
+      resizeMode="contain"
+      fadeDuration={0}
+    />
+  );
 
   return (
     <View
@@ -81,14 +89,7 @@ export default function AvatarArt({
         overflow: 'hidden',
       }}
     >
-      {fijo ? (
-        <Image
-          source={IMAGENES[modeloDe(clave)]}
-          style={{ width: tamano, height: tamano, transform: [{ scale: escalaDe(etapa) }] }}
-          resizeMode="contain"
-          fadeDuration={0}
-        />
-      ) : anchoFinal > 0 && (
+      {fijo ? imagen : anchoFinal > 0 && (
         <Escena3D
           modelo={modeloDe(clave)}
           etapa={etapa}
@@ -97,6 +98,7 @@ export default function AvatarArt({
           margen={forma === 'circulo' ? 1.1 : 1.04}
           controles={tamano >= TAMANO_CONTROLES}
           circulo={forma === 'circulo'}
+          espera={imagen}
           onTocar={onPressModelo}
         />
       )}

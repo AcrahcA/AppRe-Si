@@ -269,7 +269,8 @@ mobile/
         ├── TabBar.tsx              barra inferior con íconos y botón central "Reciclar"
         ├── LoboMarino.tsx          mascota animada e interactiva
         ├── marca/Logo.tsx          logo oficial (variante principal / negativa según el tema)
-        ├── AvatarArt.tsx           avatar con su modelo 3D (en todas las pantallas)
+        ├── AvatarArt.tsx           avatar con su modelo 3D, o su imagen con `fijo` (en todas las pantallas)
+        ├── TarjetaPersonaje.tsx    tarjetas inclinadas de Avatares (abierta en 3D / cerrada)
         ├── escena3d/Escena3D.tsx   única entrada al 3D (modelo, etapa, tamaño, activa, onTocar); se pausa sola
         │   ├── VisorEscena(.web).tsx   motor de cada plataforma: WebView en el celular, iframe en la web
         │   ├── modelos.ts · tipos.ts   archivo de cada modelo · contrato entre la app y el motor
