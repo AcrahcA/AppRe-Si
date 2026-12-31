@@ -28,6 +28,7 @@ export default function VisorEscena(props: PropsVisor) {
       try {
         const data = JSON.parse(ev.data);
         if (data.type === 'listo') iniciar();
+        else if (data.type === 'cargada') actual.current.onCargada();
         else if (data.type === 'tap') actual.current.onTocar?.();
         else if (data.type === 'error') actual.current.onError(data.message || 'Error 3D');
       } catch {}

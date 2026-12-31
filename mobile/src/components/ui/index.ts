@@ -1,4 +1,5 @@
 export * from './Aparecer';
+export * from './Reubicar';
 export * from './BarraProgreso';
 export * from './Boton';
 export * from './Campo';
