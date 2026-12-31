@@ -10,6 +10,7 @@ import { entregasApi } from '../../src/api/servicios';
 import type { Entrega, EstadoEntrega } from '../../src/api/types';
 import Encabezado from '../../src/components/Encabezado';
 import { Aparecer, EsqueletoPantalla, MenuDesplegable, EstadoVacio, Insignia, MensajeError, Presionable, Texto } from '../../src/components/ui';
+import AvisoConexion from '../../src/components/AvisoConexion';
 import { useCarga } from '../../src/hooks/useCarga';
 import { crearEstilos, espacio, type Paleta, radio, useColores } from '../../src/theme';
 
@@ -32,7 +33,7 @@ const FILTROS: { valor: Filtro; texto: string; icono: LucideIcon }[] = [
 export default function Historial() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos, error, cargando, refrescando, recargar } = useCarga('historial', entregasApi.historial);
+  const { datos, error, cargando, refrescando, servidorCaido, recargar } = useCarga('historial', entregasApi.historial);
   const [filtro, setFiltro] = useState<Filtro>('Todos');
   const items = useMemo(() => (datos ?? []).filter((e) => filtro === 'Todos' || e.estado === filtro), [datos, filtro]);
   const xpTotal = useMemo(() => (datos ?? []).reduce((s, e) => s + e.xpOtorgada, 0), [datos]);
@@ -83,6 +84,7 @@ export default function Historial() {
   return (
     <View style={{ flex: 1 }}>
       <Encabezado titulo="Mis entregas" subtitulo={datos ? `${datos.length} entregas · ${xpTotal} XP ganada` : undefined} />
+      <AvisoConexion servidorCaido={servidorCaido} />
       <View style={styles.filtros}>
         <MenuDesplegable
           etiqueta="Mostrar"

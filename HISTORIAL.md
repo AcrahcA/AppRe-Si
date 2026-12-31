@@ -12,6 +12,27 @@ Formato de cada entrada:
 
 ---
 
+## v3.9 — 2026-12-31 · La app abre con lo último que viste
+
+### Nuevo
+- **Datos guardados en el celular** (Inicio, Avatares, Historial y Grupos): la app abre sin esperar al servidor y actualiza
+  por detrás. Avisa
+  "Sin conexión a internet" o "El servidor no está disponible" según el caso, y al volver internet se actualiza sola.
+
+### Seguridad
+- Cifrados con AES-256-GCM, con la llave en el almacén seguro del sistema y atados a la sesión.
+- Sólo entra una lista de campos permitidos (`datosSeguros.ts`): sin contraseñas, token, nombre de usuario, direcciones de
+  fotos ni mensajes. Se borran al cerrar sesión o cambiar de cuenta y vencen a los 7 días. En la web no se guarda nada.
+
+### Corregido
+- Abrir la app sin red o con el servidor caído cerraba la sesión. Ahora sólo la cierra un rechazo del servidor.
+
+### Acción necesaria después de `git pull`
+- `npm install` en `mobile/` (se sumaron `expo-crypto` y `expo-network`). Para usarlo en un APK hay que compilar uno nuevo.
+- Pruebas: `npm run test:datos`.
+
+---
+
 ## v3.8 — 2026-12-31 · Avatares: diseño nuevo, vista previa y más velocidad
 
 ### Nuevo

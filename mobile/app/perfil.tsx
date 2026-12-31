@@ -24,7 +24,7 @@ export default function Perfil() {
   const { preferencia, setPreferencia } = useTema();
   if (!usuario) return null;
   const filas: [LucideIcon, string, string | number, string][] = [
-    [AtSign, 'Usuario', `@${usuario.username}`, colores.secundario],
+    [AtSign, 'Usuario', usuario.username ? `@${usuario.username}` : '…', colores.secundario],
     [School, 'Escuela', usuario.escuela, colores.primario],
     [GraduationCap, 'Curso', usuario.curso, colores.primario],
     [Sun, 'Turno', usuario.turno === 'Manana' ? 'Mañana' : 'Tarde', colores.acentoOscuro],

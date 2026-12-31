@@ -1,5 +1,5 @@
 /**
- * Caché en memoria de las listas que muestran las pestañas (inicio, avatares, historial y grupos).
+ * Caché de las listas que muestran las pestañas (inicio, avatares, historial y grupos).
  *
  * - Un solo pedido por clave a la vez: si dos partes de la app piden lo mismo mientras el pedido está en curso,
  *   las dos reciben el mismo resultado.
@@ -9,7 +9,8 @@
  *   en `api/servicios.ts`, para que ninguna pantalla se tenga que acordar.
  * - Se vacía al iniciar y al cerrar sesión: un usuario nunca ve datos de otro.
  *
- * Sólo vive en memoria: al cerrar la app se pierde (a propósito: nada viejo queda en el celular).
+ * Esto vive en memoria. En el celular, una parte filtrada se guarda además cifrada (`datosGuardados.ts`) y vuelve
+ * con `restaurar` al abrir la app.
  */
 
 /** Cuánto tiempo se consideran frescos los datos, en milisegundos. */
@@ -40,6 +41,17 @@ function entrada(clave: ClaveCache): Entrada {
   return e;
 }
 
+let alRecibir: ((clave: ClaveCache, datos: unknown) => void) | null = null;
+/** Avisa cada vez que llegan datos del servidor (para guardarlos en el celular). */
+export function setAlRecibir(fn: typeof alRecibir) {
+  alRecibir = fn;
+}
+
+/** Pone datos guardados de antes: se muestran enseguida y quedan vencidos, así se piden de nuevo. */
+export function restaurar(clave: ClaveCache, datos: unknown) {
+  Object.assign(entrada(clave), { hayDatos: true, datos, hora: 0 });
+}
+
 /** Lo guardado para esa clave (aunque esté vencido), o `undefined` si todavía no se pidió. */
 export function leer<T>(clave: ClaveCache): { datos: T } | undefined {
   const e = entradas.get(clave);
@@ -67,6 +79,7 @@ export function pedir<T>(clave: ClaveCache, cargar: () => Promise<T>, forzar = f
       if (epocaAlSalir === epoca) {
         e.datos = datos;
         e.hayDatos = true;
+        alRecibir?.(clave, datos);
         // Si invalidaron mientras viajaba el pedido, los datos pueden ser anteriores a la acción: quedan vencidos
         e.hora = e.version === versionAlSalir ? Date.now() : 0;
       }

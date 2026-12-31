@@ -7,6 +7,7 @@ import {
 } from 'lucide-react-native';
 import { yoApi } from '../../src/api/servicios';
 import AvatarArt from '../../src/components/AvatarArt';
+import AvisoConexion from '../../src/components/AvisoConexion';
 import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
 import SegmentosNivel from '../../src/components/SegmentosNivel';
 import SelectorForma from '../../src/components/SelectorForma';
@@ -65,7 +66,7 @@ function DiaRacha({ dia, hecho, indice }: { dia: string; hecho: boolean; indice:
 export default function Inicio() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos: d, error, cargando, refrescando, recargar } = useCarga('dashboard', yoApi.dashboard);
+  const { datos: d, error, cargando, refrescando, servidorCaido, recargar } = useCarga('dashboard', yoApi.dashboard);
   const { formaAvatar } = usePreferencias();
 
   if (!d)
@@ -90,6 +91,7 @@ export default function Inicio() {
         contentContainerStyle={styles.contenido}
         refreshControl={<RefreshControl refreshing={refrescando} onRefresh={recargar} colors={[colores.secundario]} />}
       >
+        <AvisoConexion servidorCaido={servidorCaido} />
         {av && (
           <Aparecer>
             <View style={styles.heroe}>
@@ -128,6 +130,7 @@ export default function Inicio() {
           </Aparecer>
         )}
 
+        {d.recreo && (
         <Aparecer indice={1}>
           {/* Toda la tarjeta es un botón que lleva al escáner */}
           <Presionable
@@ -165,6 +168,7 @@ export default function Inicio() {
             </View>
           </Presionable>
         </Aparecer>
+        )}
 
         {d.pendientesDeCanje > 0 && (
           <Aparecer indice={2}>
@@ -184,6 +188,7 @@ export default function Inicio() {
           </Aparecer>
         )}
 
+        {d.hoy && (
         <Aparecer indice={3}>
           <TituloSeccion titulo="Progreso de hoy" icono={Target} color={colores.secundario} />
           <Tarjeta estilo={{ gap: espacio.sm, marginTop: espacio.sm }}>
@@ -198,13 +203,16 @@ export default function Inicio() {
               fondo={colores.secundarioSuave} etiqueta="Meta diaria" />
           </Tarjeta>
         </Aparecer>
+        )}
 
+        {d.semanaActual && (
         <Aparecer indice={4}>
           <TituloSeccion titulo="Racha semanal" icono={CalendarCheck} color={colores.secundario} />
           <Tarjeta estilo={[styles.semana, { marginTop: espacio.sm }]}>
-            {DIAS.map((dia, i) => <DiaRacha key={dia} dia={dia} hecho={d.semanaActual[i]} indice={i} />)}
+            {DIAS.map((dia, i) => <DiaRacha key={dia} dia={dia} hecho={!!d.semanaActual?.[i]} indice={i} />)}
           </Tarjeta>
         </Aparecer>
+        )}
 
         <Aparecer indice={5}>
           <Presionable onPress={() => abrir('/juegos')} style={[styles.recreo, styles.recreoInactivo]}

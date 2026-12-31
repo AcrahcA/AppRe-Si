@@ -236,6 +236,7 @@ mobile/
     │   └── PreferenciasContext.tsx preferencias visuales (forma del avatar), guardadas en el celular
     ├── hooks/
     │   ├── useCarga.ts             carga datos al enfocar la pantalla + "tirar para actualizar"
+    │   ├── useConexion.ts          detecta si hay internet y avisa cuando vuelve
     │   ├── useServidorLento.ts     avisa cuando el servidor (Render) tarda en despertar
     │   └── useMovimientoReducido.ts respeta la opción de accesibilidad "Reducir movimiento"
     ├── lib/
@@ -243,6 +244,10 @@ mobile/
     │   ├── push.ts                 registro de notificaciones push
     │   ├── foto.ts                 achica y recomprime la foto antes de mandarla a la IA
     │   ├── almacen.ts              guardado clave/valor (SecureStore o localStorage)
+    │   ├── cache.ts                caché en memoria de las pestañas
+    │   ├── datosGuardados.ts       copia cifrada en el celular (en la web, datosGuardados.web.ts no guarda nada)
+    │   ├── datosSeguros.ts         lista de campos que se pueden guardar
+    │   ├── boveda.ts               vencimiento y borrado de esa copia (npm run test:datos)
     │   └── entorno.ts              detecta Expo Go / web
     ├── juegos/                  LÓGICA Y COMPONENTES DE LOS MINIJUEGOS (código 100 % propio)
     │   ├── comun/                  azar.ts (semillas, fecha del día) · progreso.ts (guarda en el celular) · catalogo.ts
