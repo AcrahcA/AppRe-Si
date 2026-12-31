@@ -16,7 +16,7 @@ Formato de cada entrada:
 
 ### Nuevo
 - **Datos guardados en el celular** (Inicio, Avatares, Historial y Grupos): la app abre sin esperar al servidor y actualiza
-  por detrás. Sin conexión muestra lo guardado y avisa de cuándo es.
+  por detrás. Sin conexión muestra lo guardado con el aviso "Sin conexión a internet".
 
 ### Seguridad
 - Cifrados con AES-256-GCM, con la llave en el almacén seguro del sistema y atados a la sesión.
