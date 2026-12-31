@@ -7,7 +7,7 @@ import {
 } from 'lucide-react-native';
 import { yoApi } from '../../src/api/servicios';
 import AvatarArt from '../../src/components/AvatarArt';
-import AvisoSinActualizar from '../../src/components/AvisoSinActualizar';
+import AvisoConexion from '../../src/components/AvisoConexion';
 import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
 import SegmentosNivel from '../../src/components/SegmentosNivel';
 import SelectorForma from '../../src/components/SelectorForma';
@@ -66,7 +66,7 @@ function DiaRacha({ dia, hecho, indice }: { dia: string; hecho: boolean; indice:
 export default function Inicio() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos: d, error, cargando, refrescando, sinActualizar, recargar } = useCarga('dashboard', yoApi.dashboard);
+  const { datos: d, error, cargando, refrescando, servidorCaido, recargar } = useCarga('dashboard', yoApi.dashboard);
   const { formaAvatar } = usePreferencias();
 
   if (!d)
@@ -91,7 +91,7 @@ export default function Inicio() {
         contentContainerStyle={styles.contenido}
         refreshControl={<RefreshControl refreshing={refrescando} onRefresh={recargar} colors={[colores.secundario]} />}
       >
-        <AvisoSinActualizar desde={sinActualizar} />
+        <AvisoConexion servidorCaido={servidorCaido} />
         {av && (
           <Aparecer>
             <View style={styles.heroe}>

@@ -9,7 +9,7 @@ import { TarjetaAbierta, TarjetaCerrada } from '../../src/components/TarjetaPers
 import {
   Aparecer, Boton, EsqueletoPantalla, MensajeError, Reubicar, Texto,
 } from '../../src/components/ui';
-import AvisoSinActualizar from '../../src/components/AvisoSinActualizar';
+import AvisoConexion from '../../src/components/AvisoConexion';
 import { useCarga } from '../../src/hooks/useCarga';
 import { crearEstilos, espacio, useColores } from '../../src/theme';
 
@@ -68,7 +68,7 @@ function AccionesBloqueado({ avatar, xpBanco, onDesbloquear }: { avatar: Avatar;
 export default function Avatares() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos, error, cargando, refrescando, sinActualizar, recargar } = useCarga<Coleccion>('coleccion', avataresApi.coleccion);
+  const { datos, error, cargando, refrescando, servidorCaido, recargar } = useCarga<Coleccion>('coleccion', avataresApi.coleccion);
   /** Id del avatar abierto (no el de la colección: los bloqueados todavía no están en ella). */
   const [sel, setSel] = useState<number | null>(null);
   const lista = useRef<ScrollViewInstance>(null);
@@ -134,7 +134,7 @@ export default function Avatares() {
     <View style={{ flex: 1 }}>
       <Encabezado conBarra titulo="Elegí tu personaje" subtitulo="Invertí tu XP para hacerlos evolucionar"
         derecha={<PildoraXp xp={datos?.xpBanco ?? '–'} />} />
-      <AvisoSinActualizar desde={sinActualizar} />
+      <AvisoConexion servidorCaido={servidorCaido} />
       {!datos ? (
         cargando ? <EsqueletoPantalla tarjetas={3} /> : <View style={{ padding: espacio.lg }}><MensajeError texto={error} onReintentar={recargar} /></View>
       ) : (

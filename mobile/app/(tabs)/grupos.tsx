@@ -10,7 +10,7 @@ import GrupoImagen, { CATALOGO } from '../../src/components/GrupoImagen';
 import {
   Aparecer, Boton, Campo, EsqueletoPantalla, EstadoVacio, Insignia, MensajeError, Presionable, Texto,
 } from '../../src/components/ui';
-import AvisoSinActualizar from '../../src/components/AvisoSinActualizar';
+import AvisoConexion from '../../src/components/AvisoConexion';
 import { useCarga } from '../../src/hooks/useCarga';
 import { crearEstilos, espacio, radio, useColores } from '../../src/theme';
 
@@ -19,7 +19,7 @@ import { crearEstilos, espacio, radio, useColores } from '../../src/theme';
 export default function Grupos() {
   const colores = useColores();
   const styles = useStyles();
-  const { datos, error, cargando, refrescando, sinActualizar, recargar } = useCarga('grupos', gruposApi.mios);
+  const { datos, error, cargando, refrescando, servidorCaido, recargar } = useCarga('grupos', gruposApi.mios);
   const [crear, setCrear] = useState(false);
   const [form, setForm] = useState({ nombre: '', descripcion: '', imagen: 'catalogo:hoja' });
   const [guardando, setGuardando] = useState(false);
@@ -73,7 +73,7 @@ export default function Grupos() {
     <View style={{ flex: 1 }}>
       <Encabezado titulo="Mis grupos" subtitulo="Escaneá residuos en equipo con tus compañeros"
         derecha={<Boton titulo="Crear" icono={Plus} variante="acento" tamano="chico" onPress={() => setCrear(true)} />} />
-      <AvisoSinActualizar desde={sinActualizar} />
+      <AvisoConexion servidorCaido={servidorCaido} />
       {cargando && !datos ? (
         <EsqueletoPantalla tarjetas={4} />
       ) : (

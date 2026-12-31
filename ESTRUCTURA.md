@@ -236,6 +236,7 @@ mobile/
     │   └── PreferenciasContext.tsx preferencias visuales (forma del avatar), guardadas en el celular
     ├── hooks/
     │   ├── useCarga.ts             carga datos al enfocar la pantalla + "tirar para actualizar"
+    │   ├── useConexion.ts          detecta si hay internet y avisa cuando vuelve
     │   ├── useServidorLento.ts     avisa cuando el servidor (Render) tarda en despertar
     │   └── useMovimientoReducido.ts respeta la opción de accesibilidad "Reducir movimiento"
     ├── lib/

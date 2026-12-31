@@ -5,6 +5,7 @@ import { authApi, yoApi } from '../api/servicios';
 import type { AuthResponse, Estudiante } from '../api/types';
 import { restaurar, setAlRecibir, vaciar as vaciarCache } from '../lib/cache';
 import { datosGuardados, marcaDeSesion } from '../lib/datosGuardados';
+import { useAlVolverInternet } from '../hooks/useConexion';
 import { registrarPush } from '../lib/push';
 
 const KEY = 'resi_token';
@@ -67,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .then((m) => datosGuardados.abrir((marca.current = m)))
           .catch(() => null);
         if (guardado) {
-          guardado.listas.forEach((l) => restaurar(l.clave, l.datos, l.hora));
+          guardado.listas.forEach((l) => restaurar(l.clave, l.datos));
           setUsuario(guardado.perfil);
           setCargando(false); // se muestra ya, y el perfil se confirma por detrás
         }
@@ -81,6 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, [cerrarSesion, actualizarPerfil]);
+
+  useAlVolverInternet(() => {
+    if (usuario) actualizarPerfil().catch(() => {}); // un 401 lo maneja onUnauthorized
+  });
 
   const guardar = async (r: AuthResponse) => {
     sesion.current += 1;
