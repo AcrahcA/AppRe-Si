@@ -12,6 +12,15 @@ Formato de cada entrada:
 
 ---
 
+## v3.8 — 2026-12-31 · Más velocidad en la app
+
+### Mejorado
+- **Un solo avatar 3D vivo por lista.** En Avatares y en el registro cada avatar abría su propio visor 3D; ahora sólo lo
+  abre el elegido y el resto es una imagen sacada de la misma escena (`AvatarArt` con `fijo`, `assets/avatares/`).
+  Si cambian los modelos, las imágenes se regeneran con `mobile/herramientas/fotos_avatares.mjs`.
+
+---
+
 ## v3.7 — 2026-12-23 · Avatares 3D más livianos y sin internet
 
 ### Mejorado

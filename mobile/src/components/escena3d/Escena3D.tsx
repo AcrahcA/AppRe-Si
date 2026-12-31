@@ -7,8 +7,8 @@ import { obtenerModelo } from './modelos';
 import type { ConfigEscena, PropsEscena3D } from './tipos';
 import VisorEscena from './VisorEscena';
 
-/** Crece con la etapa, pero en la etapa 4 el modelo sigue entrando completo en el encuadre. */
-const escalaDe = (etapa: number) => 0.88 + (Math.max(1, Math.min(4, etapa)) - 1) * 0.04;
+/** Crece con la etapa, pero en la etapa 4 (escala 1) el modelo sigue entrando completo en el encuadre. */
+export const escalaDe = (etapa: number) => 0.88 + (Math.max(1, Math.min(4, etapa)) - 1) * 0.04;
 
 /**
  * Modelo 3D interactivo (se puede girar y tocar). Es la única puerta de entrada al 3D: carga el modelo,

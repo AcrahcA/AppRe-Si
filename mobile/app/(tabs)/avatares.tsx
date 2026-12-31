@@ -152,7 +152,7 @@ export default function Avatares() {
               ) : (
                 <Presionable onPress={() => setSel(av.id)} style={styles.cerrada}
                   accessibilityRole="button" accessibilityLabel={`Ver ${av.avatar.nombre}, nivel ${av.nivel}`}>
-                  <AvatarArt clave={av.avatar.clave} etapa={av.etapa} tamano={76} onPressModelo={() => setSel(av.id)} />
+                  <AvatarArt clave={av.avatar.clave} etapa={av.etapa} tamano={76} fijo />
                   <View style={{ flex: 1 }}>
                     <Texto variante="h3">{av.avatar.nombre}</Texto>
                     <Texto variante="mini" color={colores.textoSuave}>{av.avatar.clase} · {av.nombreEtapa}</Texto>
@@ -171,7 +171,7 @@ export default function Avatares() {
               <Aparecer key={a.id} indice={datos.coleccion.length + i}>
                 <View style={[styles.cerrada, styles.bloqueada]}>
                   <View style={{ opacity: 0.55 }}>
-                    <AvatarArt clave={a.clave} etapa={4} tamano={64} />
+                    <AvatarArt clave={a.clave} etapa={4} tamano={64} fijo />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Texto variante="h3" color={colores.textoSuave} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.nombre}</Texto>

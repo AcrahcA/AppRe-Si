@@ -159,7 +159,7 @@ export default function Registro() {
                             sel && { backgroundColor: colorAvatar(a.clave) + '44' }]}
                         >
                           <View style={styles.avatarFila}>
-                            <AvatarArt clave={a.clave} etapa={sel ? 4 : 1} tamano={84} onPressModelo={() => setF({ ...f, avatarId: a.id })} />
+                            <AvatarArt clave={a.clave} etapa={sel ? 4 : 1} tamano={84} fijo={!sel} />
                             <View style={{ flex: 1 }}>
                               <Texto variante="h3">{a.nombre}</Texto>
                               <Texto variante="mini" color={colores.textoSuave}>Clase: {a.clase}</Texto>
