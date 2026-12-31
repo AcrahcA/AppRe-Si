@@ -1,138 +1,117 @@
-# MIGRACIÓN COMPLETA DEL BACKEND DE C# A RUST
+# Optimización de la app
 
-Quiero migrar completamente el backend actual de mi aplicación a Rust.
+**Objetivo:** que la app siga viéndose y funcionando igual, pero más rápida y fluida, hasta que el APK vaya tan bien
+como la PWA.
 
-El backend actual está desarrollado en C# con ASP.NET Core y utiliza PostgreSQL.
+`[x]` hecho · `[ ]` pendiente
 
-El objetivo es reemplazar la implementación del backend por una arquitectura REST API desarrollada en Rust, manteniendo la compatibilidad con el frontend y las funcionalidades existentes.
+## Instrucciones para la IA que continúe
 
-## 1. ANÁLISIS DEL PROYECTO
+### Antes de empezar
 
-Antes de modificar cualquier archivo:
+1. Leé este archivo completo, `CLAUDE.md`, `ESTRUCTURA.md`, las últimas entradas de `HISTORIAL.md` y
+   `CONTINUAR_EN_OTRA_PC.md` (instalación y `.env`).
+2. Partí de `migracion-rust` actualizada. No es `claude/charming-euler-lasiaj`, la rama principal del repositorio.
+3. Hacé la primera etapa pendiente. Una etapa por vez.
 
-- Analizá toda la estructura del backend actual.
-- Identificá todos los controladores, servicios, modelos, DTO, repositorios y middlewares.
-- Analizá las entidades y relaciones de PostgreSQL.
-- Identificá todos los endpoints y métodos HTTP.
-- Revisá autenticación, autorización y validaciones.
-- Identificá las integraciones externas.
-- Analizá las pruebas existentes.
-- Identificá cómo se comunica el frontend con el backend.
+### Reglas
 
-Generá un inventario de funcionalidades y dependencias.
+- Respondé en español rioplatense, claro y corto, sin asumir el género de la persona.
+- Antes de cambiar código en una etapa, contá el plan y esperá la aprobación.
+- Una rama por etapa: `perf/<nombre-corto>`. Commit, push, merge y PR sólo cuando te lo pidan.
+- No cambies el diseño ni el funcionamiento. Si una mejora obliga a cambiar algo visible, preguntá primero.
+- No toques producción, Render, la base de datos, `backend/` (C#) ni el perfil `production` de `mobile/eas.json`.
+- El repositorio es **público**: nunca subas `.env`, claves ni copias de la base, y no muestres sus valores.
+  No uses el `.env` de la raíz: apunta a producción.
+- No subas `.claude/` ni `graphify-out/`.
+- Después de cambiar código corré `graphify update .` (si graphify está instalado).
+- No hace falta migrar el 3D a otro motor. Si editás `mobile/src/components/escena3d/escena.js` o
+  `mobile/public/escena3d/`, corré `npm run escena`.
+- No controles el celular de la persona (adb). Probá en el navegador y pedile que pruebe en el celular.
+- No agregues librerías si alcanza con lo que hay. Si hace falta una, explicá por qué y usá `npx expo install`.
+- Si algo falla o no lo pudiste probar, decilo.
 
-## 2. NUEVA TECNOLOGÍA
+### Cómo trabajar cada etapa
 
-Utilizá:
+1. **Medí antes** y anotá el número. Sin un antes y un después no se puede decir que mejoró.
+2. Cambiá lo mínimo para lograrlo.
+3. Verificá, desde `mobile/`:
+   - `npx tsc --noEmit`
+   - `npm run test:datos`
+   - `npm run test:juegos`, si tocaste los juegos
+   - Probá en el navegador lo que cambiaste. No hay pruebas de pantalla guardadas en el repositorio: hay que
+     escribirlas. La web carga cada pantalla recién al abrirla, así que abrilas antes de cortar la red.
+4. Levantá Expo (`npx expo start --lan --port 8081 --clear`), pasá la dirección `exp://<IP de la PC>:8081`, decí qué
+   mirar y apagalo cuando confirme.
+5. **Medí después** y compará.
 
-- Rust como lenguaje principal.
-- Axum para la API REST.
-- Tokio para asincronía.
-- SQLx para PostgreSQL.
-- Serde para JSON.
-- Utoipa para documentación OpenAPI.
-- Tracing para registros.
-- Validator para validaciones.
+### Cuándo una etapa está terminada
 
-Seleccioná versiones compatibles y estables.
+- El número medido mejoró (o quedó explicado por qué no valía la pena).
+- Las verificaciones pasan.
+- La persona la probó en el celular y dijo que anda bien.
+- Están marcadas las casillas de este archivo y hay una entrada en `HISTORIAL.md` (y en `ESTRUCTURA.md` si hay
+  archivos nuevos).
 
-## 3. ARQUITECTURA
+## Antes de este plan
 
-Organizá el backend utilizando separación por responsabilidades:
+- [x] Navegación corregida: pestañas que se abrían solas y perfil duplicado.
+- [x] Caché en memoria: al cambiar de pestaña no se vuelve a pedir todo.
+- [x] 3D más liviano, incluido en la app (no baja nada de internet) y en pausa cuando no se ve.
 
-- config
-- routes
-- handlers
-- services
-- repositories
-- models
-- DTOs
-- middleware
-- errors
-- database
-- utils
+## Etapa 1: un solo avatar 3D activo (hecha, PR #5)
 
-Aplicá separación entre lógica de negocio, acceso a datos y presentación HTTP.
+- [x] En Avatares y Registro sólo el avatar elegido es 3D; los demás son una imagen.
+- [x] Diseño nuevo de Avatares, con vista previa de los bloqueados.
+- [x] El avatar elegido va primero, sin zoom en esa pestaña y con un cambio más fluido. El zoom sigue en Inicio.
+- [x] Probado en el celular con Expo Go.
 
-## 4. MIGRACIÓN FUNCIONAL
+## Etapa 2: datos guardados en el celular (hecha, PR #6)
 
-Migrá todas las funcionalidades del backend original.
+- [x] Inicio, Avatares, Historial y Grupos abren con lo último que se vio.
+- [x] Datos cifrados, sin contraseñas, token ni fotos; se borran al cerrar sesión y vencen a los 7 días.
+- [x] Avisos distintos para "sin internet" y "servidor no disponible".
+- [x] Al volver internet los datos se actualizan solos.
+- [x] Un error de red ya no cierra la sesión.
+- [x] Probado en el celular con Expo Go.
 
-Condiciones:
+No agregar campos a lo que se guarda (`mobile/src/lib/datosSeguros.ts`) sin preguntar.
 
-- No eliminar funcionalidades.
-- No cambiar contratos de API sin justificación y aprobación.
-- Mantener nombres, formatos y códigos HTTP de las respuestas cuando sea posible.
-- Mantener las relaciones y restricciones de la base de datos.
-- Mantener autenticación y autorización.
-- Evitar duplicaciones de lógica.
-- Implementar manejo centralizado de errores.
-- Utilizar consultas parametrizadas.
-- Proteger las variables de entorno y credenciales.
+## Etapa 3: Historial más liviano (pendiente)
 
-## 5. BASE DE DATOS
+**Archivo:** `mobile/app/(tabs)/historial.tsx` (ya usa `FlatList`; cada foto se muestra en 60 × 60).
 
-Conservar PostgreSQL.
+- [ ] Medir: tamaño de cada foto descargada y cuánto tarda en abrir y deslizar con 20 escaneos o más.
+- [ ] Que Android achique cada foto al leerla (probar primero `resizeMethod="resize"` en `Image`, sin librerías nuevas).
+- [ ] Ajustar cuántas filas arma la lista (`initialNumToRender`, `windowSize`) y evitar redibujar las que no cambiaron.
+- [ ] Revisar qué guarda Android en su caché de imágenes; no agregar guardado de fotos en disco.
+- [ ] Probar en el celular.
 
-- Revisar el esquema actual.
-- Mantener los datos existentes.
-- Crear migraciones SQL versionadas.
-- No eliminar ni reinicializar tablas.
-- Comprobar las relaciones y restricciones.
-- Implementar un pool de conexiones.
+Si hicieran falta miniaturas generadas por el servidor, preguntar antes: es un cambio en `backend-rust/`.
 
-## 6. PRUEBAS
+## Etapa 4: frenar lo que no se ve (pendiente)
 
-Implementar:
+**Archivos:** en `mobile/`: `src/components/TabBar.tsx` (halo del botón de escanear), `FondoOrganico.tsx`,
+`LoboMarino.tsx`, `MarcoCamara.tsx`, `ui/Esqueleto.tsx`, `app/canje/[id].tsx` y `src/juegos/comun/BotonPista.tsx`.
 
-- Pruebas unitarias.
-- Pruebas de integración.
-- Pruebas de endpoints.
-- Pruebas de conexión a PostgreSQL.
-- Pruebas de autenticación.
-- Pruebas de compatibilidad con el frontend.
+- [ ] Contar qué animaciones siguen corriendo cuando su pantalla está tapada por otra.
+- [ ] Frenarlas al perder el foco (`useIsFocused` de `expo-router`) y retomarlas al volver, como hace `Escena3D.tsx`.
+- [ ] Medir cuánto cuesta cargar los juegos al abrir la app; cargarlos aparte sólo si la diferencia se nota.
+- [x] La cámara se enciende sólo al entrar a Escanear.
+- [ ] Probar en el celular.
 
-Ejecutar cargo fmt, cargo check, cargo clippy y cargo test.
+## Etapa 5: APK nuevo y comparación (al terminar la mayoría de los pasos)
 
-## 7. MIGRACIÓN SEGURA
+Pedir permiso antes de compilar: usa la cuenta de Expo de la persona.
 
-Realizar la migración por módulos.
+- [ ] Compilar, desde `mobile/`: `npx eas-cli build -p android --profile preview` (usa la API de Rust).
+- [ ] Instalarlo y compararlo con la PWA en el mismo celular: apertura, cambio de pestañas, Avatares e Historial.
+- [ ] Probar en el APK: sin internet, cerrar sesión y entrar con otra cuenta.
+- [ ] Anotar qué sigue lento y decidir si hace falta algo más.
 
-Primero desarrollar una funcionalidad completa en Rust y compararla con su equivalente en C#.
+## Fuera de la optimización (no se tocan sin decidirlo antes)
 
-No eliminar el backend original hasta verificar que todas las funcionalidades migradas funcionan correctamente.
-
-No modificar ni destruir datos de producción.
-
-## 8. DOCUMENTACIÓN
-
-Generar documentación sobre:
-
-- Arquitectura.
-- Instalación de Rust.
-- Dependencias.
-- Variables de entorno.
-- Configuración PostgreSQL.
-- Ejecución del servidor.
-- Endpoints.
-- Pruebas.
-- Compilación y despliegue.
-
-## 9. FORMA DE TRABAJO
-
-Primero entregá un informe de análisis y un plan de migración.
-
-Esperá mi aprobación antes de modificar archivos.
-
-Después realizá la migración por etapas, verificando cada módulo antes de continuar.
-
-El resultado debe ser un backend funcional en Rust, no solamente una estructura de carpetas con archivos vacíos.
-
-## 10. ETAPA 7: CIERRE
-
-Es la última etapa de la migración. Antes de darla por terminada:
-
-- Pruebas completas: `cargo fmt --check`, `cargo check`, `cargo clippy --all-targets -- -D warnings` y `cargo test` en verde. Además, la comparación con la API de C# de todas las etapas, sobre la misma base local, sin diferencias nuevas y sin filas de prueba sobrantes.
-- Documentación final: el README del backend en Rust cubre arquitectura, instalación de Rust, dependencias, variables de entorno, configuración de PostgreSQL, ejecución, endpoints y pruebas. En esta etapa se agrega la sección de compilación y despliegue.
-- Despliegue: un Dockerfile para el backend en Rust. No se cambia el servicio que hoy corre el backend en C#. Desplegar en producción y usar Supabase son decisiones del usuario.
-- El backend en C# no se elimina en esta etapa. Se elimina sólo después de que el usuario apruebe el reemplazo, como indica la sección 7.
+- [ ] Pasar el tráfico de producción a la API de Rust (hoy `production` sigue en C#).
+- [ ] Retirar el backend en C#, recién después de aprobar el reemplazo.
+- [ ] Las fotos de los escaneos se abren sin iniciar sesión si se tiene la dirección: corregir antes de producción.
+- [ ] La PWA guarda la sesión en el navegador sin cifrar.
