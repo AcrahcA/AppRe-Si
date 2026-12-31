@@ -66,10 +66,11 @@ export interface EstadoRecreo {
 export interface Dashboard {
   estudiante: Estudiante;
   avatarActivo: AvatarColeccion | null;
-  hoy: { recreosTranscurridos: number; recreosHoy: number; residuosHoy: number; metaDiaria: number };
-  semanaActual: boolean[];
+  // `null`: datos guardados en el celular, donde lo del momento no se conserva
+  hoy: { recreosTranscurridos: number; recreosHoy: number; residuosHoy: number; metaDiaria: number } | null;
+  semanaActual: boolean[] | null;
   pendientesDeCanje: number;
-  recreo: EstadoRecreo;
+  recreo: EstadoRecreo | null;
 }
 
 export interface Entrega {

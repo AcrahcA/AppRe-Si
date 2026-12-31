@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { estaFresca, leer, pedir, type ClaveCache } from '../lib/cache';
+import { estaFresca, leer, pedir, recibidoEn, type ClaveCache } from '../lib/cache';
 
 /**
  * Carga datos de la API para una pantalla, con caché (ver `lib/cache.ts`):
@@ -17,6 +17,7 @@ export function useCarga<T>(clave: ClaveCache, cargar: () => Promise<T>) {
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(!guardado);
   const [refrescando, setRefrescando] = useState(false);
+  const [fallo, setFallo] = useState(false);
   const fn = useRef(cargar);
   fn.current = cargar;
   const hayDatos = useRef(!!guardado);
@@ -29,7 +30,9 @@ export function useCarga<T>(clave: ClaveCache, cargar: () => Promise<T>) {
         hayDatos.current = true;
         setDatos(nuevos);
         setError(null);
+        setFallo(false);
       } catch (e: any) {
+        setFallo(true);
         // Una actualización por detrás que falla no tiene que tapar datos que sí se pueden mostrar
         if (manual || !hayDatos.current) setError(e?.message ?? 'Ocurrió un error');
       } finally {
@@ -52,5 +55,7 @@ export function useCarga<T>(clave: ClaveCache, cargar: () => Promise<T>) {
     }, [clave, ejecutar]),
   );
 
-  return { datos, setDatos, error, cargando, refrescando, recargar: () => ejecutar(true) };
+  const sinActualizar = fallo && datos ? recibidoEn(clave) : null;
+
+  return { datos, setDatos, error, cargando, refrescando, sinActualizar, recargar: () => ejecutar(true) };
 }
