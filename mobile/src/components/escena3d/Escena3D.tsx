@@ -19,7 +19,7 @@ export default function Escena3D(props: PropsEscena3D) {
   return <Escena key={props.modelo} {...props} />;
 }
 
-function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, circulo = false, activa = true, espera, onTocar }: PropsEscena3D) {
+function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, circulo = false, activa = true, espera, demora = 0, onTocar }: PropsEscena3D) {
   const colores = useColores();
   const styles = useStyles();
   const reducido = useMovimientoReducido();
@@ -27,6 +27,7 @@ function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, 
   /** `undefined` = todavía se está leyendo. */
   const [gltf, setGltf] = useState<string | null | undefined>(undefined);
   const [cargada, setCargada] = useState(false);
+  const [encendida, setEncendida] = useState(demora <= 0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,6 +43,12 @@ function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, 
       vigente = false;
     };
   }, [modelo]);
+
+  useEffect(() => {
+    if (encendida) return;
+    const t = setTimeout(() => setEncendida(true), demora);
+    return () => clearTimeout(t);
+  }, [encendida, demora]);
 
   const config = useMemo<ConfigEscena>(
     () => ({ escala: escalaDe(etapa), margen, controles, circulo, reducido, activa: activa && enFoco }),
@@ -62,7 +69,7 @@ function Escena({ modelo, etapa, ancho, alto, margen = 1.06, controles = false, 
           {espera ?? <ActivityIndicator color={colores.primario} />}
         </View>
       )}
-      {gltf !== undefined && (
+      {encendida && gltf !== undefined && (
         <VisorEscena
           modelo={modelo}
           gltf={gltf}

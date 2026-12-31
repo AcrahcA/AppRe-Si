@@ -50,6 +50,8 @@ export default function AvatarArt({
   fondo = true,
   forma = 'circulo',
   fijo = false,
+  controles = tamano >= TAMANO_CONTROLES,
+  demora,
   onPressModelo,
 }: {
   clave: string;
@@ -59,6 +61,10 @@ export default function AvatarArt({
   forma?: FormaAvatar;
   /** Imagen quieta en lugar del 3D. Los toques pasan al botón que la contiene. */
   fijo?: boolean;
+  /** Barra de zoom y botón de reinicio (por defecto, en los tamaños grandes). */
+  controles?: boolean;
+  /** Milisegundos con la imagen antes de encender el 3D. */
+  demora?: number;
   onPressModelo?: () => void;
 }) {
   const { color } = COLORES[clave] ?? GENERICO;
@@ -96,9 +102,10 @@ export default function AvatarArt({
           ancho={anchoFinal}
           alto={tamano}
           margen={forma === 'circulo' ? 1.1 : 1.04}
-          controles={tamano >= TAMANO_CONTROLES}
+          controles={controles}
           circulo={forma === 'circulo'}
           espera={imagen}
+          demora={demora}
           onTocar={onPressModelo}
         />
       )}

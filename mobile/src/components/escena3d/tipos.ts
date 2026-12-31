@@ -25,6 +25,8 @@ export interface PropsEscena3D {
   activa?: boolean;
   /** Lo que se ve hasta que el modelo aparece (por defecto, un indicador de carga). */
   espera?: ReactNode;
+  /** Milisegundos antes de encender el visor, para no trabar la animación con la que aparece. */
+  demora?: number;
   onTocar?: () => void;
 }
 

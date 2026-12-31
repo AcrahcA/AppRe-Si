@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { Lock, Sparkles, Star, Unlock, Zap } from 'lucide-react-native';
 import { avataresApi, type Coleccion } from '../../src/api/servicios';
 import type { Avatar, AvatarColeccion } from '../../src/api/types';
@@ -7,7 +7,7 @@ import Celebracion from '../../src/components/Celebracion';
 import Encabezado, { PildoraXp } from '../../src/components/Encabezado';
 import { TarjetaAbierta, TarjetaCerrada } from '../../src/components/TarjetaPersonaje';
 import {
-  Aparecer, Boton, EsqueletoPantalla, MensajeError, Texto,
+  Aparecer, Boton, EsqueletoPantalla, MensajeError, Reubicar, Texto,
 } from '../../src/components/ui';
 import { useCarga } from '../../src/hooks/useCarga';
 import { crearEstilos, espacio, useColores } from '../../src/theme';
@@ -70,14 +70,15 @@ export default function Avatares() {
   const { datos, error, cargando, refrescando, recargar } = useCarga<Coleccion>('coleccion', avataresApi.coleccion);
   /** Id del avatar abierto (no el de la colección: los bloqueados todavía no están en ella). */
   const [sel, setSel] = useState<number | null>(null);
+  const lista = useRef<ScrollViewInstance>(null);
   const [ocupado, setOcupado] = useState(false);
   const [fiesta, setFiesta] = useState<Fiesta | null>(null);
 
-  // orden fijo: al desbloquear uno, no cambia de lugar
+  // primero el que se usa en Inicio; el resto en orden fijo
   const personajes = [
     ...(datos?.coleccion ?? []).map((propio) => ({ avatar: propio.avatar, propio })),
     ...(datos?.bloqueados ?? []).map((avatar) => ({ avatar, propio: undefined })),
-  ].sort((a, b) => a.avatar.id - b.avatar.id);
+  ].sort((a, b) => Number(!!b.propio?.esActivo) - Number(!!a.propio?.esActivo) || a.avatar.id - b.avatar.id);
   const abierto = sel ?? datos?.coleccion.find((c) => c.esActivo)?.avatar.id ?? personajes[0]?.avatar.id;
 
   const invertir = async (av: AvatarColeccion, xp: number) => {
@@ -105,6 +106,7 @@ export default function Avatares() {
     try {
       await avataresApi.activar(av.id);
       await recargar();
+      lista.current?.scrollTo({ y: 0, animated: true }); // pasó al primer lugar
     } catch (e: any) {
       Alert.alert('Ups', e.message);
     }
@@ -135,11 +137,12 @@ export default function Avatares() {
         cargando ? <EsqueletoPantalla tarjetas={3} /> : <View style={{ padding: espacio.lg }}><MensajeError texto={error} onReintentar={recargar} /></View>
       ) : (
         <ScrollView
+          ref={lista}
           contentContainerStyle={styles.contenido}
           refreshControl={<RefreshControl refreshing={refrescando} onRefresh={recargar} colors={[colores.primario]} />}
         >
           {personajes.map(({ avatar, propio }, i) => (
-            <Aparecer key={avatar.id} indice={i}>
+            <Reubicar key={avatar.id}><Aparecer indice={i}>
               {avatar.id !== abierto ? (
                 <TarjetaCerrada avatar={avatar} propio={propio} onAbrir={() => setSel(avatar.id)} />
               ) : (
@@ -150,7 +153,7 @@ export default function Avatares() {
                     : <AccionesBloqueado avatar={avatar} xpBanco={datos.xpBanco} onDesbloquear={() => desbloquear(avatar)} />}
                 </TarjetaAbierta>
               )}
-            </Aparecer>
+            </Aparecer></Reubicar>
           ))}
         </ScrollView>
       )}
