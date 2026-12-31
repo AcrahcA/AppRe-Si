@@ -104,6 +104,9 @@ Escanear el QR con Expo Go. Si no conecta, permitir Node.js en el Firewall de Wi
 **Hecho:** API de Rust completa y publicada en Render; vista previa en vivo al escanear, navegación, caché en memoria y
 3D sin internet, todo en `migracion-rust` y probado en Expo Go. La API de C# sigue siendo la oficial.
 
+**La optimización de la app (estado al 31/12/2026 y cómo seguirla) está en `consigna.md`.** La lista de abajo es del
+26/12 y en ese tema quedó vieja.
+
 **Pendiente, en orden sugerido:**
 1. Compilar el APK nativo y compararlo con la PWA en el mismo celular. Antes, cambiar `EXPO_PUBLIC_API_URL` en
    `mobile/eas.json`: todavía apunta a la API de C#.
